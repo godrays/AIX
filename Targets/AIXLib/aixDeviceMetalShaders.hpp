@@ -1103,6 +1103,46 @@ template<uint Groups, bool Tail = false>
     }
 }
 
+[[kernel]] void matrixMulRowM1Wide(const device float* inA,
+                                   const device float* inB,
+                                   device float* result,
+                                   constant MatmulProjectionParams& params,
+                                   uint tgid [[threadgroup_position_in_grid]],
+                                   uint simdGroupId [[simdgroup_index_in_threadgroup]],
+                                   uint simdLaneId [[thread_index_in_simdgroup]])
+{
+    // Each of the eight SIMD groups accumulates one K stream across 64 adjacent columns.
+    const uint column = tgid * 64 + simdLaneId * 2;
+    const uniform<uint> count = make_uniform(params.k);
+    float2 sum = 0;
+    for (uint base = 0; base < count; base += 32)
+    {
+        #pragma unroll
+        for (uint i = 0; i < 4; ++i)
+        {
+            const uint k = base + simdGroupId * 4 + i;
+            const uint index = k * params.ld + column;
+            sum += inA[k] * float2(inB[index], inB[index + 1]);
+        }
+    }
+
+    threadgroup float partials[8][64];
+    partials[simdGroupId][simdLaneId * 2] = sum.x;
+    partials[simdGroupId][simdLaneId * 2 + 1] = sum.y;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    // Preserve the addition order of matrixMulRowM1's three SIMD shuffles.
+    const uint x = simdGroupId * 32 + simdLaneId;
+    if (x < 64)
+    {
+        const float s0 = partials[0][x] + partials[4][x];
+        const float s1 = partials[1][x] + partials[5][x];
+        const float s2 = partials[2][x] + partials[6][x];
+        const float s3 = partials[3][x] + partials[7][x];
+        result[tgid * 64 + x] = (s0 + s2) + (s1 + s3);
+    }
+}
+
 template<typename T, uint TN>
 [[kernel, max_total_threads_per_threadgroup(128)]] void matrixMulStridedM1(const device T* inA,
                                                                            const device T* inB,
@@ -2863,10 +2903,6 @@ template [[host_name("matrixMulColumnM1_large")]]
 template [[host_name("matrixMulRowM1_4")]]
 [[kernel]]  void matrixMulRowM1<4>(const device float*, const device float*, device float*,
                                    constant MatmulProjectionParams&, uint, uint, uint);
-
-template [[host_name("matrixMulRowM1_16")]]
-[[kernel]]  void matrixMulRowM1<16>(const device float*, const device float*, device float*,
-                                    constant MatmulProjectionParams&, uint, uint, uint);
 
 template [[host_name("matrixMulRowM1_small")]]
 [[kernel]]  void matrixMulRowM1<2, true>(const device float*, const device float*, device float*,

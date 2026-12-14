@@ -118,7 +118,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
 
     m_compFuncPSOArgmaxIndicesSet = createComputeFuncPSO(defaultLibrary, "argmaxIndicesSet");
     m_compFuncPSOMatMulRowM1[0] = createComputeFuncPSO(defaultLibrary, "matrixMulRowM1_4");
-    m_compFuncPSOMatMulRowM1[1] = createComputeFuncPSO(defaultLibrary, "matrixMulRowM1_16");
+    m_compFuncPSOMatMulRowM1[1] = createComputeFuncPSO(defaultLibrary, "matrixMulRowM1Wide");
     m_compFuncPSOMatMulRowM1[2] = createComputeFuncPSO(defaultLibrary, "matrixMulRowM1_small");
     m_compFuncPSOMatMulColumnM1[0] = createComputeFuncPSO(defaultLibrary, "matrixMulColumnM1_small");
     m_compFuncPSOMatMulColumnM1[1] = createComputeFuncPSO(defaultLibrary, "matrixMulColumnM1_large");
@@ -585,17 +585,19 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
             && b.strides[0] <= UINT32_MAX / K && N <= UINT32_MAX - K * b.strides[0])
         {
             const bool small = K <= 128 && N < 512;
-            const size_t groups = small ? 2 : (N >= 2048 && N % 256 == 0 ? 16 : 4);
+            const bool wide = N >= 2048 && N % 256 == 0;
+            const size_t groups = small ? 2 : (wide ? 8 : 4);
+            const size_t columnsPerThreadgroup = small ? 32 : 64;
             const uint32_t params[] = {static_cast<uint32_t>(K), static_cast<uint32_t>(N),
                                        static_cast<uint32_t>(b.strides[0])};
-            auto pso = m_compFuncPSOMatMulRowM1[small ? 2 : (groups == 16)];
+            auto pso = m_compFuncPSOMatMulRowM1[small ? 2 : (wide ? 1 : 0)];
             m_compEncoder->setComputePipelineState(pso);
             m_compEncoder->setBuffer(buf1, a.offset * sizeof(float), 0);
             m_compEncoder->setBuffer(buf2, b.offset * sizeof(float), 1);
             m_compEncoder->setBuffer(bufResult, 0, 2);
             m_compEncoder->setBytes(params, sizeof(params), 3);
             assert(32 * groups <= pso->maxTotalThreadsPerThreadgroup());
-            m_compEncoder->dispatchThreadgroups({N / (16 * groups), 1, 1}, {32, groups, 1});
+            m_compEncoder->dispatchThreadgroups({N / columnsPerThreadgroup, 1, 1}, {32, groups, 1});
             freeTemporaryBuffer(buf1);
             freeTemporaryBuffer(buf2);
             commitBatchQueue();

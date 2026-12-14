@@ -2068,6 +2068,38 @@ TEST_CASE("DeviceMetal single-row matmul projection and attention dispatch bound
 }
 
 
+TEST_CASE("DeviceMetal wide single-row matmul preserves the reduction order across projection widths")
+{
+    auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
+    if (!device) return;
+
+    // The same columns use the wide kernel at 2048 and the regular kernel at 2112.
+    constexpr size_t k = 96;
+    constexpr size_t n = 2048;
+    constexpr size_t stride = n + 64;
+    std::vector<float> a(k);
+    std::vector<float> b(k * stride);
+    for (size_t i = 0; i < a.size(); ++i)
+    {
+        a[i] = static_cast<float>(static_cast<int>((i * 17) % 67) - 33) / 131.0f;
+    }
+    for (size_t i = 0; i < b.size(); ++i)
+    {
+        b[i] = static_cast<float>(static_cast<int>((i * 29) % 97) - 48) / 193.0f;
+    }
+
+    TensorValue input(a.data(), a.size(), DataType::kFloat32, {1, k}, device.get());
+    TensorValue weights(b.data(), b.size(), DataType::kFloat32, {k, stride}, device.get());
+    auto regular = input.matmul(weights);
+    auto wide = input.matmul(weights.slice(1, 1, n + 1));
+    device->synchronize();
+    for (size_t i = 0; i < n; ++i)
+    {
+        CHECK(std::bit_cast<uint32_t>(wide.data<float>()[i]) == std::bit_cast<uint32_t>(regular.data<float>()[i + 1]));
+    }
+}
+
+
 TEST_CASE("DeviceMetal queued matmul dependencies survive batch boundaries and temporary retirement")
 {
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
