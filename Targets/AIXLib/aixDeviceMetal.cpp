@@ -19,6 +19,7 @@
 // External includes
 #include <Metal/Metal.hpp>
 // System includes
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -1791,14 +1792,28 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
         m_compEncoder->setBuffer(buf1, 0, 0);
         m_compEncoder->setBuffer(buf2, 0, 1);
         m_compEncoder->setBuffer(bufResult, 0, 2);
-        auto boundLayout1 = bindTensorLayout(a1, {.bufferIndex=3});
-        auto boundLayout2 = bindTensorLayout(a2, {.bufferIndex=4});
-        auto boundDstLayout = bindTensorLayout(result, {.bufferIndex=5});
+        // Elementwise dispatch needs only the flat mapping, not the original rank.
+        auto bindOperand = [&](const DeviceTensorParams& p, uint32_t slot)
+        {
+            size_t stride = 1;
+            if (!p.isContiguous)
+            {
+                if (!p.shape.empty() && p.shape.back() == p.size) stride = p.strides.back();
+                else if (std::all_of(p.strides.begin(), p.strides.end(), [](size_t s) { return s == 0; })) stride = 0;
+                else
+                {
+                    bindTensorLayout(p, {.bufferIndex=slot});
+                    return;
+                }
+            }
+            const size_t flat[] = {p.offset, 1, p.size, stride};
+            m_compEncoder->setBytes(flat, sizeof(flat), slot);
+        };
+        bindOperand(a1, 3);
+        bindOperand(a2, 4);
+        bindOperand(result, 5);
         NS::UInteger w = std::min(result.size, stridedPSO->maxTotalThreadsPerThreadgroup());
         m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
-        releaseTensorLayout(boundLayout1);
-        releaseTensorLayout(boundLayout2);
-        releaseTensorLayout(boundDstLayout);
     }
 
     // Free operation is delayed until the commit is done.

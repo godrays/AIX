@@ -54,6 +54,7 @@ METAL_FUNC size_t physicalIndex(size_t flatIndex, const constant size_t* layout)
     const constant size_t* shape = layoutShape(layout);
     const constant size_t* strides = layoutStrides(layout);
     size_t rank = layoutRank(layout);
+    if (rank == 1) return ofs + idx * strides[0];
     for (int64_t dim = static_cast<int64_t>(rank) - 1; dim >= 0; --dim)
     {
         // All remaining leading coordinates are zero once this index fits.

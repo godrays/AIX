@@ -2390,6 +2390,24 @@ TEST_CASE("Device - zero-offset prefix writes preserve adjacent elements across 
 }
 
 
+TEST_CASE("DeviceMetal binary indexing mixes an offset scalar with row broadcasts and a gapped destination")
+{
+    DeviceCPU reference;
+    auto device = createDevice(DeviceType::kGPU_METAL);
+    if (!device) return;
+
+    TensorValue values({1.0f, 2.0f}, {2, 1}, device.get());
+    TensorValue scalars({9.0f, 10.0f}, {2}, device.get());
+    TensorValue base({-1.0f, 0.0f, 0.0f, 0.0f, -2.0f, 0.0f, 0.0f, 0.0f}, {2, 4}, device.get());
+    auto dst = base.slice(1, 1, 4);
+    auto rows = values.broadcastTo(dst.shape());
+    auto scalar = scalars.select(0, 1).broadcastTo(dst.shape());
+
+    device->add(rows.deviceParams(), scalar.deviceParams(), dst.deviceParams());
+    CheckVectorApproxValues(base, TensorValue({-1.0f, 11.0f, 11.0f, 11.0f, -2.0f, 12.0f, 12.0f, 12.0f}, {2, 4}, &reference));
+}
+
+
 TEST_CASE("DeviceMetal strided indexing preserves leading zero coordinates and broadcast offsets")
 {
     aix::DeviceCPU reference;
