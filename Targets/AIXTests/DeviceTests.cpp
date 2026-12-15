@@ -2327,6 +2327,69 @@ TEST_CASE("DeviceMetal concurrent slice ranges preserve disjoint and overlapping
 }
 
 
+TEST_CASE("Device - binary and fill writes respect destination offsets and strides")
+{
+    DeviceCPU reference;
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(type);
+        if (!device) continue;
+        CAPTURE(device->name());
+        TensorValue a({6.0f, 8.0f}, {2}, device.get());
+        TensorValue b({2.0f, 2.0f}, {2}, device.get());
+        TensorValue base({1.0f, 2.0f, 3.0f, 4.0f, 5.0f}, {5}, device.get());
+        auto dst = base.slice(0, 1, 5, 2).deviceParams();
+
+        device->add(a.deviceParams(), b.deviceParams(), dst);
+        CheckVectorApproxValues(base, TensorValue({1.0f, 8.0f, 3.0f, 10.0f, 5.0f}, {5}, &reference));
+        device->sub(dst, b.deviceParams(), dst);
+        CheckVectorApproxValues(base, TensorValue({1.0f, 6.0f, 3.0f, 8.0f, 5.0f}, {5}, &reference));
+        device->mul(dst, b.deviceParams(), dst);
+        CheckVectorApproxValues(base, TensorValue({1.0f, 12.0f, 3.0f, 16.0f, 5.0f}, {5}, &reference));
+        device->div(dst, b.deviceParams(), dst);
+        CheckVectorApproxValues(base, TensorValue({1.0f, 6.0f, 3.0f, 8.0f, 5.0f}, {5}, &reference));
+        device->pow(dst, b.deviceParams(), dst);
+        CheckVectorApproxValues(base, TensorValue({1.0f, 36.0f, 3.0f, 64.0f, 5.0f}, {5}, &reference));
+
+        const int32_t value = 7;
+        device->fill(&value, DataType::kInt32, dst);
+        CheckVectorApproxValues(base, TensorValue({1.0f, 7.0f, 3.0f, 7.0f, 5.0f}, {5}, &reference));
+        device->fillMin(dst);
+        const float lowest = std::numeric_limits<float>::lowest();
+        CheckVectorApproxValues(base, TensorValue({1.0f, lowest, 3.0f, lowest, 5.0f}, {5}, &reference));
+    }
+}
+
+
+TEST_CASE("Device - zero-offset prefix writes preserve adjacent elements across queued operations")
+{
+    DeviceCPU reference;
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(type);
+        if (!device) continue;
+        CAPTURE(device->name());
+        TensorValue base({1.0f, 2.0f, 3.0f, 4.0f}, {4}, device.get());
+        auto prefix = base.slice(0, 0, 2).deviceParams();
+        device->add(prefix, prefix, prefix);
+        CheckVectorApproxValues(base, TensorValue({2.0f, 4.0f, 3.0f, 4.0f}, {4}, &reference));
+
+        const float value = 5.0f;
+        device->fill(&value, DataType::kFloat32, prefix);
+        device->mul(prefix, prefix, prefix);
+        device->add(prefix, prefix, prefix);
+        auto result = base + base;
+        CheckVectorApproxValues(result, TensorValue({100.0f, 100.0f, 6.0f, 8.0f}, {4}, &reference));
+
+        // Raw contiguous device descriptors can omit shape, strides and storage extent.
+        DeviceTensorParams flat{.data=base.data(), .offset=1, .size=2};
+        device->fill(&value, DataType::kFloat32, flat);
+        device->add(flat, flat, flat);
+        CheckVectorApproxValues(base, TensorValue({50.0f, 10.0f, 10.0f, 4.0f}, {4}, &reference));
+    }
+}
+
+
 TEST_CASE("DeviceMetal strided indexing preserves leading zero coordinates and broadcast offsets")
 {
     aix::DeviceCPU reference;

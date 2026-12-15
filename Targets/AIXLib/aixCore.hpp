@@ -196,6 +196,7 @@ struct DeviceTensorParams
     Shape    shape{};           // The shape of the tensor.
     size_t   size{0};           // Number of elements in DataType.
     Stride   strides{};         // The strides for indexing the tensor.
+    size_t   storageBytes{0};   // Logical allocation size before device padding, or zero if unknown.
 };
 
 // TODO: Global parameters needs to move to a global context.
@@ -372,6 +373,7 @@ public:
             m_shape   = other.m_shape;
             m_device  = other.m_device;
             m_size    = size();
+            m_offset  = 0;
             m_storage = std::make_shared<TensorStorage>(m_device, m_size, m_dType);
 
             if (other.isContiguous() && other.m_offset == 0)
@@ -476,7 +478,7 @@ public:
     DeviceTensorParams deviceParams() const
     {
         return { .data=m_storage->data(), .dtype=m_dType, .isContiguous=isContiguous(), .offset=m_offset,
-                 .shape=m_shape, .size=size(), .strides=m_strides };
+                 .shape=m_shape, .size=size(), .strides=m_strides, .storageBytes=m_storage->size() };
     };
 
     // Set the device
@@ -496,7 +498,7 @@ public:
         {
             throw std::invalid_argument("Tensor is not a scalar.");
         }
-        return static_cast<T*>(m_storage->data())[0];
+        return static_cast<T*>(m_storage->data())[m_offset];
     }
 
     // Returns a new TensorValue with a new shape.
@@ -1354,7 +1356,7 @@ public:
             return shallowCopy();
         }
 
-        TensorValue result(data(), size(), dataType(), shape(), device(), dataType());
+        TensorValue result(*this);
         device()->indexAdd(source.deviceParams(), result.deviceParams(), indices.deviceParams(), dim);
         return result;
     }
@@ -1494,26 +1496,21 @@ private:
     template<typename T>
     inline TensorValue & arithmeticInPlaceOpFunc(const T & func, const TensorValue & other)
     {
-        if (shape() != other.shape() || dataType() != other.dataType())
+        if (shape() != other.shape() && !checkBroadcastTo(other.shape(), shape()))
         {
-            TensorValue rhs = (dataType() != other.dataType()) ? other.to(m_dType) : other.shallowCopy();
-            if (shape() != rhs.shape())
-            {
-                TensorValue lhs = shallowCopy();
-                auto bcShape = broadcastShapes(lhs.shape(), rhs.shape());
-                lhs = lhs.broadcastTo(bcShape);
-                rhs = rhs.broadcastTo(bcShape);
-                TensorValue result(lhs.shape(), lhs.device(), lhs.dataType());
-                (m_device->*func)(lhs.deviceParams(), rhs.deviceParams(), result.deviceParams());
-                *this = std::move(result);
-            }
-            else
-            {
-                (m_device->*func)(deviceParams(), rhs.deviceParams(), deviceParams());
-            }
+            *this = arithmeticOpFunc(func, other.to(m_dType));
             return *this;
         }
-        (m_device->*func)(deviceParams(), other.deviceParams(), deviceParams());
+        auto rhs = other.to(m_dType);
+        // A differently indexed alias must be read before the first in-place write.
+        if (rhs.m_storage == m_storage &&
+            (rhs.m_offset != m_offset || rhs.m_strides != m_strides || rhs.m_shape != m_shape))
+        {
+            rhs = TensorValue(rhs);
+        }
+        if (rhs.shape() != shape()) rhs = rhs.broadcastTo(shape());
+        const auto dst = deviceParams();
+        (m_device->*func)(dst, rhs.deviceParams(), dst);
         return *this;
     }
 
@@ -1523,8 +1520,7 @@ private:
         auto promotedDType = promoteDataTypeToFloat(m_dType);
         if (dataType() != promotedDType)
         {
-            // This constructor requires copy operation.
-            TensorValue result(data(), m_size, m_dType, m_shape, m_device, promotedDType);
+            auto result = to(promotedDType);
             (m_device->*func)(result.deviceParams(), result.deviceParams());
             return result;
         }

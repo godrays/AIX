@@ -1859,6 +1859,162 @@ TEST_CASE("TensorValue - slice view metadata")
 }
 
 
+TEST_CASE("TensorValue - offset view reads match contiguous copies")
+{
+    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(deviceType);
+        if (!device) continue;
+        CAPTURE(device->name());
+
+        auto base = TensorValue({10.0f, 20.0f, 30.0f}, {3}, device.get());
+        auto scalar = base.select(0, 2);
+        auto dense = scalar.contiguous();
+        device->synchronize();
+        REQUIRE(scalar.storageOffset() == 2);
+        CHECK(dense.item<float>() == 30.0f);
+        CHECK(scalar.item<float>() == dense.item<float>());
+
+        auto integers = TensorValue({1, 4, 9, 16}, {4}, device.get(), DataType::kInt32);
+        auto view = integers.slice(0, 1, 3);
+        auto expected = view.contiguous().sqrt();
+        CheckVectorApproxValues(expected, TensorValue({2.0f, 3.0f}, {2}, &testDevice));
+        CheckVectorApproxValues(view.sqrt(), expected);
+    }
+}
+
+
+TEST_CASE("TensorValue - copy assignment replaces offset view storage")
+{
+    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(deviceType);
+        if (!device) continue;
+        CAPTURE(device->name());
+        auto base = TensorValue({10.0f, 20.0f, 30.0f}, {3}, device.get());
+        auto destination = base.slice(0, 1, 3);
+        auto source = TensorValue({4.0f, 5.0f}, {2}, device.get());
+        REQUIRE(destination.storageOffset() == 1);
+
+        destination = source;
+        CHECK(destination.storage() != base.storage());
+        CHECK(destination.storage() != source.storage());
+        REQUIRE(destination.isContiguous());
+        CHECK(destination.storageOffset() == 0);
+        // Never read an invalid range, even when testing a broken copy assignment.
+        const auto end = destination.storageOffset() + destination.size();
+        const auto capacity = destination.storage()->size() / sizeof(float);
+        CHECK(end <= capacity);
+        if (end <= capacity) CheckVectorApproxValues(destination, source);
+    }
+}
+
+
+TEST_CASE("TensorValue - offset view writes preserve surrounding storage")
+{
+    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        SUBCASE(deviceType == DeviceType::kCPU ? "CPU" : "Metal")
+        {
+            auto device = createDevice(deviceType);
+            if (!device) continue;
+            auto base = TensorValue({10.0f, 20.0f, 30.0f, 40.0f}, {4}, device.get());
+            auto view = base.slice(0, 1, 3);
+            auto updates = TensorValue({4.0f, 5.0f}, {2}, device.get());
+            REQUIRE(view.storageOffset() == 1);
+
+            SUBCASE("fill")
+            {
+                view.fill(7.0f);
+                CheckVectorApproxValues(base, TensorValue({10.0f, 7.0f, 7.0f, 40.0f}, {4}, &testDevice));
+            }
+            SUBCASE("fill a zero-offset prefix")
+            {
+                base.slice(0, 0, 2).fill(7.0f);
+                CheckVectorApproxValues(base, TensorValue({7.0f, 7.0f, 30.0f, 40.0f}, {4}, &testDevice));
+            }
+            SUBCASE("fill a scalar view")
+            {
+                base.select(0, 2).fill(7.0f);
+                CheckVectorApproxValues(base, TensorValue({10.0f, 20.0f, 7.0f, 40.0f}, {4}, &testDevice));
+            }
+            SUBCASE("operator+=")
+            {
+                view += updates;
+                CheckVectorApproxValues(base, TensorValue({10.0f, 24.0f, 35.0f, 40.0f}, {4}, &testDevice));
+            }
+            SUBCASE("overlapping input reads the original values")
+            {
+                view += base.slice(0, 0, 2);
+                CheckVectorApproxValues(base, TensorValue({10.0f, 30.0f, 50.0f, 40.0f}, {4}, &testDevice));
+            }
+            SUBCASE("strided view with broadcast operand")
+            {
+                auto stepped = base.slice(0, 1, 4, 2);
+                stepped *= TensorValue({2.0f}, {1}, device.get());
+                CheckVectorApproxValues(base, TensorValue({10.0f, 40.0f, 30.0f, 80.0f}, {4}, &testDevice));
+            }
+            SUBCASE("sliceSet")
+            {
+                view.sliceSet(updates, 0, 0, 2, 1, true);
+                CheckVectorApproxValues(base, TensorValue({10.0f, 4.0f, 5.0f, 40.0f}, {4}, &testDevice));
+            }
+            SUBCASE("indexAdd")
+            {
+                auto indices = TensorValue({0, 1}, {2}, device.get(), DataType::kInt32);
+                view.indexAdd(0, indices, updates, true);
+                CheckVectorApproxValues(base, TensorValue({10.0f, 24.0f, 35.0f, 40.0f}, {4}, &testDevice));
+            }
+        }
+    }
+}
+
+
+TEST_CASE("TensorValue - indexAdd copies the logical offset view")
+{
+    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(deviceType);
+        if (!device) continue;
+        CAPTURE(device->name());
+        auto base = TensorValue({10.0f, 20.0f, 30.0f, 40.0f}, {4}, device.get());
+        auto view = base.slice(0, 1, 3);
+        auto indices = TensorValue({0, 1}, {2}, device.get(), DataType::kInt32);
+        auto updates = TensorValue({4.0f, 5.0f}, {2}, device.get());
+        auto result = view.indexAdd(0, indices, updates);
+        CheckVectorApproxValues(result, TensorValue({24.0f, 35.0f}, {2}, &testDevice));
+        CheckVectorApproxValues(base, TensorValue({10.0f, 20.0f, 30.0f, 40.0f}, {4}, &testDevice));
+    }
+}
+
+
+TEST_CASE("TensorValue - indexSelect and indexAdd use logical offset indices")
+{
+    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(deviceType);
+        if (!device) continue;
+        CAPTURE(device->name());
+        auto values = TensorValue({10.0f, 20.0f, 30.0f}, {3}, device.get());
+        auto updates = TensorValue({4.0f, 5.0f}, {2}, device.get());
+        // Keep even the unused indices in range so a bad read cannot cause an invalid write.
+        for (size_t step : {1, 2})
+        {
+            CAPTURE(step);
+            auto indices = step == 1
+                ? TensorValue({2, 1, 0}, {3}, device.get(), DataType::kInt32).slice(0, 1, 3)
+                : TensorValue({2, 1, 2, 0}, {4}, device.get(), DataType::kInt32).slice(0, 1, 4, 2);
+            REQUIRE(indices.storageOffset() == 1);
+            REQUIRE(indices.strides() == Stride{step});
+            auto selected = values.indexSelect(0, indices);
+            CheckVectorApproxValues(selected, TensorValue({20.0f, 10.0f}, {2}, &testDevice));
+            auto added = values.indexAdd(0, indices, updates);
+            CheckVectorApproxValues(added, TensorValue({15.0f, 24.0f, 30.0f}, {3}, &testDevice));
+        }
+    }
+}
+
+
 TEST_CASE("TensorValue - index validation accepts logical views")
 {
     // Observe dispatch without depending on any backend's indexing kernels.

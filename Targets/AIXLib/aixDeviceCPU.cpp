@@ -22,6 +22,12 @@ static size_t flattenIndex(const Stride& indices, const Stride& strides);
 static Stride unflattenIndex(size_t index, const Stride& strides);
 static size_t physicalIndex(size_t flatIndex, size_t offset, const Shape& shape, const Stride& strides);
 
+static size_t physicalIndex(size_t flatIndex, const DeviceTensorParams& tensor)
+{
+    if (tensor.isContiguous) return tensor.offset + flatIndex;
+    return physicalIndex(flatIndex, tensor.offset, tensor.shape, tensor.strides);
+}
+
 Device::~Device() = default;
 
 template <typename T>
@@ -33,8 +39,7 @@ static void addGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 
     for (size_t i = 0; i < result.size; ++i)
     {
-        res[i] = t1[physicalIndex(i, a1.offset, a1.shape, a1.strides)]
-               + t2[physicalIndex(i, a2.offset, a2.shape, a2.strides)];
+        res[physicalIndex(i, result)] = t1[physicalIndex(i, a1)] + t2[physicalIndex(i, a2)];
     }
 }
 
@@ -47,8 +52,7 @@ static void subGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 
     for (size_t i = 0; i < result.size; ++i)
     {
-        res[i] = t1[physicalIndex(i, a1.offset, a1.shape, a1.strides)]
-               - t2[physicalIndex(i, a2.offset, a2.shape, a2.strides)];
+        res[physicalIndex(i, result)] = t1[physicalIndex(i, a1)] - t2[physicalIndex(i, a2)];
     }
 }
 
@@ -61,8 +65,7 @@ static void mulGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 
     for (size_t i = 0; i < result.size; ++i)
     {
-        res[i] = t1[physicalIndex(i, a1.offset, a1.shape, a1.strides)]
-               * t2[physicalIndex(i, a2.offset, a2.shape, a2.strides)];
+        res[physicalIndex(i, result)] = t1[physicalIndex(i, a1)] * t2[physicalIndex(i, a2)];
     }
 }
 
@@ -75,8 +78,7 @@ static void divGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 
     for (size_t i = 0; i < result.size; ++i)
     {
-        res[i] = t1[physicalIndex(i, a1.offset, a1.shape, a1.strides)]
-               / t2[physicalIndex(i, a2.offset, a2.shape, a2.strides)];
+        res[physicalIndex(i, result)] = t1[physicalIndex(i, a1)] / t2[physicalIndex(i, a2)];
     }
 }
 
@@ -122,7 +124,7 @@ static void fillGeneric(const void* scalar, const DeviceTensorParams& result)
     auto tDst = static_cast<DstType*>(result.data);
     for (size_t i=0; i<result.size; ++i)
     {
-        tDst[i] = convertGenericValue<SrcType, DstType>(tSrc[0]);
+        tDst[physicalIndex(i, result)] = convertGenericValue<SrcType, DstType>(tSrc[0]);
     }
 }
 
@@ -132,7 +134,7 @@ static void fillMinGeneric(const DeviceTensorParams& result)
     auto tDst = static_cast<T*>(result.data);
     for (size_t i=0; i<result.size; ++i)
     {
-        tDst[i] = std::numeric_limits<T>::lowest();
+        tDst[physicalIndex(i, result)] = std::numeric_limits<T>::lowest();
     }
 }
 
@@ -263,9 +265,9 @@ static void powGeneric(const DeviceTensorParams& a, const DeviceTensorParams& ex
 
     for (size_t i = 0; i < a.size; ++i)
     {
-        auto value = std::pow(static_cast<long double>(t1[physicalIndex(i, a.offset, a.shape, a.strides)]),
-                              static_cast<long double>(t2[physicalIndex(i, exp.offset, exp.shape, exp.strides)]));
-        res[i] = convertGenericValue<long double, T>(value);
+        auto value = std::pow(static_cast<long double>(t1[physicalIndex(i, a)]),
+                              static_cast<long double>(t2[physicalIndex(i, exp)]));
+        res[physicalIndex(i, result)] = convertGenericValue<long double, T>(value);
     }
 }
 
@@ -490,21 +492,21 @@ static void sliceSetGeneric(const DeviceTensorParams& src, const DeviceTensorPar
     for (size_t index = 0; index < src.size; ++index)
     {
         // Translate the flat index into multi-dimensional indices.
-        size_t dstIndex = index;
-        size_t srcIndex = 0;
+        size_t logicalIndex = index;
+        size_t dstIndex = dst.offset;
 
         for (ssize_t i = static_cast<ssize_t>(dst.shape.size()) - 1; i >= 0; --i)
         {
-            size_t coordinate = dstIndex % newShape[i];
-            dstIndex /= newShape[i];
+            size_t coordinate = logicalIndex % newShape[i];
+            logicalIndex /= newShape[i];
 
             if (i == static_cast<ssize_t>(dim))   // Handle the slicing dimension.
-                srcIndex += (start + coordinate * step) * dst.strides[i];
+                dstIndex += (start + coordinate * step) * dst.strides[i];
             else
-                srcIndex += coordinate * dst.strides[i];
+                dstIndex += coordinate * dst.strides[i];
         }
 
-        tDst[srcIndex] = tSrc[physicalIndex(index, src.offset, src.shape, src.strides)];
+        tDst[dstIndex] = tSrc[physicalIndex(index, src.offset, src.shape, src.strides)];
     }
 }
 
@@ -533,12 +535,12 @@ static void indexSelectGeneric(const DeviceTensorParams& src, const DeviceTensor
         size_t idx = (index / sliceSize) % indices.size;
         size_t outer = index / (indices.size * sliceSize);
 
-        size_t srcIndex = tIndices[idx] * sliceSize + elementWithinSlice;
+        size_t srcIndex = tIndices[physicalIndex(idx, indices)] * sliceSize + elementWithinSlice;
         size_t srcOffset = outer * dimSize + srcIndex;
         size_t dstOffset = outer * indices.size * sliceSize + idx * sliceSize + elementWithinSlice;
 
         // Perform the copy operation.
-        tDst[dstOffset] = tSrc[physicalIndex(srcOffset, src.offset, src.shape, src.strides)];
+        tDst[physicalIndex(dstOffset, dst)] = tSrc[physicalIndex(srcOffset, src.offset, src.shape, src.strides)];
     }
 }
 
@@ -567,12 +569,12 @@ static void indexAddGeneric(const DeviceTensorParams& src, const DeviceTensorPar
         size_t idx = (index / sliceSize) % indices.size;
         size_t outer = index / (indices.size * sliceSize);
 
-        size_t dstIndex = tIndices[idx] * sliceSize + elementWithinSlice;
+        size_t dstIndex = tIndices[physicalIndex(idx, indices)] * sliceSize + elementWithinSlice;
         size_t dstOffset = outer * dimSize + dstIndex;
         size_t srcOffset = outer * indices.size * sliceSize + idx * sliceSize + elementWithinSlice;
 
         // Perform the addition operation.
-        tDst[dstOffset] += tSrc[physicalIndex(srcOffset, src.offset, src.shape, src.strides)];
+        tDst[physicalIndex(dstOffset, dst)] += tSrc[physicalIndex(srcOffset, src.offset, src.shape, src.strides)];
     }
 }
 

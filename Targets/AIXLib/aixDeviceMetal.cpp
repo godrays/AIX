@@ -51,6 +51,8 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
             m_compFuncPSOCopyAA[i][j] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
             kernelName = "fill_" + toString(i) + "_" + toString(j);
             m_compFuncPSOFill[i][j]   = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
+            kernelName = "fill_strided_" + toString(i) + "_" + toString(j);
+            m_compFuncPSOFillStrided[i][j] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
         }
 
         // Metal Framework does not support kFloat64 format.
@@ -67,6 +69,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
         m_compFuncPSOUnary[i]       = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "unary_" + dtypeStr);
         m_compFuncPSOUnaryStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "unary_strided_" + dtypeStr);
         m_compFuncPSOFillMin[i]     = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_" + dtypeStr);
+        m_compFuncPSOFillMinStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_strided_" + dtypeStr);
         m_compFuncPSOSqrt[i]        = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sqrt_" + dtypeStr);
         m_compFuncPSOSqrtStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sqrt_strided_" + dtypeStr);
         m_compFuncPSOSin[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sin_" + dtypeStr);
@@ -169,6 +172,7 @@ DeviceMetal::~DeviceMetal()
         {
             m_compFuncPSOCopyAA[i][j]->release();
             m_compFuncPSOFill[i][j]->release();
+            m_compFuncPSOFillStrided[i][j]->release();
         }
         m_compFuncPSOAdd[i]->release();
         m_compFuncPSOAddStrided[i]->release();
@@ -181,6 +185,7 @@ DeviceMetal::~DeviceMetal()
         m_compFuncPSOUnary[i]->release();
         m_compFuncPSOUnaryStrided[i]->release();
         m_compFuncPSOFillMin[i]->release();
+        m_compFuncPSOFillMinStrided[i]->release();
         m_compFuncPSOSqrt[i]->release();
         m_compFuncPSOSqrtStrided[i]->release();
         m_compFuncPSOSin[i]->release();
@@ -271,24 +276,49 @@ void DeviceMetal::deallocate(void * memory)
     m_tempBuffers.emplace_back(mtlBuf, mtlBuf->contents());
 }
 
+// Packed stores may round up into padding only when no other tensor elements follow the output.
+static bool coversStorage(const DeviceTensorParams& result)
+{
+    return result.isContiguous && result.offset == 0 &&
+           result.size * Device::dataTypeSize(result.dtype) == result.storageBytes;
+}
+
+void DeviceMetal::recordBinary(aix::fuse::OpType type, const DeviceTensorParams& a1, const DeviceTensorParams& a2,
+                               const DeviceTensorParams& result)
+{
+    if (result.size == 0) return;
+    if (coversStorage(result))
+    {
+        m_fuseEngine->record(type, a1, a2, result);
+        return;
+    }
+
+    // Fusion tracks producers by base and offset, which cannot order overlapping views.
+    recordExternalRead(a1);
+    recordExternalRead(a2);
+    recordExternalRead(result);
+    flushPendingFusedWork();
+    emitSingle({type, a1, a2, result});
+}
+
 void DeviceMetal::add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    m_fuseEngine->record(aix::fuse::OpType::Add, a1, a2, result);
+    recordBinary(aix::fuse::OpType::Add, a1, a2, result);
 }
 
 void DeviceMetal::sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    m_fuseEngine->record(aix::fuse::OpType::Sub, a1, a2, result);
+    recordBinary(aix::fuse::OpType::Sub, a1, a2, result);
 }
 
 void DeviceMetal::mul(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    m_fuseEngine->record(aix::fuse::OpType::Mul, a1, a2, result);
+    recordBinary(aix::fuse::OpType::Mul, a1, a2, result);
 }
 
 void DeviceMetal::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    m_fuseEngine->record(aix::fuse::OpType::Div, a1, a2, result);
+    recordBinary(aix::fuse::OpType::Div, a1, a2, result);
 }
 
 void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& result)
@@ -298,12 +328,46 @@ void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& re
 
 void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
 {
-    m_fuseEngine->recordFill(scalar, scalarDType, result);
+    if (result.size == 0) return;
+    if (coversStorage(result))
+    {
+        m_fuseEngine->recordFill(scalar, scalarDType, result);
+        return;
+    }
+    validateDataType(scalarDType);
+    auto pso = m_compFuncPSOFillStrided[static_cast<size_t>(scalarDType)][static_cast<size_t>(result.dtype)];
+    executeStridedFill(result, pso, scalar, dataTypeSize(scalarDType));
 }
 
 void DeviceMetal::fillMin(const DeviceTensorParams& result)
 {
-    m_fuseEngine->recordFillMin(result);
+    if (result.size == 0) return;
+    if (coversStorage(result))
+    {
+        m_fuseEngine->recordFillMin(result);
+        return;
+    }
+    executeStridedFill(result, m_compFuncPSOFillMinStrided[static_cast<size_t>(result.dtype)]);
+}
+
+void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL::ComputePipelineState* pso,
+                                     const void* scalar, size_t scalarBytes)
+{
+    validateDataType(result.dtype);
+    if (!isDeviceBuffer(result.data))
+        throw std::invalid_argument("DeviceMetal::fill() result must have GPU memory.");
+
+    // A partial fill cannot be folded into a uniform value for the whole buffer.
+    recordExternalRead(result);
+    flushPendingFusedWork();
+    m_compEncoder->setComputePipelineState(pso);
+    m_compEncoder->setBuffer(m_allocMap[result.data], 0, 0);
+    auto layout = bindTensorLayout(result, {.bufferIndex=1});
+    if (scalar) m_compEncoder->setBytes(scalar, scalarBytes, 2);
+    NS::UInteger w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
+    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
+    releaseTensorLayout(layout);
+    commitBatchQueue();
 }
 
 void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const DeviceTensorParams& result, ReduceOp op)
@@ -434,7 +498,7 @@ void DeviceMetal::exp(const DeviceTensorParams& a, const DeviceTensorParams& res
 
 void DeviceMetal::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp, const DeviceTensorParams& result)
 {
-    m_fuseEngine->record(aix::fuse::OpType::Pow, a, exp, result);
+    recordBinary(aix::fuse::OpType::Pow, a, exp, result);
 }
 
 void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceTensorParams& result)
@@ -1632,6 +1696,13 @@ void DeviceMetal::encodeComputeCommandTripleBuffer(const MTL::Buffer* buf1, cons
 DeviceMetal::MetalBoundLayout DeviceMetal::bindTensorLayout(const DeviceTensorParams& params,
                                                             const MetalLayoutBindingSlots& slots)
 {
+    // A flat device descriptor may specify only its contiguous element count.
+    if (params.isContiguous && params.strides.empty() && params.size > 1)
+    {
+        MetalBoundLayout flat{{params.offset, 1, params.size, 1}};
+        m_compEncoder->setBytes(flat.data.data(), flat.data.size() * sizeof(size_t), slots.bufferIndex);
+        return flat;
+    }
     assert(params.shape.size() == params.strides.size());
 
     MetalBoundLayout layout;
@@ -1698,7 +1769,6 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
                                         const DeviceTensorParams& result, const MTL::ComputePipelineState* contiguousPSO,
                                         const MTL::ComputePipelineState* stridedPSO, const std::string & cmdName)
 {
-    assert(result.isContiguous == true);
     validateDataType(result.dtype);
     // Result buffer has to be allocated in advance and has to be a GPU memory.
     if (!isDeviceBuffer(result.data))
@@ -1709,7 +1779,7 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
     auto buf2 = getReadOnlyMTLBuffer(a2.data, a2.size, dataTypeSize(a2.dtype));
     auto bufResult = m_allocMap[result.data];
 
-    if (a1.isContiguous && a1.offset == 0 && a2.isContiguous && a2.offset == 0)
+    if (a1.isContiguous && a1.offset == 0 && a2.isContiguous && a2.offset == 0 && coversStorage(result))
     {
         auto asize = align(a1.size, TOTAL_COMPONENT_COUNT) / TOTAL_COMPONENT_COUNT;
         NS::UInteger w = std::min(asize, contiguousPSO->maxTotalThreadsPerThreadgroup());
@@ -1723,10 +1793,12 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
         m_compEncoder->setBuffer(bufResult, 0, 2);
         auto boundLayout1 = bindTensorLayout(a1, {.bufferIndex=3});
         auto boundLayout2 = bindTensorLayout(a2, {.bufferIndex=4});
+        auto boundDstLayout = bindTensorLayout(result, {.bufferIndex=5});
         NS::UInteger w = std::min(result.size, stridedPSO->maxTotalThreadsPerThreadgroup());
         m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
         releaseTensorLayout(boundLayout1);
         releaseTensorLayout(boundLayout2);
+        releaseTensorLayout(boundDstLayout);
     }
 
     // Free operation is delayed until the commit is done.

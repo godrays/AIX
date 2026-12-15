@@ -2802,6 +2802,26 @@ TEST_CASE("Auto Grad - Arange")
 }
 
 
+TEST_CASE("Auto Grad - indexSelect uses the same offset indices in forward and backward")
+{
+    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(deviceType);
+        if (!device) continue;
+        CAPTURE(device->name());
+        auto x = tensor({10.0f, 20.0f, 30.0f, 40.0f}, {4}, { .m_requireGrad=true, .m_device=device.get() });
+        auto indices = tensor({2.0f, 1.0f, 0.0f}, {3}, { .m_dtype=DataType::kInt32, .m_device=device.get() });
+        auto view = indices.slice(0, 1, 3);
+        REQUIRE(view.value().storageOffset() == 1);
+
+        auto y = x.indexSelect(0, view);
+        y.backward(tensor({4.0f, 5.0f}, {2}, { .m_device=device.get() }));
+        CheckVectorApproxValues(y, tensor({20.0f, 10.0f}, Shape{2}));
+        CheckVectorApproxValues(x.grad(), tensor({5.0f, 4.0f, 0.0f, 0.0f}, Shape{4}).value());
+    }
+}
+
+
 TEST_CASE("Auto Grad - indexSelect")
 {
     auto ts  = aix::tensor(5.0).requireGrad(true);

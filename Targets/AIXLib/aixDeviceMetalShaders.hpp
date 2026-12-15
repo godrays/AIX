@@ -626,9 +626,10 @@ template<typename T>
                            device T* result            [[buffer(2)]],
                            const constant size_t* layoutA [[buffer(3)]],
                            const constant size_t* layoutB [[buffer(4)]],
+                           const constant size_t* layoutDst [[buffer(5)]],
                            uint index [[thread_position_in_grid]])
 {
-    result[index] = inA[physicalIndex(index, layoutA)] + inB[physicalIndex(index, layoutB)];
+    result[physicalIndex(index, layoutDst)] = inA[physicalIndex(index, layoutA)] + inB[physicalIndex(index, layoutB)];
 }
 
 template<typename T>
@@ -637,9 +638,10 @@ template<typename T>
                            device T* result            [[buffer(2)]],
                            const constant size_t* layoutA [[buffer(3)]],
                            const constant size_t* layoutB [[buffer(4)]],
+                           const constant size_t* layoutDst [[buffer(5)]],
                            uint index [[thread_position_in_grid]])
 {
-    result[index] = inA[physicalIndex(index, layoutA)] - inB[physicalIndex(index, layoutB)];
+    result[physicalIndex(index, layoutDst)] = inA[physicalIndex(index, layoutA)] - inB[physicalIndex(index, layoutB)];
 }
 
 template<typename T>
@@ -648,9 +650,10 @@ template<typename T>
                            device T* result            [[buffer(2)]],
                            const constant size_t* layoutA [[buffer(3)]],
                            const constant size_t* layoutB [[buffer(4)]],
+                           const constant size_t* layoutDst [[buffer(5)]],
                            uint index [[thread_position_in_grid]])
 {
-    result[index] = inA[physicalIndex(index, layoutA)] * inB[physicalIndex(index, layoutB)];
+    result[physicalIndex(index, layoutDst)] = inA[physicalIndex(index, layoutA)] * inB[physicalIndex(index, layoutB)];
 }
 
 template<typename T>
@@ -659,9 +662,10 @@ template<typename T>
                            device T* result            [[buffer(2)]],
                            const constant size_t* layoutA [[buffer(3)]],
                            const constant size_t* layoutB [[buffer(4)]],
+                           const constant size_t* layoutDst [[buffer(5)]],
                            uint index [[thread_position_in_grid]])
 {
-    result[index] = inA[physicalIndex(index, layoutA)] / inB[physicalIndex(index, layoutB)];
+    result[physicalIndex(index, layoutDst)] = inA[physicalIndex(index, layoutA)] / inB[physicalIndex(index, layoutB)];
 }
 
 
@@ -832,10 +836,12 @@ template<typename T>
                            device T* result            [[buffer(2)]],
                            const constant size_t* layoutA [[buffer(3)]],
                            const constant size_t* layoutB [[buffer(4)]],
+                           const constant size_t* layoutDst [[buffer(5)]],
                            uint index [[thread_position_in_grid]])
 {
-    result[index] = static_cast<T>(metal::pow(static_cast<float>(inA[physicalIndex(index, layoutA)]),
-                                              static_cast<float>(inB[physicalIndex(index, layoutB)])));
+    result[physicalIndex(index, layoutDst)] = static_cast<T>(
+        metal::pow(static_cast<float>(inA[physicalIndex(index, layoutA)]),
+                   static_cast<float>(inB[physicalIndex(index, layoutB)])));
 }
 
 
@@ -1585,6 +1591,15 @@ template<typename T, typename T2>
         result[index + i] = scalarVector;
 }
 
+template<typename T, typename T2>
+[[kernel]] void fillStrided(device T2* result              [[buffer(0)]],
+                            const constant size_t* layout [[buffer(1)]],
+                            constant T& scalar            [[buffer(2)]],
+                            uint index [[thread_position_in_grid]])
+{
+    result[physicalIndex(index, layout)] = static_cast<T2>(scalar);
+}
+
 
 // FillMin - Naive Implementation
 // -----------------------------------------------------------------
@@ -1598,6 +1613,14 @@ template<typename T>
     #pragma unroll(BATCH_PROCESS_SIZE_PER_THREAD)
     for (size_t i=0; i<BATCH_PROCESS_SIZE_PER_THREAD; ++i)
         result[index + i] = minVal;
+}
+
+template<typename T>
+[[kernel]] void fillMinStrided(device T* result              [[buffer(0)]],
+                               const constant size_t* layout [[buffer(1)]],
+                               uint index [[thread_position_in_grid]])
+{
+    result[physicalIndex(index, layout)] = numeric_limits<T>::lowest();
 }
 
 
@@ -2402,6 +2425,7 @@ template<typename T, typename T2, typename T3>
                                device type* result              [[buffer(2)]], \
                                const constant size_t* layoutA   [[buffer(3)]], \
                                const constant size_t* layoutB   [[buffer(4)]], \
+                               const constant size_t* layoutDst [[buffer(5)]], \
                                uint index [[thread_position_in_grid]])
 
 SpecializeAdd("f32",  float4);
@@ -2438,6 +2462,7 @@ SpecializeAddStrided("ui8",  uchar);
                                device type* result              [[buffer(2)]], \
                                const constant size_t* layoutA   [[buffer(3)]], \
                                const constant size_t* layoutB   [[buffer(4)]], \
+                               const constant size_t* layoutDst [[buffer(5)]], \
                                uint index [[thread_position_in_grid]])
 
 SpecializeSub("f32",  float4);
@@ -2474,6 +2499,7 @@ SpecializeSubStrided("ui8",  uchar);
                                device type* result              [[buffer(2)]], \
                                const constant size_t* layoutA   [[buffer(3)]], \
                                const constant size_t* layoutB   [[buffer(4)]], \
+                               const constant size_t* layoutDst [[buffer(5)]], \
                                uint index [[thread_position_in_grid]])
 
 SpecializeMul("f32",  float4);
@@ -2510,6 +2536,7 @@ SpecializeMulStrided("ui8",  uchar);
                                device type* result              [[buffer(2)]], \
                                const constant size_t* layoutA   [[buffer(3)]], \
                                const constant size_t* layoutB   [[buffer(4)]], \
+                               const constant size_t* layoutDst [[buffer(5)]], \
                                uint index [[thread_position_in_grid]])
 
 SpecializeDiv("f32",  float4);
@@ -2744,6 +2771,7 @@ SpecializeExpStrided("ui8",  uchar);
                                device type* result              [[buffer(2)]], \
                                const constant size_t* layoutA   [[buffer(3)]], \
                                const constant size_t* layoutB   [[buffer(4)]], \
+                               const constant size_t* layoutDst [[buffer(5)]], \
                                uint index [[thread_position_in_grid]])
 
 SpecializePow("f32",  float4);
@@ -3142,45 +3170,54 @@ SpecializeUnaryStrided("ui8",  uchar);
 // -----------------------------------------------------------------
 #define SpecializeFill(tname1, tname2, type1, type2)  \
     template [[ host_name("fill_" tname1 "_" tname2) ]]  \
-    [[kernel]] void fill(const device type1* scalar     [[buffer(0)]], \
-                         device type2* result           [[buffer(1)]], \
-                         uint index [[thread_position_in_grid]])
+    [[kernel]] void fill(const device type1##4* scalar [[buffer(0)]], \
+                         device type2##4* result       [[buffer(1)]], \
+                         uint index [[thread_position_in_grid]]); \
+    template [[ host_name("fill_strided_" tname1 "_" tname2) ]]  \
+    [[kernel]] void fillStrided(device type2* result           [[buffer(0)]], \
+                                const constant size_t* layout [[buffer(1)]], \
+                                constant type1& scalar        [[buffer(2)]], \
+                                uint index [[thread_position_in_grid]])
 
 #define SpecializeFillSet(tname2, type2)   \
-    SpecializeFill("f32",  tname2, float4,  type2);   \
-    SpecializeFill("f16",  tname2, half4,   type2);   \
-    SpecializeFill("bf16", tname2, bfloat4, type2);   \
-    SpecializeFill("i64",  tname2, long4,   type2);   \
-    SpecializeFill("i32",  tname2, int4,    type2);   \
-    SpecializeFill("i16",  tname2, short4,  type2);   \
-    SpecializeFill("i8",   tname2, char4,   type2);   \
-    SpecializeFill("ui8",  tname2, uchar4,  type2);
+    SpecializeFill("f32",  tname2, float,  type2);   \
+    SpecializeFill("f16",  tname2, half,   type2);   \
+    SpecializeFill("bf16", tname2, bfloat, type2);   \
+    SpecializeFill("i64",  tname2, long,   type2);   \
+    SpecializeFill("i32",  tname2, int,    type2);   \
+    SpecializeFill("i16",  tname2, short,  type2);   \
+    SpecializeFill("i8",   tname2, char,   type2);   \
+    SpecializeFill("ui8",  tname2, uchar,  type2);
 
-SpecializeFillSet("f32",  float4 );
-SpecializeFillSet("f16",  half4  );
-SpecializeFillSet("bf16", bfloat4);
-SpecializeFillSet("i64",  long4  );
-SpecializeFillSet("i32",  int4   );
-SpecializeFillSet("i16",  short4 );
-SpecializeFillSet("i8",   char4  );
-SpecializeFillSet("ui8",  uchar4 );
+SpecializeFillSet("f32",  float );
+SpecializeFillSet("f16",  half  );
+SpecializeFillSet("bf16", bfloat);
+SpecializeFillSet("i64",  long  );
+SpecializeFillSet("i32",  int   );
+SpecializeFillSet("i16",  short );
+SpecializeFillSet("i8",   char  );
+SpecializeFillSet("ui8",  uchar );
 
 
 // FillMin
 // -----------------------------------------------------------------
 #define SpecializeFillMin(tname, type)  \
     template [[ host_name("fillMin_" tname) ]]  \
-    [[kernel]] void fillMin(device type* result     [[buffer(0)]], \
-                            uint index [[thread_position_in_grid]])
+    [[kernel]] void fillMin(device type##4* result  [[buffer(0)]], \
+                            uint index [[thread_position_in_grid]]); \
+    template [[ host_name("fillMin_strided_" tname) ]]  \
+    [[kernel]] void fillMinStrided(device type* result           [[buffer(0)]], \
+                                   const constant size_t* layout [[buffer(1)]], \
+                                   uint index [[thread_position_in_grid]])
 
-SpecializeFillMin("f32",  float4);
-SpecializeFillMin("f16",  half4);
-SpecializeFillMin("bf16", bfloat4);
-SpecializeFillMin("i64",  long4);
-SpecializeFillMin("i32",  int4);
-SpecializeFillMin("i16",  short4);
-SpecializeFillMin("i8",   char4);
-SpecializeFillMin("ui8",  uchar4);
+SpecializeFillMin("f32",  float);
+SpecializeFillMin("f16",  half);
+SpecializeFillMin("bf16", bfloat);
+SpecializeFillMin("i64",  long);
+SpecializeFillMin("i32",  int);
+SpecializeFillMin("i16",  short);
+SpecializeFillMin("i8",   char);
+SpecializeFillMin("ui8",  uchar);
 
 
 // Contiguous

@@ -207,6 +207,11 @@ protected:
 
     void clearContiguousTemps();
 
+    void recordBinary(aix::fuse::OpType type, const DeviceTensorParams& a1, const DeviceTensorParams& a2,
+                      const DeviceTensorParams& result);
+    void executeStridedFill(const DeviceTensorParams& result, const MTL::ComputePipelineState* pso,
+                            const void* scalar = nullptr, size_t scalarBytes = 0);
+
     void executeDoubleArrayCmd(const DeviceTensorParams& a, const DeviceTensorParams& result,
                                const MTL::ComputePipelineState* contiguousPSO,
                                const MTL::ComputePipelineState* stridedPSO, const std::string & cmdName);
@@ -283,7 +288,9 @@ protected:
     MTL::ComputePipelineState*   m_compFuncPSOTranspose[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState*   m_compFuncPSOCopyAA[aix::DataTypeCount][aix::DataTypeCount];
     MTL::ComputePipelineState*   m_compFuncPSOFill[aix::DataTypeCount][aix::DataTypeCount];
+    MTL::ComputePipelineState*   m_compFuncPSOFillStrided[aix::DataTypeCount][aix::DataTypeCount];
     MTL::ComputePipelineState*   m_compFuncPSOFillMin[aix::DataTypeCount]{nullptr};
+    MTL::ComputePipelineState*   m_compFuncPSOFillMinStrided[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState*   m_compFuncPSOContiguous[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState*   m_compFuncPSOReduceTo[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState*   m_compFuncPSOReduceToContiguousInner[aix::DataTypeCount]{nullptr};
