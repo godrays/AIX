@@ -284,6 +284,33 @@ static bool coversStorage(const DeviceTensorParams& result)
            result.size * Device::dataTypeSize(result.dtype) == result.storageBytes;
 }
 
+static std::vector<size_t> packTensorLayout(const DeviceTensorParams& params)
+{
+    // A flat device descriptor may specify only its contiguous element count.
+    if (params.isContiguous && params.strides.empty() && params.size > 1)
+    {
+        return {params.offset, 1, params.size, 1};
+    }
+    assert(params.shape.size() == params.strides.size());
+
+    const size_t rank = params.shape.size();
+    std::vector<size_t> layout(2 + 2 * rank);
+    layout[0] = params.offset;
+    layout[1] = rank;
+    for (size_t i = 0; i < rank; ++i)
+    {
+        layout[2 + i] = params.shape[i];
+        layout[2 + rank + i] = params.strides[i];
+    }
+    return layout;
+}
+
+void DeviceMetal::bindTensorLayout(const DeviceTensorParams& params, uint32_t bufferIndex)
+{
+    const auto layout = packTensorLayout(params);
+    m_compEncoder->setBytes(layout.data(), layout.size() * sizeof(size_t), bufferIndex);
+}
+
 void DeviceMetal::recordBinary(aix::fuse::OpType type, const DeviceTensorParams& a1, const DeviceTensorParams& a2,
                                const DeviceTensorParams& result)
 {
@@ -363,11 +390,10 @@ void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL
     flushPendingFusedWork();
     m_compEncoder->setComputePipelineState(pso);
     m_compEncoder->setBuffer(m_allocMap[result.data], 0, 0);
-    auto layout = bindTensorLayout(result, {.bufferIndex=1});
+    bindTensorLayout(result, 1);
     if (scalar) m_compEncoder->setBytes(scalar, scalarBytes, 2);
     NS::UInteger w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
     m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
-    releaseTensorLayout(layout);
     commitBatchQueue();
 }
 
@@ -390,7 +416,8 @@ void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const Devi
     auto bufResult = m_allocMap[result.data];
     MTL::Buffer* bufTemp = nullptr;
     MTL::Buffer* bufAlternate = nullptr;
-    auto boundLayout = bindTensorLayout(a, {.bufferIndex=4});
+    // Pack once and rebind at each stage because a batch commit resets the encoder.
+    const auto layout = packTensorLayout(a);
 
     auto encodeReduction = [&](const MTL::Buffer* srcBuffer, MTL::Buffer* dstBuffer, size_t elementCount, size_t useLayout)
     {
@@ -401,7 +428,7 @@ void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const Devi
         m_compEncoder->setBuffer(dstBuffer, 0, 1);
         m_compEncoder->setBytes(&elementCount, sizeof(elementCount), 2);
         m_compEncoder->setBytes(&useLayout, sizeof(useLayout), 3);
-        m_compEncoder->setBytes(boundLayout.data.data(), boundLayout.data.size() * sizeof(size_t), 4);
+        m_compEncoder->setBytes(layout.data(), layout.size() * sizeof(size_t), 4);
 
         NS::UInteger w = std::min(elementCount, maxThreadsPerTG);
         m_compEncoder->dispatchThreads({elementCount, 1, 1}, {w, 1, 1});
@@ -456,7 +483,6 @@ void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const Devi
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundLayout);
     if (bufTemp)
     {
         deallocate(bufTemp->contents());
@@ -523,7 +549,6 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
     auto bufTempIndices = m_allocMap[allocate(a.size, DataType::kInt32)];
     MTL::Buffer* bufAlternateValues = nullptr;
     MTL::Buffer* bufAlternateIndices = nullptr;
-    auto boundLayout = bindTensorLayout(a, {.bufferIndex=4});
 
     auto encodeArgmaxInit = [&]()
     {
@@ -533,7 +558,7 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
         m_compEncoder->setBuffer(bufTempValues, 0, 1);
         m_compEncoder->setBuffer(bufTempIndices, 0, 2);
         m_compEncoder->setBytes(&useLayout, sizeof(useLayout), 3);
-        m_compEncoder->setBytes(boundLayout.data.data(), boundLayout.data.size() * sizeof(size_t), 4);
+        bindTensorLayout(a, 4);
 
         NS::UInteger w = std::min(a.size, static_cast<size_t>(argmaxInitPSO->maxTotalThreadsPerThreadgroup()));
         m_compEncoder->dispatchThreads({a.size, 1, 1}, {w, 1, 1});
@@ -577,7 +602,6 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
     copy(bufTempIndices->contents(), DataType::kInt32, result.data, result.dtype, 1);
 
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundLayout);
     deallocate(bufTempValues->contents());
     deallocate(bufTempIndices->contents());
     if (bufAlternateValues)
@@ -699,8 +723,8 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
     m_compEncoder->setBytes(&buf1Size, sizeof(MatrixSize), 3);
     m_compEncoder->setBytes(&buf2Size, sizeof(MatrixSize), 4);
 
-    const auto boundLayoutA = bindTensorLayout(a, {.bufferIndex=5});
-    const auto boundLayoutB = bindTensorLayout(b, {.bufferIndex=6});
+    bindTensorLayout(a, 5);
+    bindTensorLayout(b, 6);
 
     if (useTiled)
     {
@@ -725,9 +749,6 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
         // dispatchThreads safely handles edge bounds automatically via non-uniform grids
         m_compEncoder->dispatchThreads({N, M, 1}, {tileWidth, tileHeight, 1});
     }
-
-    releaseTensorLayout(boundLayoutA);
-    releaseTensorLayout(boundLayoutB);
 
     freeTemporaryBuffer(buf1);
     freeTemporaryBuffer(buf2);
@@ -765,7 +786,7 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
     m_compEncoder->setBuffer(bufResult, 0,                1);
     m_compEncoder->setBytes(&dim0,      sizeof(dim0),     2);
     m_compEncoder->setBytes(&dim1,      sizeof(dim1),     3);
-    auto boundSrcLayout = bindTensorLayout(a, {.bufferIndex=4});
+    bindTensorLayout(a, 4);
     m_compEncoder->setBytes(&a.size,    sizeof(a.size),   5);
 
     // Calculate maximum thread group dimensions
@@ -776,7 +797,6 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufData);
-    releaseTensorLayout(boundSrcLayout);
     commitBatchQueue();
 }
 
@@ -836,7 +856,7 @@ void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorPa
     m_compEncoder->setComputePipelineState(computePSO);
     m_compEncoder->setBuffer(bufSrc,     0, 0);
     m_compEncoder->setBuffer(bufDst,     0, 1);
-    auto boundLayout = bindTensorLayout(src, {.bufferIndex=2});
+    bindTensorLayout(src, 2);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(dst.size, computePSO->maxTotalThreadsPerThreadgroup());
@@ -846,7 +866,6 @@ void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorPa
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundLayout);
     commitBatchQueue();
 }
 
@@ -1144,14 +1163,13 @@ void DeviceMetal::encodeArgmaxTo(const DeviceTensorParams& src, const DeviceTens
     m_compEncoder->setComputePipelineState(compFuncPSO);
     m_compEncoder->setBuffer(bufSrc, 0, 0);
     m_compEncoder->setBuffer(bufDst, 0, 1);
-    auto boundLayout = bindTensorLayout(src, {.bufferIndex=2});
+    bindTensorLayout(src, 2);
     m_compEncoder->setBytes(&dim, sizeof(dim), 3);
 
     NS::UInteger w = std::min(dst.size, static_cast<size_t>(compFuncPSO->maxTotalThreadsPerThreadgroup()));
     m_compEncoder->dispatchThreads({dst.size, 1, 1}, {w, 1, 1});
 
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundLayout);
     commitBatchQueue();
 }
 
@@ -1209,8 +1227,8 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
     m_compEncoder->setComputePipelineState(compFuncPSO);
     m_compEncoder->setBuffer(bufSrc,     0, 0);
     m_compEncoder->setBuffer(bufDst,     0, 1);
-    auto boundSrcLayout = bindTensorLayout(src, {.bufferIndex=2});
-    auto boundDstLayout = bindTensorLayout(dst, {.bufferIndex=3});
+    bindTensorLayout(src, 2);
+    bindTensorLayout(dst, 3);
     m_compEncoder->setBytes(&dim,   sizeof(dim),   4);
     m_compEncoder->setBytes(&start, sizeof(start), 5);
     m_compEncoder->setBytes(&step,  sizeof(step),  6);
@@ -1223,8 +1241,6 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundSrcLayout);
-    releaseTensorLayout(boundDstLayout);
     commitBatchQueue();
 }
 
@@ -1252,8 +1268,8 @@ void DeviceMetal::tril(const DeviceTensorParams& src, const DeviceTensorParams& 
     m_compEncoder->setComputePipelineState(compFuncPSO);
     m_compEncoder->setBuffer(bufSrc,     0, 0);
     m_compEncoder->setBuffer(bufDst,     0, 1);
-    auto boundSrcLayout = bindTensorLayout(src, {.bufferIndex=2});
-    auto boundDstLayout = bindTensorLayout(dst, {.bufferIndex=3});
+    bindTensorLayout(src, 2);
+    bindTensorLayout(dst, 3);
     m_compEncoder->setBytes(&diagonal,     sizeof(diagonal),     4);
     m_compEncoder->setBytes(&dst.size,     sizeof(dst.size),     5);
 
@@ -1265,8 +1281,6 @@ void DeviceMetal::tril(const DeviceTensorParams& src, const DeviceTensorParams& 
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundSrcLayout);
-    releaseTensorLayout(boundDstLayout);
     commitBatchQueue();
 }
 
@@ -1294,8 +1308,8 @@ void DeviceMetal::triu(const DeviceTensorParams& src, const DeviceTensorParams& 
     m_compEncoder->setComputePipelineState(compFuncPSO);
     m_compEncoder->setBuffer(bufSrc,     0, 0);
     m_compEncoder->setBuffer(bufDst,     0, 1);
-    auto boundSrcLayout = bindTensorLayout(src, {.bufferIndex=2});
-    auto boundDstLayout = bindTensorLayout(dst, {.bufferIndex=3});
+    bindTensorLayout(src, 2);
+    bindTensorLayout(dst, 3);
     m_compEncoder->setBytes(&diagonal,     sizeof(diagonal),     4);
     m_compEncoder->setBytes(&dst.size,     sizeof(dst.size),     5);
 
@@ -1307,8 +1321,6 @@ void DeviceMetal::triu(const DeviceTensorParams& src, const DeviceTensorParams& 
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);
-    releaseTensorLayout(boundSrcLayout);
-    releaseTensorLayout(boundDstLayout);
     commitBatchQueue();
 }
 
@@ -1345,8 +1357,8 @@ void DeviceMetal::indexSelect(const DeviceTensorParams& src, const DeviceTensorP
     m_compEncoder->setBytes(&indices.size, sizeof(size_t), 3);
     m_compEncoder->setBytes(&dimSize,      sizeof(size_t), 4);
     m_compEncoder->setBytes(&sliceSize,    sizeof(size_t), 5);
-    auto boundSrcLayout = bindTensorLayout(src, {.bufferIndex=6});
-    auto boundIndicesLayout = bindTensorLayout(indices, {.bufferIndex=7});
+    bindTensorLayout(src, 6);
+    bindTensorLayout(indices, 7);
 
     NS::UInteger w = std::min(dst.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
 
@@ -1354,8 +1366,6 @@ void DeviceMetal::indexSelect(const DeviceTensorParams& src, const DeviceTensorP
 
     freeTemporaryBuffer(bufSrc);
     freeTemporaryBuffer(bufIndices);
-    releaseTensorLayout(boundSrcLayout);
-    releaseTensorLayout(boundIndicesLayout);
     commitBatchQueue();
 }
 
@@ -1399,9 +1409,9 @@ void DeviceMetal::indexAdd(const DeviceTensorParams& src, const DeviceTensorPara
     m_compEncoder->setBytes(&indices.size, sizeof(size_t), 3);
     m_compEncoder->setBytes(&dimSize,      sizeof(size_t), 4);
     m_compEncoder->setBytes(&sliceSize,    sizeof(size_t), 5);
-    auto boundSrcLayout = bindTensorLayout(src, {.bufferIndex=6});
-    auto boundDstLayout = bindTensorLayout(dst, {.bufferIndex=7});
-    auto boundIndicesLayout = bindTensorLayout(indices, {.bufferIndex=8});
+    bindTensorLayout(src, 6);
+    bindTensorLayout(dst, 7);
+    bindTensorLayout(indices, 8);
 
     NS::UInteger w = std::min(src.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
 
@@ -1409,9 +1419,6 @@ void DeviceMetal::indexAdd(const DeviceTensorParams& src, const DeviceTensorPara
 
     freeTemporaryBuffer(bufSrc);
     freeTemporaryBuffer(bufIndices);
-    releaseTensorLayout(boundSrcLayout);
-    releaseTensorLayout(boundDstLayout);
-    releaseTensorLayout(boundIndicesLayout);
     commitBatchQueue();
 }
 
@@ -1694,42 +1701,6 @@ void DeviceMetal::encodeComputeCommandTripleBuffer(const MTL::Buffer* buf1, cons
     m_compEncoder->dispatchThreads(gridSize, threadsPerTG);
 }
 
-DeviceMetal::MetalBoundLayout DeviceMetal::bindTensorLayout(const DeviceTensorParams& params,
-                                                            const MetalLayoutBindingSlots& slots)
-{
-    // A flat device descriptor may specify only its contiguous element count.
-    if (params.isContiguous && params.strides.empty() && params.size > 1)
-    {
-        MetalBoundLayout flat{{params.offset, 1, params.size, 1}};
-        m_compEncoder->setBytes(flat.data.data(), flat.data.size() * sizeof(size_t), slots.bufferIndex);
-        return flat;
-    }
-    assert(params.shape.size() == params.strides.size());
-
-    MetalBoundLayout layout;
-    const size_t rank = params.shape.size();
-
-    auto entryCount = 2 + rank + rank;
-    layout.data.resize(entryCount);
-    auto layoutData = layout.data.data();
-    layoutData[0] = params.offset;
-    layoutData[1] = rank;
-    for (size_t i = 0; i < rank; ++i)
-    {
-        layoutData[2 + i] = params.shape[i];
-        layoutData[2 + rank + i] = params.strides[i];
-    }
-
-    m_compEncoder->setBytes(layoutData, entryCount * sizeof(size_t), slots.bufferIndex);
-
-    return layout;
-}
-
-void DeviceMetal::releaseTensorLayout(const MetalBoundLayout& layout)
-{
-    (void) layout;
-}
-
 void DeviceMetal::executeDoubleArrayCmd(const DeviceTensorParams& a, const DeviceTensorParams& result,
                                         const MTL::ComputePipelineState* contiguousPSO,
                                         const MTL::ComputePipelineState* stridedPSO, const std::string & cmdName)
@@ -1755,10 +1726,9 @@ void DeviceMetal::executeDoubleArrayCmd(const DeviceTensorParams& a, const Devic
         m_compEncoder->setComputePipelineState(stridedPSO);
         m_compEncoder->setBuffer(buf, 0, 0);
         m_compEncoder->setBuffer(bufResult, 0, 1);
-        auto boundLayout = bindTensorLayout(a, {.bufferIndex=2});
+        bindTensorLayout(a, 2);
         NS::UInteger w = std::min(result.size, stridedPSO->maxTotalThreadsPerThreadgroup());
         m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
-        releaseTensorLayout(boundLayout);
     }
 
     // Free operation is delayed until the commit is done.
@@ -1802,7 +1772,7 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
                 else if (std::all_of(p.strides.begin(), p.strides.end(), [](size_t s) { return s == 0; })) stride = 0;
                 else
                 {
-                    bindTensorLayout(p, {.bufferIndex=slot});
+                    bindTensorLayout(p, slot);
                     return;
                 }
             }
@@ -1851,7 +1821,7 @@ void DeviceMetal::translation(const DeviceTensorParams& src, const DeviceTensorP
     m_compEncoder->setBuffer(bufDst, 0, 1);
     m_compEncoder->setBuffer(bufShape, 0, 2);
     m_compEncoder->setBytes(&newShapeSize, sizeof(newShapeSize), 3);
-    auto boundLayout = bindTensorLayout(src, {.bufferIndex=4});
+    bindTensorLayout(src, 4);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(src.size, computePSO->maxTotalThreadsPerThreadgroup());
@@ -1862,7 +1832,6 @@ void DeviceMetal::translation(const DeviceTensorParams& src, const DeviceTensorP
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);
     freeTemporaryBuffer(bufShape);
-    releaseTensorLayout(boundLayout);
     commitBatchQueue();
 }
 

@@ -144,16 +144,6 @@ public:
     std::pair<size_t, size_t> fuseKernelCacheStats() const;
 
 protected:
-    struct MetalLayoutBindingSlots
-    {
-        uint32_t bufferIndex;
-    };
-
-    struct MetalBoundLayout
-    {
-        std::vector<size_t> data{};
-    };
-
     void commit();
     void commitBatchQueue();
     void flushPendingFusedWork();
@@ -201,9 +191,7 @@ protected:
                                           const MTL::ComputePipelineState* compFuncPSO, const MTL::Size& gridSize,
                                           const MTL::Size& threadsPerTG) const;
 
-    MetalBoundLayout bindTensorLayout(const DeviceTensorParams& params, const MetalLayoutBindingSlots& slots);
-
-    void releaseTensorLayout(const MetalBoundLayout& layout);
+    void bindTensorLayout(const DeviceTensorParams& params, uint32_t bufferIndex);
 
     void clearContiguousTemps();
 
