@@ -2215,6 +2215,17 @@ TEST_CASE("TensorValue - no operation value returns share storage")
     auto base = TensorValue({1.0f, 2.0f, 3.0f,
                              4.0f, 5.0f, 6.0f}, {2, 3}, &testDevice);
 
+    SUBCASE("shallowCopy preserves a strided offset view")
+    {
+        auto copy = base.slice(1, 1, 3).shallowCopy();
+        CHECK(copy.storage() == base.storage());
+        CHECK(copy.shape() == Shape{2, 2});
+        CHECK(copy.strides() == Stride{3, 1});
+        CHECK(copy.storageOffset() == 1);
+        copy.getValueAt<float>({1, 0}) = 42.f;
+        CHECK(base.getValueAt<float>({1, 1}) == Approx(42.f));
+    }
+
     SUBCASE("reshape")
     {
         auto result = base.reshape({2, 3});

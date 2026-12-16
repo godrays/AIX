@@ -14,9 +14,13 @@
 // External includes
 #include <doctest/doctest.h>
 // System includes
+#include <cmath>
 #include <future>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 using namespace aix;
 
@@ -3754,6 +3758,217 @@ TEST_CASE("Auto Grad - permute()")
                                                   3.0,  9.0, 15.0, 21.0,
                                                   6.0, 12.0, 18.0, 24.0}, a.shape()).value());
     }
+}
+
+
+// The scale and bias are scalars shared by all elements of x.
+static Tensor affineTanh(const Tensor& x, const Tensor& scale, const Tensor& bias)
+{
+    return customOp({x, scale, bias},
+        [](std::span<const Tensor> inputs)
+        {
+            return tanh(inputs[0] * inputs[1] + inputs[2]);
+        },
+        [](std::span<const Tensor> inputs, const Tensor& output, const Tensor& seed)
+        {
+            auto grad = seed * (1.f - output * output);
+            return std::vector<Tensor>{grad * inputs[1], (grad * inputs[0]).sum(), grad.sum()};
+        });
+}
+
+
+TEST_CASE("Auto Grad - custom operation composes, retains and accumulates nonuniform gradients")
+{
+    auto x = tensor({-1.f, 0.5f, 1.5f}, requireGrad(true));
+    auto scale = tensor(0.75f, requireGrad(true));
+    auto bias = tensor(-0.25f, requireGrad(true));
+    auto y = affineTanh(x, scale, bias);
+    CHECK_THROWS_AS(y.grad(), std::runtime_error);
+    y.retainGrad();
+    auto z = affineTanh(y, scale, bias) + y * 2.f;
+
+    auto refX = tensor({-1.f, 0.5f, 1.5f}, requireGrad(true));
+    auto refScale = tensor(0.75f, requireGrad(true));
+    auto refBias = tensor(-0.25f, requireGrad(true));
+    auto refY = tanh(refX * refScale + refBias);
+    refY.retainGrad();
+    auto refZ = tanh(refY * refScale + refBias) + refY * 2.f;
+    CheckVectorApproxValues(z, refZ);
+
+    auto seed = tensor({0.5f, -2.f, 1.f});
+    CHECK_THROWS_AS(z.backward(), std::invalid_argument);
+    CHECK_THROWS_AS(z.backward(ones({1, 3})), std::invalid_argument);
+    refZ.backward(seed);
+    for (int pass = 1; pass <= 2; ++pass)
+    {
+        z.backward(seed);
+        CheckVectorApproxValues(y.grad(), refY.grad() * pass);
+        CheckVectorApproxValues(x.grad(), refX.grad() * pass);
+        CHECK(scale.grad().item<float>() == Approx(refScale.grad().item<float>() * pass));
+        CHECK(bias.grad().item<float>() == Approx(refBias.grad().item<float>() * pass));
+    }
+    x.zeroGrad();
+    y.zeroGrad();
+    CheckVectorApproxValues(x.grad(), zerosLike(x).value());
+    CheckVectorApproxValues(y.grad(), zerosLike(y).value());
+}
+
+
+TEST_CASE("Auto Grad - custom operation affine tanh matches finite differences for all inputs")
+{
+    constexpr double h = 1e-5;
+    constexpr double s = 0.75, b = -0.25;
+    auto evaluate = [](double x, double scale, double bias) { return std::tanh(x * scale + bias); };
+    for (float v : {-1.75f, 0.f, 0.5f})
+    {
+        auto x = tensor(v, requireGrad(true));
+        auto scale = tensor(s, requireGrad(true));
+        auto bias = tensor(b, requireGrad(true));
+        affineTanh(x, scale, bias).backward();
+        CHECK(x.grad().item<float>() == Approx((evaluate(v + h, s, b) - evaluate(v - h, s, b)) / (2 * h)));
+        CHECK(scale.grad().item<float>() == Approx((evaluate(v, s + h, b) - evaluate(v, s - h, b)) / (2 * h)));
+        CHECK(bias.grad().item<float>() == Approx((evaluate(v, s, b + h) - evaluate(v, s, b - h)) / (2 * h)));
+    }
+}
+
+
+TEST_CASE("Auto Grad - custom operation handles multiple, repeated and optional inputs")
+{
+    auto multiply = [](const Tensor& x, const Tensor& weight)
+    {
+        return customOp({x, weight},
+            [](auto inputs) { return inputs[0] * inputs[1]; },
+            [](auto inputs, const Tensor&, const Tensor& seed)
+            {
+                return std::vector<Tensor>{seed * inputs[1], inputs[1].isRequireGrad() ? seed * inputs[0] : Tensor{}};
+            });
+    };
+    auto x = tensor({2.f, 3.f}, requireGrad(true));
+    auto weight = tensor(4.f, requireGrad(true));
+    auto seed = tensor({1.f, -2.f});
+    multiply(x, weight.broadcastTo(x.shape())).backward(seed);
+    CheckVectorApproxValues(x.grad(), tensor({4.f, -8.f}).value());
+    CHECK(weight.grad().item<float>() == Approx(-4.f));
+
+    x.zeroGrad();
+    multiply(x, x).backward(seed);
+    CheckVectorApproxValues(x.grad(), tensor({4.f, -12.f}).value());
+
+    x.zeroGrad();
+    auto fixed = tensor({-1.f, 2.f});
+    auto y = multiply(x, fixed);
+    y.sum().backward();
+    CheckVectorApproxValues(x.grad(), fixed.value());
+    CHECK_THROWS_AS(fixed.grad(), std::runtime_error);
+    fixed.retainGrad();
+    y.sum().backward();
+    CheckVectorApproxValues(fixed.grad(), x.value());
+}
+
+
+TEST_CASE("Auto Grad - custom operation shares saved views and releases history")
+{
+    auto x = tensor({1.f, 0.f, 2.f, 1.f}, requireGrad(true));
+    auto seed = tensor({0.f, 3.f, 0.f, -2.f}).slice(0, 1, 4, 2);
+    std::weak_ptr<TensorStorage> inputStorage, outputStorage;
+    {
+        auto y = customOp({(x + 1.f).slice(0, 1, 4, 2)},
+            [&](std::span<const Tensor> inputs)
+            {
+                CHECK_FALSE(isGradEnabled());
+                inputStorage = inputs[0].value().storage();
+                auto output = inputs[0].exp();
+                outputStorage = output.value().storage();
+                return output;
+            },
+            [&](std::span<const Tensor> inputs, const Tensor& output, const Tensor& gradOutput)
+            {
+                CHECK_FALSE(isGradEnabled());
+                CHECK(inputs[0].value().storage() == inputStorage.lock());
+                CHECK(inputs[0].value().storageOffset() == 1);
+                CHECK(inputs[0].value().strides() == Stride{2});
+                CHECK(output.value().storage() == outputStorage.lock());
+                CHECK(gradOutput.value().storage() == seed.value().storage());
+                CHECK(gradOutput.value().storageOffset() == 1);
+                CHECK(gradOutput.value().strides() == Stride{2});
+                return std::vector<Tensor>{output * gradOutput};
+            });
+        CHECK(isGradEnabled());
+        CHECK(y.value().storage() == outputStorage.lock());
+        y.backward(seed);
+        CHECK(isGradEnabled());
+        CheckVectorApproxValues(x.grad(), tensor({0.f, 3.f * std::exp(1.f), 0.f, -2.f * std::exp(2.f)}).value());
+        CHECK_FALSE(inputStorage.expired());
+    }
+    CHECK(inputStorage.expired());
+    CHECK(outputStorage.expired());
+}
+
+
+TEST_CASE("Auto Grad - custom operation respects grad mode and restores it on exceptions")
+{
+    auto x = tensor(2.f, requireGrad(true));
+    auto fail = [](auto, const Tensor&, const Tensor&) -> std::vector<Tensor>
+    {
+        CHECK_FALSE(isGradEnabled());
+        throw std::runtime_error("backward failed");
+    };
+    auto forward = [](auto inputs) { return inputs[0].tanh(); };
+    auto y = customOp({x}, forward, fail);
+    CHECK_THROWS_WITH(y.backward(), "backward failed");
+    CHECK(isGradEnabled());
+    auto throwForward = [](auto) -> Tensor
+    {
+        CHECK_FALSE(isGradEnabled());
+        throw std::runtime_error("forward failed");
+    };
+    CHECK_THROWS_WITH(customOp({x}, throwForward, fail), "forward failed");
+    CHECK(isGradEnabled());
+
+    auto constant = customOp({tensor(3.f)}, forward, fail);
+    CHECK_FALSE(constant.isRequireGrad());
+    CHECK_NOTHROW(constant.backward());
+    Tensor suppressed;
+    std::weak_ptr<TensorStorage> temporary;
+    {
+        NoGradGuard guard;
+        auto input = tensor(1.f, requireGrad(true));
+        temporary = input.value().storage();
+        suppressed = customOp({input}, forward, fail);
+        CHECK_FALSE(suppressed.isRequireGrad());
+        CHECK_FALSE(customOp({constant}, forward, fail).isRequireGrad());
+        CHECK_THROWS_WITH(y.backward(), "backward failed");
+        CHECK_FALSE(isGradEnabled());
+    }
+    CHECK(temporary.expired());
+    CHECK(isGradEnabled());
+    CHECK_THROWS_AS(suppressed.backward(), std::runtime_error);
+    CHECK_THROWS_WITH_AS(customOp({suppressed}, forward, fail).backward(),
+                         doctest::Contains("no autograd history"), std::runtime_error);
+}
+
+
+TEST_CASE("Auto Grad - custom operation validates all gradients before propagation")
+{
+    auto other = createDevice(DeviceType::kCPU);
+    auto x = tensor(2.f, requireGrad(true));
+    auto y = tensor(3.f, requireGrad(true));
+    auto checkInvalid = [&](std::vector<Tensor> gradients, const char* message)
+    {
+        auto result = customOp({x, y}, [](auto inputs) { return inputs[0] + inputs[1]; },
+            [&](auto, const Tensor&, const Tensor&) { return gradients; });
+        CHECK_THROWS_WITH_AS(result.backward(), doctest::Contains(message), std::invalid_argument);
+        CHECK(x.grad().item<float>() == 0.f);
+        CHECK(isGradEnabled());
+    };
+    auto valid = tensor(1.f);
+    checkInvalid({valid}, "one gradient per input");
+    checkInvalid({valid, {}}, "missing gradient for input 1");
+    checkInvalid({valid, ones({1})}, "shape mismatch for input 1");
+    checkInvalid({valid, valid.to(DataType::kFloat16)}, "data type mismatch for input 1");
+    checkInvalid({valid, valid.to(other)}, "device mismatch for input 1");
+    y.requireGrad(false);
+    checkInvalid({valid, ones({1})}, "shape mismatch for input 1");
 }
 
 

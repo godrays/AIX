@@ -24,12 +24,15 @@
 #include <initializer_list>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <numeric>
 #include <optional>
 #include <random>
 #include <span>
 #include <stack>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -458,6 +461,12 @@ public:
     // Get storage of the tensor.
     inline const std::shared_ptr<TensorStorage>& storage() const  { return m_storage; };
     inline size_t storageOffset() const                     { return m_offset; };
+
+    // Preserve the layout and share storage. Writes through either value are visible to both.
+    TensorValue shallowCopy() const
+    {
+        return {m_storage, m_size, m_offset, m_shape, m_strides, m_device, m_dType};
+    }
 
     // Get the raw data of the tensor.
     template<typename T>
@@ -1472,11 +1481,6 @@ public:
     inline friend std::ostream& operator<<(std::ostream & os, const TensorValue & tensor);
 
 private:
-    TensorValue shallowCopy() const
-    {
-        return {m_storage, m_size, m_offset, m_shape, m_strides, m_device, m_dType};
-    }
-
     template<typename T>
     inline TensorValue arithmeticOpFunc(const T & func, const TensorValue & other) const
     {
@@ -2886,10 +2890,86 @@ public:
         return result;
     }
 
+    // Record one first order operation. Both callbacks run without recording; their arguments
+    // are read-only and spans are borrowed only for the call. Pass trainable parameters as inputs.
+    // forward(inputs) returns a fresh Tensor. backward(inputs, output, gradOutput) returns a
+    // vector of matching gradients in input order; unused slots may contain Tensor{}.
+    template<typename Forward, typename Backward>
+    static Tensor customOp(std::initializer_list<Tensor> inputs, Forward forward, Backward backward)
+    {
+        const std::span<const Tensor> args{inputs};
+        bool anyInputRequiresGrad = false;
+        bool anyInputIsNonLeaf = false;
+        for (size_t i = 0; i < args.size(); ++i)
+        {
+            if (!args[i].isDefined())
+                throw std::invalid_argument("customOp() undefined input " + std::to_string(i));
+            anyInputRequiresGrad |= args[i].isRequireGrad();
+            anyInputIsNonLeaf |= !args[i].m_data->m_isLeaf;
+        }
+
+        Tensor output;
+        {
+            NoGradGuard guard;
+            output = forward(args);
+        }
+        if (!output.isDefined() || output.isRequireGrad() || !output.m_data->m_inputs.empty())
+            throw std::invalid_argument("customOp() forward must return a defined, fresh non-trainable tensor.");
+        for (size_t i = 0; i < args.size(); ++i)
+        {
+            if (output.value().storage() == args[i].value().storage())
+                throw std::invalid_argument("customOp() forward output aliases input " + std::to_string(i));
+        }
+
+        auto result = makeResult(output.value().shallowCopy(), anyInputRequiresGrad, anyInputIsNonLeaf);
+        if (!result.isRequireGrad()) return result;
+
+        std::vector<std::shared_ptr<TensorNode>> nodes;
+        nodes.reserve(args.size());
+        for (const auto& input : args) nodes.push_back(input.m_data);
+        result.m_data->setBackward(std::move(nodes),
+            [backward = std::move(backward)](TensorNode* node, const TensorValue& seed) mutable
+            {
+                customBackwardFunc(node, seed, backward);
+            });
+        return result;
+    }
+
     // Friend function to overload operator<<
     inline friend std::ostream & operator<<(std::ostream& os, const Tensor& tensor);
 
 protected:
+    template<typename Backward>
+    static void customBackwardFunc(TensorNode* node, const TensorValue& seed, Backward& backward)
+    {
+        // Share layouts and storage without linking callback handles to the original graph.
+        auto detached = [](const TensorValue& value)
+        {
+            return makeResult(value.shallowCopy(), false, false);
+        };
+
+        std::vector<Tensor> saved;
+        saved.reserve(node->m_inputs.size());
+        for (const auto& input : node->m_inputs)
+        {
+            saved.push_back(detached(input->m_value));
+            saved.back().requireGrad(input->m_requireGrad || input->m_retainGrad);
+        }
+
+        std::vector<Tensor> gradients;
+        {
+            NoGradGuard guard;
+            gradients = backward(std::span<const Tensor>{saved}, detached(node->m_value), detached(seed));
+        }
+
+        validateCustomGradients(*node, gradients);
+        for (size_t i = 0; i < gradients.size(); ++i)
+        {
+            const auto& input = node->m_inputs[i];
+            if (input->m_requireGrad || input->m_retainGrad) input->backward(gradients[i].value());
+        }
+    }
+
     Tensor makeResult(TensorValue value, bool anyInputRequiresGrad) const
     {
         return makeResult(std::move(value), anyInputRequiresGrad, !m_data->m_isLeaf);
@@ -2957,6 +3037,30 @@ protected:
         }
     }
 
+    static void validateCustomGradients(const TensorNode& node, std::span<const Tensor> gradients)
+    {
+        if (gradients.size() != node.m_inputs.size())
+            throw std::invalid_argument("customOp() backward must return one gradient per input.");
+
+        for (size_t i = 0; i < gradients.size(); ++i)
+        {
+            const auto& input = *node.m_inputs[i];
+            const auto& grad = gradients[i];
+            if (!grad.isDefined())
+            {
+                if (input.m_requireGrad || input.m_retainGrad)
+                    throw std::invalid_argument("customOp() missing gradient for input " + std::to_string(i));
+                continue;
+            }
+            if (grad.shape() != input.m_value.shape())
+                throw std::invalid_argument("customOp() gradient shape mismatch for input " + std::to_string(i));
+            if (grad.dataType() != input.m_value.dataType())
+                throw std::invalid_argument("customOp() gradient data type mismatch for input " + std::to_string(i));
+            if (grad.device() != input.device())
+                throw std::invalid_argument("customOp() gradient device mismatch for input " + std::to_string(i));
+        }
+    }
+
     Shape shapeWithInferredDimToShape(const std::initializer_list<ssize_t>& newShape) const
     {
         Shape currShape = shape();
@@ -3003,6 +3107,12 @@ protected:
 };
 
 // Some convenience method definitions.
+
+template<typename Forward, typename Backward>
+inline Tensor customOp(std::initializer_list<Tensor> inputs, Forward&& forward, Backward&& backward)
+{
+    return Tensor::customOp(inputs, std::forward<Forward>(forward), std::forward<Backward>(backward));
+}
 
 inline Tensor tensor(float value, const TensorOptions & opt = {})
 {
