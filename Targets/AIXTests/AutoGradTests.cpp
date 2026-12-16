@@ -1091,6 +1091,34 @@ TEST_CASE("Auto Grad - Metal Broadcast view sum backward parity")
 }
 
 
+TEST_CASE("Auto Grad - retainGrad stores dense gradients for sliced and broadcast views")
+{
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto device = createDevice(type);
+        if (!device) continue;
+        CAPTURE(static_cast<size_t>(type));
+
+        auto input = ones({6}, { .m_requireGrad=true, .m_device=device.get() });
+        auto sliced = input.slice(0, 1, 6, 2);
+        auto expanded = sliced.broadcastTo({2, 3});
+        sliced.retainGrad();
+        expanded.retainGrad();
+
+        auto seed = tensor({1.f, -2.f, 3.f, 4.f, 5.f, -6.f}, {2, 3}, { .m_device=device.get() });
+        expanded.backward(seed);
+
+        CHECK(expanded.grad().shape() == expanded.shape());
+        CHECK(expanded.grad().isContiguous());
+        CheckVectorApproxValues(expanded.grad(), seed.value());
+        CHECK(sliced.grad().shape() == sliced.shape());
+        CHECK(sliced.grad().isContiguous());
+        CheckVectorApproxValues(sliced.grad(), tensor({5.f, 3.f, -3.f}).value());
+        CheckVectorApproxValues(input.grad(), tensor({0.f, 5.f, 0.f, 3.f, 0.f, -3.f}).value());
+    }
+}
+
+
 TEST_CASE("Auto Grad - multi-axis broadcast backward literal gradients")
 {
     for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})

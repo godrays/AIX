@@ -1888,7 +1888,8 @@ public:
     {
         if (!m_grad.storage())
         {
-            m_grad = TensorValue{m_value.shape(), m_value.device(), m_value.size(), m_value.strides(), m_value.dataType()};
+            // Gradients need one independent slot per element, even for sliced or broadcast views.
+            m_grad = TensorValue{m_value.shape(), m_value.device(), m_value.dataType()};
             if (m_grad.size() != 0) m_grad.fill(0);
         }
         return m_grad;
