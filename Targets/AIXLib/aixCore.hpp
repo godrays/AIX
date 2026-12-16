@@ -1896,6 +1896,11 @@ public:
 
     Device * device() const  { return m_value.device(); }
 
+    bool needsGradient() const noexcept
+    {
+        return m_requireGrad || m_retainGrad;
+    }
+
     void setBackward(std::vector<std::shared_ptr<TensorNode>> inputs,
                      std::function<void(TensorNode *, const TensorValue &)> func)
     {
@@ -2953,7 +2958,7 @@ protected:
         for (const auto& input : node->m_inputs)
         {
             saved.push_back(detached(input->m_value));
-            saved.back().requireGrad(input->m_requireGrad || input->m_retainGrad);
+            saved.back().requireGrad(input->needsGradient());
         }
 
         std::vector<Tensor> gradients;
@@ -2966,7 +2971,7 @@ protected:
         for (size_t i = 0; i < gradients.size(); ++i)
         {
             const auto& input = node->m_inputs[i];
-            if (input->m_requireGrad || input->m_retainGrad) input->backward(gradients[i].value());
+            if (input->needsGradient()) input->backward(gradients[i].value());
         }
     }
 
@@ -3048,7 +3053,7 @@ protected:
             const auto& grad = gradients[i];
             if (!grad.isDefined())
             {
-                if (input.m_requireGrad || input.m_retainGrad)
+                if (input.needsGradient())
                     throw std::invalid_argument("customOp() missing gradient for input " + std::to_string(i));
                 continue;
             }
