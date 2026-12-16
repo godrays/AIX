@@ -86,6 +86,8 @@ int main()
     std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration/double(epoch) << " ms\n";
 
     // Final predictions after training the neural network model.
+    // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
+    aix::NoGradGuard guard;
     auto finalPredictions = model.forward(inputs);
 
     std::cout << "Final Predictions: " << std::endl;

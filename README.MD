@@ -84,7 +84,8 @@ int main()
             break;
     }
 
-    // Use the trained model for prediction.
+    // Run inference without recording gradients.
+    aix::NoGradGuard guard;
     auto predictions = model.forward(inputs);
     device->synchronize();
 

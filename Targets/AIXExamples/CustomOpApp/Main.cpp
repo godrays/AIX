@@ -112,6 +112,8 @@ int main()
         }
     }
 
+    // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
+    aix::NoGradGuard guard;
     const auto finalPredictions = model.forward(inputs);
     device->synchronize();
 
