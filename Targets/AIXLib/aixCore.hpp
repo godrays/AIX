@@ -456,7 +456,7 @@ public:
     void* data()                { return m_storage->data(); }
 
     // Get storage of the tensor.
-    inline const std::shared_ptr<TensorStorage>& storage()  { return m_storage; };
+    inline const std::shared_ptr<TensorStorage>& storage() const  { return m_storage; };
     inline size_t storageOffset() const                     { return m_offset; };
 
     // Get the raw data of the tensor.
@@ -2002,6 +2002,7 @@ public:
     }
 
     // Getters and setters for the tensor's value.
+    inline bool isDefined() const               { return m_data && m_data->m_value.storage(); }
     inline const TensorValue & value() const    { return m_data->m_value; }
     inline TensorValue & value()                { return m_data->m_value; }
     inline const Shape & shape() const          { return m_data->m_value.shape(); }

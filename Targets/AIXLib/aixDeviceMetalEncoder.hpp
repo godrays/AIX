@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cstdint>
+#include <stdexcept>
 #include <unordered_map>
 #include <vector>
 
@@ -29,7 +30,10 @@ namespace aix::metal
 class MetalComputeEncoder
 {
 public:
-    MTL::ComputePipelineState* createPipeline(MTL::Device* device, MTL::Function* function, NS::Error** error)
+    static constexpr size_t kMaxBuffers = 31;
+
+    MTL::ComputePipelineState* createPipeline(MTL::Device* device, MTL::Function* function, NS::Error** error,
+                                              bool custom = false)
     {
         MTL::ComputePipelineReflection* reflection = nullptr;
         auto pso = device->newComputePipelineState(function, MTL::PipelineOptionArgumentInfo, &reflection, error);
@@ -42,17 +46,44 @@ public:
             {
                 auto argument = arguments->object<MTL::Argument>(i);
                 if (!argument->active()) continue;
-                if (argument->type() == MTL::ArgumentTypeThreadgroupMemory) continue;
+                if (!custom && argument->type() == MTL::ArgumentTypeThreadgroupMemory) continue;
                 if (argument->type() != MTL::ArgumentTypeBuffer || argument->index() >= m_bindings.size())
                 {
                     pipeline.known = false;
                     break;
                 }
-                pipeline.buffers.push_back({argument->index(), argument->access() != MTL::BindingAccessReadOnly});
+                BufferAccess access{argument->index(), argument->access() != MTL::BindingAccessReadOnly};
+                if (custom)
+                {
+                    if (argument->arrayLength() > 1) pipeline.known = false;
+                    access.alignment = argument->bufferAlignment();
+                    access.size = argument->bufferDataSize();
+                }
+                pipeline.buffers.push_back(access);
             }
             m_pipelines.emplace(pso, std::move(pipeline));
         }
         return pso;
+    }
+
+    void validateCustomBindings(const MTL::ComputePipelineState* pso, size_t inputs, size_t outputs,
+                                size_t constantBytes, const std::array<size_t, kMaxBuffers>& offsets) const
+    {
+        const auto count = inputs + outputs + (constantBytes != 0);
+        auto it = m_pipelines.find(pso);
+        if (it == m_pipelines.end() || !it->second.known || it->second.buffers.size() != count)
+            throw std::invalid_argument("Custom kernel requires a matching buffer-only signature.");
+
+        for (const auto& access : it->second.buffers)
+        {
+            const auto i = access.index;
+            if (i >= count || access.write != (i >= inputs && i < inputs + outputs))
+                throw std::invalid_argument("Custom kernel buffer index or access mode mismatch.");
+            if (i == inputs + outputs && access.size != constantBytes)
+                throw std::invalid_argument("Custom kernel constant block size mismatch.");
+            if (access.alignment && offsets[i] % access.alignment)
+                throw std::invalid_argument("Custom kernel buffer offset is misaligned.");
+        }
     }
 
     void reset(MTL::ComputeCommandEncoder* encoder)
@@ -158,6 +189,7 @@ private:
     {
         NS::UInteger index;
         bool write;
+        NS::UInteger alignment{0}, size{0};
     };
 
     struct Pipeline
@@ -284,7 +316,7 @@ private:
     std::unordered_map<const MTL::ComputePipelineState*, Pipeline> m_pipelines;
     const Pipeline* m_pipeline{nullptr};
     const MTL::ComputePipelineState* m_pso{nullptr};
-    std::array<Binding, 31> m_bindings{};
+    std::array<Binding, kMaxBuffers> m_bindings{};
     std::vector<Dispatch> m_nodes;
     size_t m_nodeCount{0};
     std::vector<std::byte> m_bytes;

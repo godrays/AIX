@@ -15,6 +15,7 @@
 #include <aixDeviceMetal.hpp>
 #include <aixDeviceMetalEncoder.hpp>
 #include <aixDeviceMetalCache.hpp>
+#include <aixDeviceMetalKernel.hpp>
 #endif
 #include <aixDevices.hpp>
 // External includes
@@ -2140,6 +2141,110 @@ TEST_CASE("DeviceMetal queued matmul dependencies survive batch boundaries and t
 
 
 #if defined(__APPLE__) && defined(__arm64__)
+TEST_CASE("DeviceMetal custom kernel preserves view offsets, constants and queued dependencies")
+{
+    auto gpu = createDevice(DeviceType::kGPU_METAL);
+    if (!gpu) return;
+    const metal::Kernel kernel{"combine", R"metal(
+        #include <metal_stdlib>
+        using namespace metal;
+        struct Params { uint stride; float bias; };
+        kernel void combine(device const float* a [[buffer(0)]], device const float* b [[buffer(1)]],
+                            device float* sum [[buffer(2)]], device float* diff [[buffer(3)]],
+                            constant Params& p [[buffer(4)]], uint i [[thread_position_in_grid]])
+        {
+            uint j = i * p.stride;
+            sum[i] = a[j] + b[j] + p.bias;
+            diff[i] = a[j] - b[j];
+        }
+    )metal"};
+    struct Params { uint32_t stride; float bias; };
+    auto opt = device(gpu);
+    auto x = tensor({1.f, 2.f, 3.f, 4.f, 5.f, 6.f}, {2, 3}, opt);
+    std::array outputs{zeros({2}, opt), zeros({2}, opt)};
+    const std::array views{x.slice(1, 1, 2), x.slice(1, 2, 3)};
+    CHECK_THROWS_AS(kernel.dispatch(views, outputs, 3u, {2}, {1}), std::invalid_argument);
+    std::array aliases{outputs[0], outputs[0]};
+    CHECK_THROWS_AS(kernel.dispatch(views, aliases, Params{3, 0}, {2}, {1}), std::invalid_argument);
+    std::vector<Tensor> results;
+    for (int i = 0; i < 128; ++i)
+    {
+        auto packed = (x + 1.f) * 2.f + 1.f;
+        std::array inputs{packed.slice(1, 1, 2), packed.slice(1, 2, 3)};
+        kernel.dispatch(inputs, outputs, Params{3, static_cast<float>(i)}, {2}, {1});
+        results.push_back(outputs[0] + outputs[1] * 2.f);
+    }
+    gpu->synchronize();
+    for (size_t i = 0; i < results.size(); ++i)
+    {
+        CHECK(results[i].value().data<float>()[0] == 12.f + i);
+        CHECK(results[i].value().data<float>()[1] == 24.f + i);
+    }
+}
+
+TEST_CASE("DeviceMetal custom kernel validates bindings and recovers from compilation errors")
+{
+    auto gpu = createDevice(DeviceType::kGPU_METAL);
+    if (!gpu) return;
+    const std::string source = R"metal(
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void transform(device const float* x [[buffer(0)]], device float* y [[buffer(1)]])
+        {
+            y[0] = x[0] + 1;
+        }
+    )metal";
+    const metal::Kernel kernel{"transform", source};
+    CHECK_THROWS_AS(metal::capabilities(defaultDevice), std::invalid_argument);
+    CHECK_THROWS_AS(kernel.capabilities(defaultDevice), std::invalid_argument);
+    auto& backend = dynamic_cast<metal::DeviceMetal&>(*gpu);
+    CHECK(backend.customPipelineCount() == 0);
+    const KernelCapabilities limits = kernel.capabilities(*gpu);
+    CHECK(limits.executionWidth > 0);
+    CHECK(limits.maxThreadsPerGroup >= limits.executionWidth);
+    CHECK(metal::capabilities(*gpu).maxThreadsPerThreadgroup.x > 0);
+    CHECK(backend.customPipelineCount() == 1);
+    auto x = ones({1}, device(gpu));
+    auto y = zeros({1}, device(gpu));
+    auto run = [&](const metal::Kernel& op, const Tensor& in, Tensor& out)
+    {
+        op.dispatch({&in, 1}, {&out, 1}, {1}, {1});
+    };
+    CHECK_THROWS_AS(run(metal::Kernel("transform", "bad shader"), x, y), std::runtime_error);
+    CHECK_THROWS_AS(run(metal::Kernel("missing", source), x, y), std::runtime_error);
+    CHECK_THROWS_AS(run(kernel, {}, y), std::invalid_argument);
+    CHECK_THROWS_AS(run(kernel, x, x), std::invalid_argument);
+    auto partial = zeros({2}, device(gpu)).slice(0, 0, 1);
+    CHECK_THROWS_AS(run(kernel, x, partial), std::invalid_argument);
+    CHECK_THROWS_AS(run(kernel, ones({1}), y), std::invalid_argument);
+    CHECK_THROWS_AS(kernel.dispatch({}, {&y, 1}, {1}, {1}), std::invalid_argument);
+    std::array wrongAccess{x, y};
+    CHECK_THROWS_AS(kernel.dispatch({}, wrongAccess, {1}, {1}), std::invalid_argument);
+    CHECK_THROWS_AS(kernel.dispatch({&x, 1}, {&y, 1}, {1}, {0}), std::invalid_argument);
+    CHECK_THROWS_AS(kernel.dispatch({&x, 1}, {&y, 1}, 1.f, {1}, {1}), std::invalid_argument);
+    x.requireGrad(true);
+    CHECK_THROWS_AS(run(kernel, x, y), std::invalid_argument);
+    NoGradGuard guard;
+    CHECK_THROWS_AS(run(kernel, y, x), std::invalid_argument);
+    run(kernel, x, y);
+    CHECK(backend.customPipelineCount() == 1);
+    auto z = zeros({1}, device(gpu));
+    auto variant = source;
+    variant.replace(variant.find("+ 1"), 3, "+ 2");
+    run(metal::Kernel("transform", variant), y, z);
+    CHECK(backend.customPipelineCount() == 2);
+    gpu->synchronize();
+    CHECK(z.value().data<float>()[0] == 4.f);
+
+    auto second = createDevice(DeviceType::kGPU_METAL);
+    auto a = ones({1}, device(second));
+    auto b = zeros({1}, device(second));
+    CHECK_THROWS_AS(run(kernel, a, y), std::invalid_argument);
+    run(kernel, a, b);
+    second->synchronize();
+    CHECK(b.value().data<float>()[0] == 2.f);
+}
+
 TEST_CASE("DeviceMetal concurrent encoder tracks RAW WAR WAW and distinct overlapping heap buffers")
 {
     auto pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());

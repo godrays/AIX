@@ -32,17 +32,20 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
     // Create autorelease pool.
     m_pool = NS::AutoreleasePool::alloc()->init();
     m_mtlDevice = createMTLDevice(deviceIndex);
-    m_maxThreadsPerThreadgroup = m_mtlDevice->maxThreadsPerThreadgroup().width;
+    const auto limit = m_mtlDevice->maxThreadsPerThreadgroup();
+    m_capabilities = {.maxThreadsPerThreadgroup = {.x = limit.width, .y = limit.height, .z = limit.depth},
+                      .maxThreadgroupMemoryLength = m_mtlDevice->maxThreadgroupMemoryLength()};
+    m_maxThreadsPerThreadgroup = limit.width;
     m_maxWorkingSetSize = static_cast<size_t>(static_cast<double>(m_mtlDevice->recommendedMaxWorkingSetSize()) * 0.7);
     m_allocator = std::make_unique<MetalAllocator>(m_mtlDevice, ALLOCATOR_ALIGNMENT_SIZE);
     m_bufferCache = std::make_unique<MTLBufferCache>();
     m_compEncoder = std::make_unique<MetalComputeEncoder>();
     auto defaultLibrary = createLibrary(shaders::aixDeviceMetalShaders);
-    auto nullKernelName = "nullKernel";
 
     for (size_t i=0; i<aix::DataTypeCount; ++i)
     {
-        auto iDType = static_cast<DataType>(i);
+        constexpr auto nullKernelName = "nullKernel";
+        const auto iDType = static_cast<DataType>(i);
         for (size_t j=0; j<aix::DataTypeCount; ++j)
         {
             auto jDType = static_cast<DataType>(j);
@@ -157,7 +160,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
 DeviceMetal::~DeviceMetal()
 {
     // Flush lazy work and finish every submitted batch before releasing kernels or buffers.
-    synchronize();
+    DeviceMetal::synchronize();
 
     m_fuseEngine.reset();
     m_kernelGen.reset();
@@ -166,6 +169,11 @@ DeviceMetal::~DeviceMetal()
 
     // Note: No need to release MTL Buffer objects in m_allocMap.
     m_compEncoder->endEncoding();
+
+    for (const auto& [key, pipeline] : m_customPipelines)
+    {
+        pipeline.state->release();
+    }
 
     for (size_t i=0; i<aix::DataTypeCount; ++i)
     {

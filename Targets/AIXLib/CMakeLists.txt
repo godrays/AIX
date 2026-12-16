@@ -25,6 +25,7 @@ if (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     set(SOURCE_FILES ${SOURCE_FILES}
             aixDeviceMetal.cpp
             aixDeviceMetalKernelGen.cpp
+            aixDeviceMetalKernel.cpp
     )
 endif()
 
@@ -34,11 +35,12 @@ add_library(AIXLib ${AIX_LIB_TYPE} ${SOURCE_FILES})
 # Add metal device support for Apple Silicon
 if (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     add_dependencies(${TARGET_NAME} metal_cpp)
+    install(FILES aixDeviceMetalKernel.hpp DESTINATION include)
     target_link_libraries(${TARGET_NAME} PRIVATE
             "-framework Foundation"
             "-framework Metal"
     )
 endif()
 
-install(FILES aix.hpp aixCore.hpp aixDevice.hpp aixDeviceCPU.hpp aixDevices.hpp aixDeviceType.hpp aixFloat16.hpp aixNeuralNetwork.hpp aixOptimizer.hpp aixVersion.hpp DESTINATION include)
+install(FILES aix.hpp aixCore.hpp aixDevice.hpp aixDeviceCPU.hpp aixDevices.hpp aixDeviceType.hpp aixFloat16.hpp aixKernel.hpp aixNeuralNetwork.hpp aixOptimizer.hpp aixVersion.hpp DESTINATION include)
 install(TARGETS ${TARGET_NAME} ARCHIVE DESTINATION lib)

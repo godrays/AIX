@@ -15,6 +15,7 @@
 #include "aixDeviceType.hpp"
 #include "aixFuse.hpp"
 #include "aixDeviceMetalKernelGen.hpp"
+#include "aixDeviceMetalKernel.hpp"
 // External includes
 // System includes
 #include <cstdint>
@@ -142,6 +143,8 @@ public:
     void synchronize() override;
 
     std::pair<size_t, size_t> fuseKernelCacheStats() const;
+    DeviceCapabilities capabilities() const { return m_capabilities; }
+    size_t customPipelineCount() const { return m_customPipelines.size(); }
 
 protected:
     void commit();
@@ -150,7 +153,7 @@ protected:
     void recordExternalRead(const void* buffer);
     void recordExternalRead(const DeviceTensorParams& params);
 
-    inline static void validateDataType(DataType dtype);
+    static void validateDataType(DataType dtype);
 
     struct MatrixSize
     {
@@ -309,6 +312,20 @@ protected:
     MTL::Fence*  m_fence{nullptr};
 
 private:
+    friend class Kernel;
+    DeviceCapabilities m_capabilities{};
+
+    struct CustomPipeline
+    {
+        std::string entryPoint;
+        std::string source;
+        MTL::ComputePipelineState* state;
+    };
+
+    std::unordered_multimap<size_t, CustomPipeline> m_customPipelines;
+    MTL::ComputePipelineState* customPipeline(size_t fingerprint, const std::string& entryPoint,
+                                              const std::string& source);
+
     void executeGlobalArgmax(const DeviceTensorParams& src, const DeviceTensorParams& dst);
 
     struct ReductionRoute
