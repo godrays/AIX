@@ -58,6 +58,8 @@ public:
     }
 
 private:
+    friend class DeviceMetal;
+
     void dispatchImpl(std::span<const Tensor> inputs, std::span<Tensor> outputs,
                       std::span<const std::byte> constants, KernelSize groups, const KernelSize& threadsPerGroup) const;
 

@@ -145,6 +145,10 @@ public:
     std::pair<size_t, size_t> fuseKernelCacheStats() const;
     DeviceCapabilities capabilities() const { return m_capabilities; }
     size_t customPipelineCount() const { return m_customPipelines.size(); }
+    KernelCapabilities kernelCapabilities(const Kernel& kernel);
+    void dispatchCustomKernel(const Kernel& kernel, std::span<const Tensor> inputs, std::span<Tensor> outputs,
+                              std::span<const std::byte> constants, const KernelSize& groups,
+                              const KernelSize& threadsPerGroup);
 
 protected:
     void commit();
@@ -312,7 +316,6 @@ protected:
     MTL::Fence*  m_fence{nullptr};
 
 private:
-    friend class Kernel;
     DeviceCapabilities m_capabilities{};
 
     struct CustomPipeline
@@ -323,8 +326,7 @@ private:
     };
 
     std::unordered_multimap<size_t, CustomPipeline> m_customPipelines;
-    MTL::ComputePipelineState* customPipeline(size_t fingerprint, const std::string& entryPoint,
-                                              const std::string& source);
+    MTL::ComputePipelineState* customPipeline(const Kernel& kernel);
 
     void executeGlobalArgmax(const DeviceTensorParams& src, const DeviceTensorParams& dst);
 
