@@ -90,6 +90,7 @@ Tensor square(const Tensor& x)
     auto backward = [](std::span<const Tensor> inputs, const Tensor&, const Tensor& seed)
     {
         const auto& input = inputs[0];
+        CHECK(seed.dataType() == input.dataType());
 #if defined(__APPLE__) && defined(__arm64__)
         if (canDispatchSquare(input) && seed.value().isContiguous() &&
             seed.dataType() == input.dataType() && seed.shape() == input.shape())
@@ -129,7 +130,7 @@ TEST_CASE("Extension - custom operation square matches built-in multiplication")
 }
 
 
-TEST_CASE("Extension - custom operation square handles a promoted gradient from cat")
+TEST_CASE("Extension - custom operation square receives a Float16 gradient from mixed-precision cat")
 {
     for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
     {

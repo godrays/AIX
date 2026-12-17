@@ -2688,6 +2688,34 @@ TEST_CASE("Auto Grad - Cat")
 }
 
 
+TEST_CASE("Auto Grad - cat restores input dtypes before broadcast reduction")
+{
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto backend = createDevice(type);
+        if (!backend) continue;
+        CAPTURE(static_cast<size_t>(type));
+
+        for (auto lowType : {DataType::kFloat16, DataType::kBFloat16})
+        {
+            CAPTURE(static_cast<size_t>(lowType));
+            auto left = ones({2, 1}, device(backend).requireGrad(true));
+            auto right = ones({1, 2}, device(backend).dtype(lowType).requireGrad(true));
+            auto result = cat({left, right.broadcastTo({2, 2})}, -1);
+            REQUIRE(result.dataType() == DataType::kFloat32);
+
+            // In both lower precisions 1.0004 rounds to 1 before the two rows are added.
+            auto seed = tensor({0.25f, 1.0004f, -0.5f,
+                               -0.75f, -1.f,     2.f}, {2, 3}, device(backend));
+            result.backward(seed);
+
+            CheckVectorApproxValues(left.grad(), tensor({0.25f, -0.75f}, {2, 1}).value());
+            CheckVectorApproxValues(right.grad(), tensor({0.f, 1.5f}, {1, 2}, dtype(lowType)).value());
+        }
+    }
+}
+
+
 TEST_CASE("Auto Grad - Reshape")
 {
     auto ts  = aix::tensor(5.0).requireGrad(true);

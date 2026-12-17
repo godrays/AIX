@@ -2383,19 +2383,19 @@ public:
 
     static void catBackwardFunc(TensorNode* node, const TensorValue& seed)
     {
-        size_t numTensors = node->m_inputs.size();
-        if (numTensors == 0) return;
-
-        // The dimension along which tensors were concatenated.
-        auto dim = static_cast<ssize_t>(node->m_dim0);
+        const auto dim = static_cast<ssize_t>(node->m_dim0);
         size_t dimOffset = 0;
 
-        // Iterate over each original tensor and propagate the gradient.
-        for (size_t i=0; i<numTensors; ++i)
+        for (const auto& input : node->m_inputs)
         {
-            size_t dimSize = node->m_inputs[i]->m_value.shape()[dim];
-            if (node->m_inputs[i]->needsGradient())
-                node->m_inputs[i]->backward(seed.slice(dim, dimOffset, dimOffset + dimSize, 1));
+            const auto& value = input->m_value;
+            const size_t dimSize = value.shape()[dim];
+            if (input->needsGradient())
+            {
+                auto grad = seed.slice(dim, dimOffset, dimOffset + dimSize);
+                if (grad.dataType() != value.dataType()) grad = grad.to(value.dataType());
+                input->backward(grad);
+            }
             dimOffset += dimSize;
         }
     }
