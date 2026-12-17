@@ -1878,7 +1878,7 @@ public:
         {
             grad() += seed;
         }
-        if (m_requireGrad || m_retainGrad)
+        if (needsGradient())
         {
             m_backwardFunc(this, seed);
         }
@@ -1905,7 +1905,7 @@ public:
     void setBackward(std::vector<std::shared_ptr<TensorNode>> inputs,
                      std::function<void(TensorNode *, const TensorValue &)> func)
     {
-        if (m_requireGrad || m_retainGrad)
+        if (needsGradient())
         {
             m_inputs = std::move(inputs);
             m_backwardFunc = std::move(func);
@@ -2150,9 +2150,9 @@ public:
         }
         else
         {
-            if (node->m_inputs[0]->m_requireGrad || node->m_inputs[0]->m_retainGrad)
+            if (node->m_inputs[0]->needsGradient())
                 node->m_inputs[0]->backward(seed);
-            if (node->m_inputs[1]->m_requireGrad || node->m_inputs[1]->m_retainGrad)
+            if (node->m_inputs[1]->needsGradient())
                 node->m_inputs[1]->backward(seed);
         }
     }
@@ -2161,9 +2161,9 @@ public:
     {
         if (node->m_inputs.size() < 2) return;
         if (node->m_inputs[0] == node->m_inputs[1]) return;
-        if (node->m_inputs[0]->m_requireGrad || node->m_inputs[0]->m_retainGrad)
+        if (node->m_inputs[0]->needsGradient())
             node->m_inputs[0]->backward(seed);
-        if (node->m_inputs[1]->m_requireGrad || node->m_inputs[1]->m_retainGrad)
+        if (node->m_inputs[1]->needsGradient())
             node->m_inputs[1]->backward(-seed);
     }
 
@@ -2177,9 +2177,9 @@ public:
         }
         else
         {
-            if (node->m_inputs[0]->m_requireGrad || node->m_inputs[0]->m_retainGrad)
+            if (node->m_inputs[0]->needsGradient())
                 node->m_inputs[0]->backward(node->m_inputs[1]->m_value * seed);
-            if (node->m_inputs[1]->m_requireGrad || node->m_inputs[1]->m_retainGrad)
+            if (node->m_inputs[1]->needsGradient())
                 node->m_inputs[1]->backward(node->m_inputs[0]->m_value * seed);
         }
     }
@@ -2187,9 +2187,9 @@ public:
     static void divBackwardFunc(TensorNode * node, const TensorValue & seed)
     {
         if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0]->m_requireGrad || node->m_inputs[0]->m_retainGrad)
+        if (node->m_inputs[0]->needsGradient())
             node->m_inputs[0]->backward(seed / node->m_inputs[1]->m_value);                                               // ∂f/∂a = 1 / b
-        if (node->m_inputs[1]->m_requireGrad || node->m_inputs[1]->m_retainGrad)
+        if (node->m_inputs[1]->needsGradient())
             node->m_inputs[1]->backward(-node->m_inputs[0]->m_value * seed / (node->m_inputs[1]->m_value * node->m_inputs[1]->m_value));  // ∂f/∂b = -a / b^2
     }
 
@@ -2265,12 +2265,12 @@ public:
     static void powBackwardFunc(TensorNode * node, const TensorValue & seed)
     {
         if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0]->m_requireGrad || node->m_inputs[0]->m_retainGrad)
+        if (node->m_inputs[0]->needsGradient())
         {
             // ∂f/∂a = b * pow(a, b-1)
             node->m_inputs[0]->backward(seed * node->m_inputs[1]->m_value * node->m_inputs[0]->m_value.pow(node->m_inputs[1]->m_value - float(1)));
         }
-        if (node->m_inputs[1]->m_requireGrad || node->m_inputs[1]->m_retainGrad)
+        if (node->m_inputs[1]->needsGradient())
         {
             // ∂f/∂b = pow(a, b) * log(a)
             node->m_inputs[1]->backward(seed * node->m_value * node->m_inputs[0]->m_value.log());
@@ -2287,9 +2287,9 @@ public:
         }
         else
         {
-            if (node->m_inputs[0]->m_requireGrad || node->m_inputs[0]->m_retainGrad)
+            if (node->m_inputs[0]->needsGradient())
                 node->m_inputs[0]->backward(seed.matmul(node->m_inputs[1]->m_value.transpose(0, 1)));
-            if (node->m_inputs[1]->m_requireGrad || node->m_inputs[1]->m_retainGrad)
+            if (node->m_inputs[1]->needsGradient())
                 node->m_inputs[1]->backward(node->m_inputs[0]->m_value.transpose(0, 1).matmul(seed));
         }
     }
@@ -2394,7 +2394,7 @@ public:
         for (size_t i=0; i<numTensors; ++i)
         {
             size_t dimSize = node->m_inputs[i]->m_value.shape()[dim];
-            if (node->m_inputs[i]->m_requireGrad || node->m_inputs[i]->m_retainGrad)
+            if (node->m_inputs[i]->needsGradient())
                 node->m_inputs[i]->backward(seed.slice(dim, dimOffset, dimOffset + dimSize, 1));
             dimOffset += dimSize;
         }
@@ -2999,7 +2999,7 @@ protected:
     inline void validateRetainGradientState() const
     {
         if ((!m_data->m_isLeaf && !m_data->m_retainGrad) ||
-            (m_data->m_isLeaf && !m_data->m_requireGrad && !m_data->m_retainGrad))
+            (m_data->m_isLeaf && !m_data->needsGradient()))
         {
             throw std::runtime_error("Gradients for non-leaf tensors won’t be populated during automatic gradient"
                                      " calculation. Use .retainGrad() on the non-leaf tensor if needed, or access"
