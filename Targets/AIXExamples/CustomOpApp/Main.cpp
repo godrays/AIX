@@ -38,19 +38,18 @@ aix::Tensor squareForward(const std::span<const aix::Tensor> inputs)
 }
 
 // Backward: the gradient passed to x is 2 * x * gradOutput.
-std::vector<aix::Tensor> squareBackward(const std::span<const aix::Tensor> inputs,
-                                        const aix::Tensor&,
-                                        const aix::Tensor& gradOutput)
+std::vector<aix::Tensor> squareBackward(const aix::GradInputs& g)
 {
-    const auto& x = inputs[0];
-    if (myops::metal::canDispatch(x, gradOutput))
+    const auto& x = g.inputs[0];
+    const auto& gradOutput = g.gradOutputs[0];
+    if (!aix::isGradEnabled() && myops::metal::canDispatch(x, gradOutput))
     {
         // AIX expects one gradient per input, so return the custom Metal kernel result for x in a one-element vector.
         return {myops::metal::squareBackward(x, gradOutput)};
     }
 
-    const auto grad = x * gradOutput;
-    return {(grad + grad).to(x.dataType())};
+    // Use Tensor operations to record the dependence on both x and gradOutput.
+    return {((x + x) * gradOutput).to(x.dataType())};
 }
 
 // Wrap the custom operation as an activation for aix::nn::Sequential.
@@ -77,6 +76,7 @@ int main()
         std::cerr << "CustomOpApp requires a Metal device.\n";
         return 1;
     }
+
     std::cout << "Training XOR on Metal with a custom Square activation\n";
 
     const auto inputs = aix::tensor({0.f, 0.f,

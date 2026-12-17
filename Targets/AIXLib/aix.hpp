@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include "aixCore.hpp"
+#include "aixAutograd.hpp"
 #include "aixOptimizer.hpp"
 #include "aixNeuralNetwork.hpp"
 #include "aixVersion.hpp"

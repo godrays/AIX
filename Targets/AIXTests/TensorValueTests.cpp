@@ -15,6 +15,7 @@
 #include <doctest/doctest.h>
 // System includes
 #include <array>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <sstream>
@@ -1022,59 +1023,72 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
         CHECK(device.m_fills == fills + (sum.size() != 0 ? 1 : 0));
     }
 
-    auto original = std::make_shared<TensorNode>(TensorValue(0, cube.shape(), &device), true);
-    TensorNode broadcast(TensorValue{}, true);
-    broadcast.m_inputs = {original};
-    size_t backwardCalls = 0;
-    original->m_backwardFunc = [&](TensorNode*, const TensorValue& seed)
-    {
-        ++backwardCalls;
-        CHECK(seed.data() == cube.data());
-        CHECK(seed.shape() == cube.shape());
-        CHECK(seed.strides() == cube.strides());
-        CHECK(seed.storageOffset() == cube.storageOffset());
-    };
+    const Tensor identityInput(0, cube.shape(), {.m_requireGrad=true, .m_device=&device});
+    const Tensor reducedInput(0, {1}, {.m_requireGrad=true, .m_device=&device});
+    const Tensor emptyInput(0, {1, 1, 3}, {.m_requireGrad=true, .m_device=&device});
+    const auto reducedOutput = reducedInput.broadcastTo(cube.shape());
+    const auto emptyOutput = emptyInput.broadcastTo(empty.shape());
+    const auto cubeSeed = detail::GradAccess::wrap(cube.shallowCopy(), true, detail::GradOp::kLeaf);
+    const auto emptySeed = detail::GradAccess::wrap(empty.shallowCopy(), true, detail::GradOp::kLeaf);
+    const std::uint8_t active = 1;
+    const NoGradGuard noGrad;
+
     auto backwardAllocations = device.m_allocations;
     auto backwardReductions = device.m_calls;
     auto backwardFills = device.m_fills;
-    Tensor::broadcastBackwardFunc(&broadcast, cube);
-    CHECK(backwardCalls == 1);
+    const auto identityGrads = gradFuncs::broadcast(
+        {{&identityInput, 1}, {&identityInput, 1}, {&cubeSeed, 1}, {&active, 1}});
+    REQUIRE(identityGrads.size() == 1);
+    REQUIRE(identityGrads[0].isDefined());
+    const auto& identityGrad = identityGrads[0].value();
+    CHECK(identityGrad.storage() == cube.storage());
+    CHECK(identityGrad.data() == cube.data());
+    CHECK(identityGrad.shape() == cube.shape());
+    CHECK(identityGrad.strides() == cube.strides());
+    CHECK(identityGrad.storageOffset() == cube.storageOffset());
+    CHECK(identityGrad.dataType() == cube.dataType());
+    CHECK(identityGrad.device() == &device);
     CHECK(device.m_allocations == backwardAllocations);
     CHECK(device.m_calls == backwardReductions);
     CHECK(device.m_fills == backwardFills);
 
-    original->m_value = TensorValue(0, {1}, &device);
-    original->m_backwardFunc = [&](TensorNode*, const TensorValue& seed)
-    {
-        ++backwardCalls;
-        CHECK(seed.shape() == Shape{1});
-        CHECK(seed.dataType() == cube.dataType());
-        CHECK(seed.device() == &device);
-        CHECK(seed.data<float>()[0] == 27);
-    };
     backwardAllocations = device.m_allocations;
     backwardReductions = device.m_calls;
     backwardFills = device.m_fills;
-    Tensor::broadcastBackwardFunc(&broadcast, cube);
-    CHECK(backwardCalls == 2);
+    const auto reducedGrads = gradFuncs::broadcast(
+        {{&reducedInput, 1}, {&reducedOutput, 1}, {&cubeSeed, 1}, {&active, 1}});
+    REQUIRE(reducedGrads.size() == 1);
+    REQUIRE(reducedGrads[0].isDefined());
+    const auto& reducedGrad = reducedGrads[0].value();
+    CHECK(reducedGrad.shape() == Shape{1});
+    CHECK(reducedGrad.strides() == reducedInput.value().strides());
+    CHECK(reducedGrad.storageOffset() == 0);
+    REQUIRE(reducedGrad.dataType() == cube.dataType());
+    CHECK(reducedGrad.device() == &device);
+    device.synchronize();
+    CHECK(reducedGrad.data<float>()[0] == 27);
     CHECK(device.m_allocations == backwardAllocations + 1);
     CHECK(device.m_calls == backwardReductions + 1);
     CHECK(device.m_fills == backwardFills);
+    CHECK(device.m_op == ReduceOp::kSum);
     CHECK(device.m_axes == Index{0, 1, 2});
     CHECK_FALSE(device.m_accumulate);
 
-    original->m_value = TensorValue(0, {1, 1, 3}, &device);
-    original->m_backwardFunc = [&](TensorNode*, const TensorValue& seed)
-    {
-        ++backwardCalls;
-        CHECK(seed.shape() == Shape{1, 1, 3});
-        for (size_t i = 0; i < seed.size(); ++i) CHECK(seed.data<float>()[i] == 0);
-    };
     backwardAllocations = device.m_allocations;
     backwardReductions = device.m_calls;
     backwardFills = device.m_fills;
-    Tensor::broadcastBackwardFunc(&broadcast, empty);
-    CHECK(backwardCalls == 3);
+    const auto emptyGrads = gradFuncs::broadcast(
+        {{&emptyInput, 1}, {&emptyOutput, 1}, {&emptySeed, 1}, {&active, 1}});
+    REQUIRE(emptyGrads.size() == 1);
+    REQUIRE(emptyGrads[0].isDefined());
+    const auto& emptyGrad = emptyGrads[0].value();
+    CHECK(emptyGrad.shape() == Shape{1, 1, 3});
+    CHECK(emptyGrad.strides() == emptyInput.value().strides());
+    CHECK(emptyGrad.storageOffset() == 0);
+    REQUIRE(emptyGrad.dataType() == empty.dataType());
+    CHECK(emptyGrad.device() == &device);
+    device.synchronize();
+    for (size_t i = 0; i < emptyGrad.size(); ++i) CHECK(emptyGrad.data<float>()[i] == 0);
     CHECK(device.m_allocations == backwardAllocations + 1);
     CHECK(device.m_calls == backwardReductions);
     CHECK(device.m_fills == backwardFills + 1);

@@ -18,6 +18,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -121,13 +122,32 @@ static DataType promoteDataTypeToFloat(DataType dtype)
 
 // Forward declarations
 class Tensor;
+using Tensors = std::span<const Tensor>;
+using TensorList = std::vector<Tensor>;
+struct GradInputs;
 
 namespace detail
 {
 
+struct MultiOutput;
+
+enum class GradOp : std::uint8_t
+{
+    kLeaf, kSuppressed, kUnsupported, kIdentity, kCustom,
+    kAdd, kSub, kMul, kDiv, kNeg, kPow, kSqrt, kSin, kCos, kTanh, kLog, kExp,
+    kSum, kBroadcast, kReshape, kSqueeze, kUnsqueeze, kTranspose, kPermute,
+    kMatmul, kTril, kTriu, kSlice, kSliceScatter, kIndexSelect, kIndexScatter,
+    kCat, kMax, kToDataType, kToDevice
+};
+
+using CustomBackward = std::function<TensorList(const GradInputs&)>;
+
+struct GradAccess;
+
 struct GradState
 {
-    bool m_enabled{true};
+    bool enabled{true};
+    bool recordNested{false};
 };
 
 inline GradState& currentGradState() noexcept
@@ -138,20 +158,20 @@ inline GradState& currentGradState() noexcept
 
 inline bool shouldRecordAutograd(bool anyInputRequiresGrad) noexcept
 {
-    return currentGradState().m_enabled && anyInputRequiresGrad;
+    return currentGradState().enabled && anyInputRequiresGrad;
 }
 
 class GradModeGuard
 {
 public:
-    explicit GradModeGuard(bool enabled) noexcept : m_previousEnabled(currentGradState().m_enabled)
+    explicit GradModeGuard(bool enabled) noexcept : m_previousEnabled(currentGradState().enabled)
     {
-        currentGradState().m_enabled = enabled;
+        currentGradState().enabled = enabled;
     }
 
     ~GradModeGuard() noexcept
     {
-        currentGradState().m_enabled = m_previousEnabled;
+        currentGradState().enabled = m_previousEnabled;
     }
 
     GradModeGuard(const GradModeGuard&) = delete;
@@ -165,7 +185,7 @@ private:
 
 inline bool isGradEnabled() noexcept
 {
-    return detail::currentGradState().m_enabled;
+    return detail::currentGradState().enabled;
 }
 
 class NoGradGuard
@@ -495,6 +515,8 @@ public:
     {
         if (m_device == device) return shallowCopy();
         auto materialized = isContiguous() && m_offset == 0 ? shallowCopy() : contiguous();
+        // Complete source work, including any layout copy, before the destination reads it.
+        m_device->synchronize();
         return {materialized.data(), materialized.size(), materialized.dataType(), materialized.shape(), device, materialized.dataType()};
     }
     inline TensorValue to(std::unique_ptr<Device>& device) const    { return to(device.get()); }
@@ -513,29 +535,7 @@ public:
     // Returns a new TensorValue with a new shape.
     TensorValue reshape(const Shape & newShape) const
     {
-        size_t newSize = std::accumulate(newShape.begin(), newShape.end(), static_cast<size_t>(1), std::multiplies<>());
-        if (m_size != newSize)
-        {
-            throw std::invalid_argument("Reshape error: element count mismatch (" +
-                                        std::to_string(m_size) + " vs " + std::to_string(newSize) + ").");
-        }
-
-        if (newShape == m_shape)
-        {
-            return shallowCopy();
-        }
-
-        if (isContiguous())
-        {
-            return {m_storage, m_size, m_offset, newShape, m_device, m_dType};
-        }
-
-        if (auto newStrides = computeReshapeViewStrides(m_shape, m_strides, newShape, m_size))
-        {
-            return {m_storage, m_size, m_offset, newShape, *newStrides, m_device, m_dType};
-        }
-
-        return contiguous().reshape(newShape);
+        return reshapeImpl(newShape, false);
     }
 
     // Equalize tensor data types by promoting data type of tensors.
@@ -1541,8 +1541,39 @@ private:
         return m_strides == expectedStrides;
     }
 
+    friend class Tensor;
+
+    TensorValue reshapeImpl(const Shape& newShape, bool useLogicalLayout) const
+    {
+        // Broadcast cotangents carry the unexpanded count in m_size.
+        const size_t oldSize = useLogicalLayout ? size() : m_size;
+        const size_t newSize = std::accumulate(newShape.begin(), newShape.end(), static_cast<size_t>(1), std::multiplies<>());
+        if (oldSize != newSize)
+        {
+            throw std::invalid_argument("Reshape error: element count mismatch (" +
+                                        std::to_string(oldSize) + " vs " + std::to_string(newSize) + ").");
+        }
+
+        if (newShape == m_shape)
+        {
+            return shallowCopy();
+        }
+
+        if (isContiguous())
+        {
+            return {m_storage, m_size, m_offset, newShape, m_device, m_dType};
+        }
+
+        if (auto newStrides = computeReshapeViewStrides(m_shape, m_strides, newShape, oldSize, useLogicalLayout))
+        {
+            return {m_storage, m_size, m_offset, newShape, *newStrides, m_device, m_dType};
+        }
+
+        return contiguous().reshape(newShape);
+    }
+
     static std::optional<Stride> computeReshapeViewStrides(const Shape& oldShape, const Stride& oldStrides,
-                                                           const Shape& newShape, size_t size)
+                                                           const Shape& newShape, size_t size, bool allowZeroStrides)
     {
         if (oldShape == newShape)
         {
@@ -1554,12 +1585,9 @@ private:
             return computeContiguousStrides(newShape);
         }
 
-        for (size_t i = 0; i < oldStrides.size(); ++i)
+        if (!allowZeroStrides && std::find(oldStrides.begin(), oldStrides.end(), 0) != oldStrides.end())
         {
-            if (oldStrides[i] == 0)
-            {
-                return std::nullopt;
-            }
+            return std::nullopt;
         }
 
         struct Chunk
@@ -1871,19 +1899,6 @@ public:
     {
     }
 
-    // Perform backpropagation to calculate gradients recursively.
-    void backward(const TensorValue & seed)
-    {
-        if (m_retainGrad && seed.size() != 0)
-        {
-            grad() += seed;
-        }
-        if (needsGradient())
-        {
-            m_backwardFunc(this, seed);
-        }
-    }
-
     TensorValue& grad()
     {
         if (!m_grad.storage())
@@ -1902,14 +1917,11 @@ public:
         return m_requireGrad || m_retainGrad;
     }
 
-    void setBackward(std::vector<std::shared_ptr<TensorNode>> inputs,
-                     std::function<void(TensorNode *, const TensorValue &)> func)
+    void setBackward(std::vector<std::shared_ptr<TensorNode>> inputs, detail::GradOp op)
     {
-        if (needsGradient())
-        {
-            m_inputs = std::move(inputs);
-            m_backwardFunc = std::move(func);
-        }
+        m_inputs = std::move(inputs);
+        m_gradOp = op;
+        m_isLeaf = op == detail::GradOp::kLeaf;
     }
 
     std::string  m_name;
@@ -1917,19 +1929,36 @@ public:
     bool  m_requireGrad;
     bool  m_retainGrad{false};
     bool  m_isLeaf{true};
+    detail::GradOp m_gradOp{detail::GradOp::kLeaf};
     std::vector<std::shared_ptr<TensorNode>> m_inputs;
     SIndex m_dims;
-    size_t m_dim0{0};
-    size_t m_dim1{0};
+    ssize_t m_dim0{0};
+    ssize_t m_dim1{0};
     bool m_keepDim{false};
     TensorValue  m_indices;
     std::optional<ssize_t> m_start;
     std::optional<ssize_t> m_end;
-    std::function<void(TensorNode * tensor, const TensorValue & seed)>  m_backwardFunc{nullptr};
+    detail::CustomBackward m_customBackward{};
+    detail::MultiOutput* m_multiOutput{nullptr};
 
 private:
     TensorValue  m_grad;
 };
+
+namespace detail
+{
+
+struct MultiOutput
+{
+    std::vector<TensorNode> outputs;
+};
+
+inline TensorNode& canonicalProducer(TensorNode& node)
+{
+    return node.m_multiOutput ? node.m_multiOutput->outputs.front() : node;
+}
+
+} // namespace detail
 
 
 struct TensorOptions
@@ -1963,7 +1992,6 @@ public:
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(TensorValue{data, size, srcDType, shape, opt.m_device, opt.m_dtype},
                                               opt.m_requireGrad);
-        m_data->m_backwardFunc = defaultBackward;
     }
 
     // Constructor.
@@ -1972,7 +2000,6 @@ public:
     {
         m_data = std::make_shared<TensorNode>(TensorValue{storage, size, offset, shape, opt.m_device, opt.m_dtype},
                                               opt.m_requireGrad);
-        m_data->m_backwardFunc = defaultBackward;
     }
 
     // Constructor.
@@ -1980,7 +2007,6 @@ public:
     {
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(TensorValue{value, shape, opt.m_device, opt.m_dtype}, opt.m_requireGrad);
-        m_data->m_backwardFunc = defaultBackward;
     }
 
     // Constructor.
@@ -1988,28 +2014,11 @@ public:
     {
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(shape, opt.m_device, opt.m_requireGrad, opt.m_dtype);
-        m_data->m_backwardFunc = defaultBackward;
     }
 
-    // Perform backpropagation to calculate gradients recursively.
-    void backward()
-    {
-        validateImplicitBackwardSeed();
-        validateBackwardHistory();
-        if (shape().empty())
-        {
-            m_data->backward(TensorValue{1, device(), dataType()});
-            return;
-        }
-        m_data->backward(TensorValue{1, shape(), device(), dataType()});
-    }
-
-    void backward(const Tensor & grad)
-    {
-        validateExplicitBackwardSeed(grad);
-        validateBackwardHistory();
-        m_data->backward(grad.value());
-    }
+    // Perform backpropagation to calculate gradients.
+    void backward();
+    void backward(const Tensor & grad);
 
     // Getters and setters for the tensor's value.
     inline bool isDefined() const               { return m_data && m_data->m_value.storage(); }
@@ -2048,9 +2057,7 @@ public:
     // Returns a new Tensor with a new shape.
     Tensor reshape(const Shape & newShape) const
     {
-        auto result = makeResult(m_data->m_value.reshape(newShape), isRequireGrad());
-        result.m_data->setBackward({ m_data }, reshapeBackwardFunc);
-        return result;
+        return reshapeImpl(newShape, false);
     }
 
     // Returns a new Tensor with a new shape. This method accepts one inferred dimension.
@@ -2062,9 +2069,7 @@ public:
     Tensor broadcastTo(const Shape & newShape) const
     {
         if (shape() == newShape) return *this;
-        auto result = makeResult(m_data->m_value.broadcastTo(newShape), isRequireGrad());
-        result.m_data->setBackward({ m_data }, broadcastBackwardFunc);
-        return result;
+        return makeUnaryResult(value().broadcastTo(newShape), detail::GradOp::kBroadcast);
     }
 
     // Set operation device for the tensor.
@@ -2074,330 +2079,13 @@ public:
     Tensor to(Device& newDevice) const
     {
         if (&newDevice == m_data->device()) return *this;
-        auto result = makeResult(m_data->m_value.to(&newDevice), isRequireGrad());
-        result.m_data->setBackward({ m_data }, toDeviceBackwardFunc);
-        return result;
+        return makeUnaryResult(value().to(&newDevice), detail::GradOp::kToDevice);
     }
 
     Tensor to(DataType newDataType) const
     {
         if (dataType() == newDataType) return *this;
-        auto result = makeResult(m_data->m_value.to(newDataType), isRequireGrad());
-        result.m_data->setBackward({ m_data }, toDataTypeBackwardFunc);
-        return result;
-    }
-
-    static void defaultBackward(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_requireGrad && !node->m_retainGrad)
-        {
-            assert(node->grad().dataType() == seed.dataType());
-            if (seed.size() != 0) node->grad() += seed;
-        }
-    }
-
-    static void reshapeBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.reshape(node->m_inputs[0]->m_value.shape()));
-    }
-
-    static void broadcastBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // Accumulate the gradient to the original node by reducing the gradient from the broadcasted shape to the
-        // original shape. Summation is used for gradient accumulation when reducing dimensions because each element
-        // of the original tensor contributes to multiple elements of the resulting tensor after broadcasting.
-        const auto& originalShape = node->m_inputs[0]->m_value.shape();
-        if (seed.shape() == originalShape)
-        {
-            node->m_inputs[0]->backward(seed);
-            return;
-        }
-        SIndex axes;
-        const size_t leading = seed.shape().size() - originalShape.size();
-        for (size_t i = 0; i < seed.shape().size(); ++i)
-        {
-            if (i < leading || originalShape[i - leading] != seed.shape()[i]) axes.push_back(i);
-        }
-        node->m_inputs[0]->backward(seed.sum(axes, true).reshape(originalShape));
-    }
-
-    static void toDeviceBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        if (seed.device() != node->m_inputs[0]->m_value.device())
-        {
-            // Synchronize seed to ensure the seed's data is available before copying it to a different device.
-            seed.device()->synchronize();
-        }
-        node->m_inputs[0]->backward(seed.to(node->m_inputs[0]->m_value.device()));
-    }
-
-    static void toDataTypeBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // Ensure that the seed gradient is converted back to the data type of the original tensor.
-        node->m_inputs[0]->backward(seed.to(node->m_inputs[0]->m_value.dataType()));
-    }
-
-    static void addBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0] == node->m_inputs[1])
-        {
-            node->m_inputs[0]->backward(seed + seed);
-        }
-        else
-        {
-            if (node->m_inputs[0]->needsGradient())
-                node->m_inputs[0]->backward(seed);
-            if (node->m_inputs[1]->needsGradient())
-                node->m_inputs[1]->backward(seed);
-        }
-    }
-
-    static void subBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0] == node->m_inputs[1]) return;
-        if (node->m_inputs[0]->needsGradient())
-            node->m_inputs[0]->backward(seed);
-        if (node->m_inputs[1]->needsGradient())
-            node->m_inputs[1]->backward(-seed);
-    }
-
-    static void mulBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0] == node->m_inputs[1])
-        {
-            auto grad = node->m_inputs[0]->m_value * seed;
-            node->m_inputs[0]->backward(grad + grad);
-        }
-        else
-        {
-            if (node->m_inputs[0]->needsGradient())
-                node->m_inputs[0]->backward(node->m_inputs[1]->m_value * seed);
-            if (node->m_inputs[1]->needsGradient())
-                node->m_inputs[1]->backward(node->m_inputs[0]->m_value * seed);
-        }
-    }
-
-    static void divBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0]->needsGradient())
-            node->m_inputs[0]->backward(seed / node->m_inputs[1]->m_value);                                               // ∂f/∂a = 1 / b
-        if (node->m_inputs[1]->needsGradient())
-            node->m_inputs[1]->backward(-node->m_inputs[0]->m_value * seed / (node->m_inputs[1]->m_value * node->m_inputs[1]->m_value));  // ∂f/∂b = -a / b^2
-    }
-
-    static void negBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // Calculate gradients.
-        node->m_inputs[0]->backward(-seed);
-    }
-
-    static void sqrtBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of sqrt(a) with respect to 'a' is 0.5/sqrt(a).
-        // Therefore, the gradient of the input is multiplied by 0.5/sqrt(a).
-        node->m_inputs[0]->backward(0.5 / node->m_value * seed);   // ∂f/∂a = 0.5/sqrt(a)
-    }
-
-    static void sinBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of sin(a) with respect to 'a' is cos(a).
-        // Therefore, the gradient of the input is multiplied by cos(a).
-        node->m_inputs[0]->backward(node->m_inputs[0]->m_value.cos() * seed);   // ∂f/∂a = cos(a)
-    }
-
-    static void cosBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of cos(a) with respect to 'a' is -sin(a).
-        // Therefore, the gradient of the input is multiplied by -sin(a).
-        node->m_inputs[0]->backward(-node->m_inputs[0]->m_value.sin() * seed);   // ∂f/∂a = -sin(a)
-    }
-
-    static void tanhBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of tanh(a) with respect to 'a' is 1 - tanh^2(a).
-        // Therefore, the gradient of the input is multiplied by (1 - tanh^2(a)).
-        const auto & tanhValue = node->m_value;
-        node->m_inputs[0]->backward((float(1) - tanhValue * tanhValue) * seed);  // ∂f/∂a = (1 - tanh^2(a))
-    }
-
-    static void logBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // TODO: Handle division by zero case.
-        // The derivative of log(a) with respect to 'a' is 1/a.
-        node->m_inputs[0]->backward(seed / node->m_inputs[0]->m_value);  // ∂f/∂a = 1/a
-    }
-
-    static void expBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of exp(a) with respect to 'a' is exp(a), itself.
-        node->m_inputs[0]->backward(seed * node->m_value);  // ∂f/∂a = exp(a)
-    }
-
-    static void maxBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of max(a) with respect to 'a' is a zero tensor with argmax index set to 1.
-        node->m_inputs[0]->backward(seed * node->m_inputs[0]->m_value.argmaxIndices());
-    }
-
-    static void maxBackwardFunc2(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        // The derivative of max(a) with respect to 'a' is a zero tensor with max indexes set to 1.
-        node->m_inputs[0]->backward(seed * node->m_inputs[0]->m_value.argmaxIndices(static_cast<ssize_t>(node->m_dim0)));
-    }
-
-    static void powBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0]->needsGradient())
-        {
-            // ∂f/∂a = b * pow(a, b-1)
-            node->m_inputs[0]->backward(seed * node->m_inputs[1]->m_value * node->m_inputs[0]->m_value.pow(node->m_inputs[1]->m_value - float(1)));
-        }
-        if (node->m_inputs[1]->needsGradient())
-        {
-            // ∂f/∂b = pow(a, b) * log(a)
-            node->m_inputs[1]->backward(seed * node->m_value * node->m_inputs[0]->m_value.log());
-        }
-    }
-
-    static void matmulBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.size() < 2) return;
-        if (node->m_inputs[0] == node->m_inputs[1])
-        {
-            auto xT = node->m_inputs[0]->m_value.transpose(0, 1);
-            node->m_inputs[0]->backward(seed.matmul(xT) + xT.matmul(seed));
-        }
-        else
-        {
-            if (node->m_inputs[0]->needsGradient())
-                node->m_inputs[0]->backward(seed.matmul(node->m_inputs[1]->m_value.transpose(0, 1)));
-            if (node->m_inputs[1]->needsGradient())
-                node->m_inputs[1]->backward(node->m_inputs[0]->m_value.transpose(0, 1).matmul(seed));
-        }
-    }
-
-    static void transposeBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.transpose(node->m_dim0, node->m_dim1));
-    }
-
-    static void permuteBackwardFunc(TensorNode* node, const TensorValue& seed)
-    {
-        if (node->m_inputs.empty()) return;
-
-        // Convert negative reference indices to positive.
-        SIndex orgDims = node->m_dims;
-        for (size_t i=0; i<orgDims.size(); ++i)
-        {
-            orgDims[i] = orgDims[i] < 0 ? static_cast<ssize_t>(orgDims.size()) + orgDims[i] : orgDims[i];
-        }
-
-        // Calculate permute indexes to put the dimensions back to the original positions.
-        SIndex dims(orgDims.size());
-        for (size_t i=0; i<orgDims.size(); ++i)
-        {
-            auto it = std::find(orgDims.begin(), orgDims.end(), i);
-            dims[i] = std::distance(orgDims.begin(), it);
-        }
-
-        node->m_inputs[0]->backward(seed.permute(dims));
-    }
-
-    static void sliceBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(node->m_inputs[0]->m_value.sliceSet(seed, node->m_dim0, node->m_start, node->m_end, node->m_dim1));
-    }
-
-    static void sumBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.broadcastTo(node->m_inputs[0]->m_value.shape()));
-    }
-
-    static void sumBackwardFunc2(TensorNode* node, const TensorValue& seed)
-    {
-        if (node->m_inputs.empty()) return;
-        const auto& originalShape = node->m_inputs[0]->m_value.shape();
-
-        // Restore reduced dimensions before broadcasting the seed back to the input.
-        if (node->m_keepDim || node->m_dims.empty())
-        {
-            node->m_inputs[0]->backward(seed.broadcastTo(originalShape));
-            return;
-        }
-        auto restored = seed.unsqueeze(node->m_dims[0]);
-        for (size_t i = 1; i < node->m_dims.size(); ++i) restored = restored.unsqueeze(node->m_dims[i]);
-        node->m_inputs[0]->backward(restored.broadcastTo(originalShape));
-    }
-
-    static void squeezeBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.unsqueeze(node->m_dim0));
-    }
-
-    static void unsqueezeBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.squeeze(node->m_dim0));
-    }
-
-    static void trillBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.tril(static_cast<ssize_t>(node->m_dim0)));      // m_dim0 = diagonal
-    }
-
-    static void triuBackwardFunc(TensorNode * node, const TensorValue & seed)
-    {
-        if (node->m_inputs.empty()) return;
-        node->m_inputs[0]->backward(seed.triu(static_cast<ssize_t>(node->m_dim0)));      // m_dim0 = diagonal
-    }
-
-    static void indexSelectBackwardFunc(TensorNode * node, const TensorValue& seed)
-    {
-        if (node->m_inputs.empty()) return;
-        auto zeros = aix::TensorValue(0.0, node->m_inputs[0]->m_value.shape(), seed.device(), seed.dataType());
-        node->m_inputs[0]->backward(zeros.indexAdd(static_cast<ssize_t>(node->m_dim0), node->m_indices, seed, true));
-    }
-
-    static void catBackwardFunc(TensorNode* node, const TensorValue& seed)
-    {
-        const auto dim = static_cast<ssize_t>(node->m_dim0);
-        size_t dimOffset = 0;
-
-        for (const auto& input : node->m_inputs)
-        {
-            const auto& value = input->m_value;
-            const size_t dimSize = value.shape()[dim];
-            if (input->needsGradient())
-            {
-                auto grad = seed.slice(dim, dimOffset, dimOffset + dimSize);
-                if (grad.dataType() != value.dataType()) grad = grad.to(value.dataType());
-                input->backward(grad);
-            }
-            dimOffset += dimSize;
-        }
+        return makeUnaryResult(value().to(newDataType), detail::GradOp::kToDataType);
     }
 
     // Select operator.
@@ -2414,11 +2102,7 @@ public:
         auto lhs = broadcastTo(bcShape).to(promotedDType);
         auto rhs = other.broadcastTo(bcShape).to(promotedDType);
 
-        auto result = makeResult(lhs.m_data->m_value + rhs.m_data->m_value,
-                                 isRequireGrad() || other.isRequireGrad(),
-                                 !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        result.m_data->setBackward({ lhs.m_data, rhs.m_data }, addBackwardFunc);
-        return result;
+        return makeBinaryResult(lhs, rhs, lhs.value() + rhs.value(), detail::GradOp::kAdd);
     }
 
     // Overload the - operator
@@ -2429,11 +2113,7 @@ public:
         auto lhs = broadcastTo(bcShape).to(promotedDType);
         auto rhs = other.broadcastTo(bcShape).to(promotedDType);
 
-        auto result = makeResult(lhs.m_data->m_value - rhs.m_data->m_value,
-                                 isRequireGrad() || other.isRequireGrad(),
-                                 !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        result.m_data->setBackward({ lhs.m_data, rhs.m_data }, subBackwardFunc);
-        return result;
+        return makeBinaryResult(lhs, rhs, lhs.value() - rhs.value(), detail::GradOp::kSub);
     }
 
     // Overload the * operator
@@ -2444,11 +2124,7 @@ public:
         auto lhs = broadcastTo(bcShape).to(promotedDType);
         auto rhs = other.broadcastTo(bcShape).to(promotedDType);
 
-        auto result = makeResult(lhs.m_data->m_value * rhs.m_data->m_value,
-                                 isRequireGrad() || other.isRequireGrad(),
-                                 !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        result.m_data->setBackward({ lhs.m_data, rhs.m_data }, mulBackwardFunc);
-        return result;
+        return makeBinaryResult(lhs, rhs, lhs.value() * rhs.value(), detail::GradOp::kMul);
     }
 
     // Overload the / operator
@@ -2459,18 +2135,12 @@ public:
         auto lhs = broadcastTo(bcShape).to(promotedDType);
         auto rhs = other.broadcastTo(bcShape).to(promotedDType);
 
-        auto result = makeResult(lhs.m_data->m_value / rhs.m_data->m_value,
-                                 isRequireGrad() || other.isRequireGrad(),
-                                 !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        result.m_data->setBackward({ lhs.m_data, rhs.m_data }, divBackwardFunc);
-        return result;
+        return makeBinaryResult(lhs, rhs, lhs.value() / rhs.value(), detail::GradOp::kDiv);
     }
 
     Tensor operator-() const
     {
-        auto result = makeResult(-m_data->m_value, isRequireGrad());
-        result.m_data->setBackward({ m_data }, negBackwardFunc);
-        return result;
+        return makeUnaryResult(-value(), detail::GradOp::kNeg);
     }
 
     Tensor operator+(const float & scalar) const
@@ -2531,57 +2201,47 @@ public:
 
     Tensor sqrt() const
     {
-        auto result = makeResult(m_data->m_value.sqrt(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, sqrtBackwardFunc);
-        return result;
+        return makeUnaryResult(value().sqrt(), detail::GradOp::kSqrt);
     };
 
     Tensor sin() const
     {
-        auto result = makeResult(m_data->m_value.sin(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, sinBackwardFunc);
-        return result;
+        return makeUnaryResult(value().sin(), detail::GradOp::kSin);
     };
 
     Tensor cos() const
     {
-        auto result = makeResult(m_data->m_value.cos(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, cosBackwardFunc);
-        return result;
+        return makeUnaryResult(value().cos(), detail::GradOp::kCos);
     };
 
     Tensor tanh() const
     {
-        auto result = makeResult(m_data->m_value.tanh(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, tanhBackwardFunc);
-        return result;
+        return makeUnaryResult(value().tanh(), detail::GradOp::kTanh);
     };
 
     Tensor log() const
     {
-        auto result = makeResult(m_data->m_value.log(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, logBackwardFunc);
-        return result;
+        return makeUnaryResult(value().log(), detail::GradOp::kLog);
     };
 
     Tensor exp() const
     {
-        auto result = makeResult(m_data->m_value.exp(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, expBackwardFunc);
-        return result;
+        return makeUnaryResult(value().exp(), detail::GradOp::kExp);
     };
 
     Tensor sum() const
     {
-        auto result = makeResult(m_data->m_value.sum(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, sumBackwardFunc);
+        auto result = makeUnaryResult(value().sum(), detail::GradOp::kSum);
+        if (!result.isRequireGrad()) return result;
+        result.m_data->m_dims.resize(shape().size());
+        std::iota(result.m_data->m_dims.begin(), result.m_data->m_dims.end(), ssize_t{0});
         return result;
     }
 
     Tensor sum(ssize_t dim, bool keepDim=false) const
     {
-        auto result = makeResult(m_data->m_value.sum(dim, keepDim), isRequireGrad());
-        result.m_data->setBackward({ m_data }, sumBackwardFunc2);
+        auto result = makeUnaryResult(value().sum(dim, keepDim), detail::GradOp::kSum);
+        if (!result.isRequireGrad()) return result;
         if (!shape().empty())
             result.m_data->m_dims = {dim >= 0 ? dim : dim + static_cast<ssize_t>(shape().size())};
         result.m_data->m_keepDim = keepDim;
@@ -2591,8 +2251,8 @@ public:
     // Like TensorValue::sum: signed axes, with an empty list reducing all axes.
     Tensor sum(const SIndex& axes, bool keepDim=false) const
     {
-        auto result = makeResult(m_data->m_value.sum(axes, keepDim), isRequireGrad());
-        result.m_data->setBackward({ m_data }, sumBackwardFunc2);
+        auto result = makeUnaryResult(value().sum(axes, keepDim), detail::GradOp::kSum);
+        if (!result.isRequireGrad()) return result;
         result.m_data->m_dims.assign(axes.begin(), axes.end());
         if (axes.empty())
         {
@@ -2628,16 +2288,15 @@ public:
 
     Tensor max() const
     {
-        auto result = makeResult(m_data->m_value.max(), isRequireGrad());
-        result.m_data->setBackward({ m_data }, maxBackwardFunc);
-        return result;
+        return makeUnaryResult(value().max(), detail::GradOp::kMax);
     }
 
     Tensor max(ssize_t dim, bool keepDim=false) const
     {
-        auto result = makeResult(m_data->m_value.max(dim, keepDim), isRequireGrad());
-        result.m_data->setBackward({ m_data }, maxBackwardFunc2);
-        result.m_data->m_dim0 = dim >= 0 ? dim : dim + m_data->m_value.shape().size();
+        auto result = makeUnaryResult(value().max(dim, keepDim), detail::GradOp::kMax);
+        if (!result.isRequireGrad()) return result;
+        result.m_data->m_dims = {dim >= 0 ? dim : dim + static_cast<ssize_t>(shape().size())};
+        result.m_data->m_keepDim = keepDim;
         return result;
     }
 
@@ -2659,9 +2318,7 @@ public:
     {
         TensorOptions opt{ .m_dtype=dataType(), .m_device=device() };
         Tensor expTensor = Tensor(exp, Shape{}, opt).broadcastTo(shape());
-        auto result = makeResult(m_data->m_value.pow(expTensor.m_data->m_value), isRequireGrad(), !m_data->m_isLeaf);
-        result.m_data->setBackward({ m_data, expTensor.m_data }, powBackwardFunc);
-        return result;
+        return makeBinaryResult(*this, expTensor, value().pow(expTensor.value()), detail::GradOp::kPow);
     }
 
     Tensor pow(const Tensor & other) const
@@ -2671,11 +2328,7 @@ public:
         auto lhs = broadcastTo(bcShape).to(promotedDType);
         auto rhs = other.broadcastTo(bcShape).to(promotedDType);
 
-        auto result = makeResult(lhs.m_data->m_value.pow(rhs.m_data->m_value),
-                                 isRequireGrad() || other.isRequireGrad(),
-                                 !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        result.m_data->setBackward({ lhs.m_data, rhs.m_data }, powBackwardFunc);
-        return result;
+        return makeBinaryResult(lhs, rhs, lhs.value().pow(rhs.value()), detail::GradOp::kPow);
     }
 
     Tensor matmul(const Tensor & other) const
@@ -2684,36 +2337,38 @@ public:
         auto lhs = to(promotedDType);
         auto rhs = other.to(promotedDType);
 
-        auto result = makeResult(lhs.m_data->m_value.matmul(rhs.m_data->m_value),
-                                 isRequireGrad() || rhs.isRequireGrad(),
-                                 !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        result.m_data->setBackward({ lhs.m_data, rhs.m_data }, matmulBackwardFunc);
-        return result;
+        return makeBinaryResult(lhs, rhs, lhs.value().matmul(rhs.value()), detail::GradOp::kMatmul);
     }
 
     Tensor transpose(ssize_t dim0, ssize_t dim1) const
     {
-        auto result = makeResult(m_data->m_value.transpose(dim0, dim1), isRequireGrad());
-        result.m_data->setBackward({ m_data }, transposeBackwardFunc);
-        result.m_data->m_dim0 = dim0;
-        result.m_data->m_dim1 = dim1;
+        auto result = makeUnaryResult(value().transpose(dim0, dim1), detail::GradOp::kTranspose);
+        if (!result.isRequireGrad()) return result;
+        const auto rank = static_cast<ssize_t>(shape().size());
+        result.m_data->m_dim0 = dim0 < 0 ? rank + dim0 : dim0;
+        result.m_data->m_dim1 = dim1 < 0 ? rank + dim1 : dim1;
         return result;
     }
 
     Tensor permute(const SIndex& dims) const
     {
-        auto result = makeResult(m_data->m_value.permute(dims), isRequireGrad());
-        result.m_data->setBackward({ m_data }, permuteBackwardFunc);
+        auto result = makeUnaryResult(value().permute(dims), detail::GradOp::kPermute);
+        if (!result.isRequireGrad()) return result;
         result.m_data->m_dims = dims;
+        const auto rank = static_cast<ssize_t>(dims.size());
+        for (auto& dim : result.m_data->m_dims)
+        {
+            if (dim < 0) dim += rank;
+        }
         return result;
     }
 
     Tensor slice(ssize_t dim=0, std::optional<ssize_t> startOpt = std::nullopt,
                  std::optional<ssize_t> endOpt = std::nullopt, ssize_t step=1) const
     {
-        auto result = makeResult(m_data->m_value.slice(dim, startOpt, endOpt, step), isRequireGrad());
-        result.m_data->setBackward({ m_data }, sliceBackwardFunc);
-        result.m_data->m_dim0 = dim;
+        auto result = makeUnaryResult(value().slice(dim, startOpt, endOpt, step), detail::GradOp::kSlice);
+        if (!result.isRequireGrad()) return result;
+        result.m_data->m_dim0 = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
         result.m_data->m_dim1 = step;
         result.m_data->m_start = startOpt;
         result.m_data->m_end = endOpt;
@@ -2722,17 +2377,15 @@ public:
 
     Tensor squeeze(ssize_t dim) const
     {
-        auto result = makeResult(m_data->m_value.squeeze(dim), isRequireGrad());
-        result.m_data->setBackward({ m_data }, squeezeBackwardFunc);
-        result.m_data->m_dim0 = dim;
+        auto result = makeUnaryResult(value().squeeze(dim), detail::GradOp::kSqueeze);
+        if (result.isRequireGrad()) result.m_data->m_dim0 = dim;
         return result;
     }
 
     Tensor unsqueeze(ssize_t dim) const
     {
-        auto result = makeResult(m_data->m_value.unsqueeze(dim), isRequireGrad());
-        result.m_data->setBackward({ m_data }, unsqueezeBackwardFunc);
-        result.m_data->m_dim0 = dim;
+        auto result = makeUnaryResult(value().unsqueeze(dim), detail::GradOp::kUnsqueeze);
+        if (result.isRequireGrad()) result.m_data->m_dim0 = dim;
         return result;
     }
 
@@ -2792,16 +2445,16 @@ public:
 
     Tensor tril(ssize_t diagonal=0) const
     {
-        auto result = makeResult(m_data->m_value.tril(diagonal), isRequireGrad());
-        result.m_data->setBackward({ m_data }, trillBackwardFunc);
+        auto result = makeUnaryResult(value().tril(diagonal), detail::GradOp::kTril);
+        if (!result.isRequireGrad()) return result;
         result.m_data->m_dim0 = diagonal;
         return result;
     }
 
     Tensor triu(ssize_t diagonal=0) const
     {
-        auto result = makeResult(m_data->m_value.triu(diagonal), isRequireGrad());
-        result.m_data->setBackward({ m_data }, triuBackwardFunc);
+        auto result = makeUnaryResult(value().triu(diagonal), detail::GradOp::kTriu);
+        if (!result.isRequireGrad()) return result;
         result.m_data->m_dim0 = diagonal;
         return result;
     }
@@ -2821,8 +2474,8 @@ public:
             throw std::invalid_argument("Dimension is out of range for indexSelect operation.");
         }
 
-        auto result = makeResult(m_data->m_value.indexSelect(dim, indices.value()), isRequireGrad(), !m_data->m_isLeaf);
-        result.m_data->setBackward({ m_data }, indexSelectBackwardFunc);
+        auto result = makeUnaryResult(value().indexSelect(dim, indices.value()), detail::GradOp::kIndexSelect);
+        if (!result.isRequireGrad()) return result;
         result.m_data->m_dim0 = dim;
         result.m_data->m_indices = indices.value();
         return result;
@@ -2883,27 +2536,30 @@ public:
         size_t dimSize = 0;
         Tensor result(newShape, { .m_requireGrad=recordAutograd, .m_dtype=promotedDType, .m_device=tensor.device() });
         result.m_data->m_isLeaf = !anyInputRequiresGrad && !anyInputIsNonLeaf;
-        std::vector<std::shared_ptr<TensorNode>> inputs;
-        inputs.reserve(tensors.size());
+        if (!recordAutograd && !result.m_data->m_isLeaf) result.m_data->m_gradOp = detail::GradOp::kSuppressed;
         for (size_t i=0; i<tensors.size(); ++i)
         {
             result.value().sliceSet(tensors[i].to(promotedDType).value(), dim, dimSize, dimSize + tensors[i].shape()[dim], 1, true);
-            inputs.emplace_back(tensors[i].m_data);
             dimSize += tensors[i].shape()[dim];
         }
-        result.m_data->m_dim0 = dim;
-        result.m_data->setBackward(std::move(inputs), catBackwardFunc);
+        if (recordAutograd)
+        {
+            std::vector<std::shared_ptr<TensorNode>> inputs;
+            inputs.reserve(tensors.size());
+            for (const auto& input : tensors) inputs.emplace_back(input.m_data);
+            result.m_data->m_dim0 = dim;
+            result.m_data->setBackward(std::move(inputs), detail::GradOp::kCat);
+        }
         return result;
     }
 
-    // Record one first order operation. Both callbacks run without recording; their arguments
+    // Record one operation. Forward runs without recording; callback arguments
     // are read-only and spans are borrowed only for the call. Pass trainable parameters as inputs.
-    // forward(inputs) returns a fresh Tensor. backward(inputs, output, gradOutput) returns a
-    // vector of matching gradients in input order; unused slots may contain Tensor{}.
+    // forward(inputs) returns a fresh Tensor or TensorList. backward(const GradInputs& g)
+    // returns one gradient per input; slots with g.needsGrad[i] == 0 may be undefined.
     template<typename Forward, typename Backward>
-    static Tensor customOp(std::initializer_list<Tensor> inputs, Forward forward, Backward backward)
+    static auto customOp(const Tensors args, Forward forward, Backward backward)
     {
-        const std::span<const Tensor> args{inputs};
         bool anyInputRequiresGrad = false;
         bool anyInputIsNonLeaf = false;
         for (size_t i = 0; i < args.size(); ++i)
@@ -2914,81 +2570,98 @@ public:
             anyInputIsNonLeaf |= !args[i].m_data->m_isLeaf;
         }
 
-        Tensor output;
+        auto output = [&]
         {
             NoGradGuard guard;
-            output = forward(args);
-        }
-        if (!output.isDefined() || output.isRequireGrad() || !output.m_data->m_inputs.empty())
-            throw std::invalid_argument("customOp() forward must return a defined, fresh non-trainable tensor.");
-        for (size_t i = 0; i < args.size(); ++i)
+            return forward(args);
+        }();
+        constexpr bool single = std::is_same_v<decltype(output), Tensor>;
+        auto validateOutput = [&](const Tensor& value)
         {
-            if (output.value().storage() == args[i].value().storage())
-                throw std::invalid_argument("customOp() forward output aliases input " + std::to_string(i));
-        }
-
-        auto result = makeResult(output.value().shallowCopy(), anyInputRequiresGrad, anyInputIsNonLeaf);
-        if (!result.isRequireGrad()) return result;
-
-        std::vector<std::shared_ptr<TensorNode>> nodes;
-        nodes.reserve(args.size());
-        for (const auto& input : args) nodes.push_back(input.m_data);
-        result.m_data->setBackward(std::move(nodes),
-            [backward = std::move(backward)](TensorNode* node, const TensorValue& seed) mutable
+            if (!value.isDefined() || value.isRequireGrad() || !detail::canonicalProducer(*value.m_data).m_inputs.empty())
+                throw std::invalid_argument("customOp() forward must return a defined, fresh non-trainable tensor.");
+            for (size_t i = 0; i < args.size(); ++i)
             {
-                customBackwardFunc(node, seed, backward);
-            });
-        return result;
+                if (value.value().storage() == args[i].value().storage())
+                    throw std::invalid_argument("customOp() forward output aliases input " + std::to_string(i));
+            }
+        };
+        auto registerBackward = [&](Tensor& result)
+        {
+            if (!result.isRequireGrad()) return;
+
+            std::vector<std::shared_ptr<TensorNode>> nodes;
+            nodes.reserve(args.size());
+            for (const auto& input : args) nodes.push_back(input.m_data);
+            result.m_data->m_customBackward = std::move(backward);
+            result.m_data->setBackward(std::move(nodes), detail::GradOp::kCustom);
+        };
+
+        if constexpr (single)
+        {
+            validateOutput(output);
+            auto result = makeResult(output.value().shallowCopy(), anyInputRequiresGrad, anyInputIsNonLeaf);
+            registerBackward(result);
+            return result;
+        }
+        else
+        {
+            static_assert(std::is_same_v<decltype(output), TensorList>);
+            if (output.empty())
+                throw std::invalid_argument("customOp() forward must return a nonempty output list.");
+            for (size_t i = 0; i < output.size(); ++i)
+            {
+                validateOutput(output[i]);
+                for (size_t j = 0; j < i; ++j)
+                {
+                    if (output[i].value().storage() == output[j].value().storage())
+                        throw std::invalid_argument("customOp() forward output aliases output " + std::to_string(j));
+                }
+            }
+
+            if (output.size() > 1 && detail::shouldRecordAutograd(anyInputRequiresGrad))
+            {
+                auto owner = std::make_shared<detail::MultiOutput>();
+                // The aliasing handles need stable node addresses for the owner's lifetime.
+                owner->outputs.reserve(output.size());
+                for (auto& value : output)
+                {
+                    auto& node = owner->outputs.emplace_back(value.value().shallowCopy(), true);
+                    node.m_isLeaf = false;
+                    node.m_gradOp = detail::GradOp::kCustom;
+                    node.m_multiOutput = owner.get();
+                    value.m_data = std::shared_ptr<TensorNode>(owner, &node);
+                }
+            }
+            else
+            {
+                for (auto& value : output)
+                    value = makeResult(value.value().shallowCopy(), anyInputRequiresGrad,
+                                       anyInputIsNonLeaf || !value.m_data->m_isLeaf);
+            }
+            registerBackward(output.front());
+            return output;
+        }
+    }
+
+    template<typename Forward, typename Backward>
+    static auto customOp(std::initializer_list<Tensor> inputs, Forward forward, Backward backward)
+    {
+        return customOp(Tensors{inputs}, std::ref(forward), std::move(backward));
     }
 
     // Friend function to overload operator<<
     inline friend std::ostream & operator<<(std::ostream& os, const Tensor& tensor);
 
 protected:
-    template<typename Backward>
-    static void customBackwardFunc(TensorNode* node, const TensorValue& seed, Backward& backward)
-    {
-        // Share layouts and storage without linking callback handles to the original graph.
-        auto detached = [](const TensorValue& value)
-        {
-            return makeResult(value.shallowCopy(), false, false);
-        };
-
-        std::vector<Tensor> saved;
-        saved.reserve(node->m_inputs.size());
-        for (const auto& input : node->m_inputs)
-        {
-            saved.push_back(detached(input->m_value));
-            saved.back().requireGrad(input->needsGradient());
-        }
-
-        std::vector<Tensor> gradients;
-        {
-            NoGradGuard guard;
-            gradients = backward(std::span<const Tensor>{saved}, detached(node->m_value), detached(seed));
-        }
-
-        validateCustomGradients(*node, gradients);
-        for (size_t i = 0; i < gradients.size(); ++i)
-        {
-            const auto& input = node->m_inputs[i];
-            if (input->needsGradient()) input->backward(gradients[i].value());
-        }
-    }
-
     Tensor makeResult(TensorValue value, bool anyInputRequiresGrad) const
     {
-        return makeResult(std::move(value), anyInputRequiresGrad, !m_data->m_isLeaf);
+        return makeResultImpl(std::move(value), anyInputRequiresGrad, !m_data->m_isLeaf);
     }
 
     static Tensor makeResult(TensorValue value, bool anyInputRequiresGrad, bool anyInputIsNonLeaf)
     {
-        const bool recordAutograd = detail::shouldRecordAutograd(anyInputRequiresGrad);
-        Tensor result;
-        result.m_data = std::make_shared<TensorNode>(std::move(value), recordAutograd);
-        result.m_data->m_isLeaf = !anyInputRequiresGrad && !anyInputIsNonLeaf;
-        result.m_data->m_backwardFunc = defaultBackward;
-        return result;
+        return makeResultImpl(std::move(value), anyInputRequiresGrad, anyInputIsNonLeaf);
     }
 
     inline Shape broadcastShape(const Shape& otherShape) const
@@ -3017,7 +2690,7 @@ protected:
 
     inline void validateBackwardHistory() const
     {
-        if (!m_data->m_isLeaf && m_data->m_inputs.empty())
+        if (detail::canonicalProducer(*m_data).m_gradOp == detail::GradOp::kSuppressed)
         {
             throw std::runtime_error("backward() failed: tensor has no autograd history.");
         }
@@ -3040,30 +2713,6 @@ protected:
         if (device() != grad.device())
         {
             throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor on the same device as the output.");
-        }
-    }
-
-    static void validateCustomGradients(const TensorNode& node, std::span<const Tensor> gradients)
-    {
-        if (gradients.size() != node.m_inputs.size())
-            throw std::invalid_argument("customOp() backward must return one gradient per input.");
-
-        for (size_t i = 0; i < gradients.size(); ++i)
-        {
-            const auto& input = *node.m_inputs[i];
-            const auto& grad = gradients[i];
-            if (!grad.isDefined())
-            {
-                if (input.needsGradient())
-                    throw std::invalid_argument("customOp() missing gradient for input " + std::to_string(i));
-                continue;
-            }
-            if (grad.shape() != input.m_value.shape())
-                throw std::invalid_argument("customOp() gradient shape mismatch for input " + std::to_string(i));
-            if (grad.dataType() != input.m_value.dataType())
-                throw std::invalid_argument("customOp() gradient data type mismatch for input " + std::to_string(i));
-            if (grad.device() != input.device())
-                throw std::invalid_argument("customOp() gradient device mismatch for input " + std::to_string(i));
         }
     }
 
@@ -3109,13 +2758,90 @@ protected:
         return resultShape;
     }
 
+    friend struct detail::GradAccess;
     std::shared_ptr<TensorNode>  m_data{nullptr};
+
+private:
+    static Tensor makeResultImpl(TensorValue&& value, bool anyInputRequiresGrad, bool anyInputIsNonLeaf)
+    {
+        const bool recordAutograd = detail::shouldRecordAutograd(anyInputRequiresGrad);
+        Tensor result;
+        result.m_data = std::make_shared<TensorNode>(std::move(value), recordAutograd);
+        result.m_data->m_isLeaf = !anyInputRequiresGrad && !anyInputIsNonLeaf;
+        if (!recordAutograd && !result.m_data->m_isLeaf) result.m_data->m_gradOp = detail::GradOp::kSuppressed;
+        return result;
+    }
+
+    Tensor makeUnaryResult(TensorValue&& value, detail::GradOp op) const
+    {
+        auto result = makeResultImpl(std::move(value), isRequireGrad(), !m_data->m_isLeaf);
+        if (result.isRequireGrad()) result.m_data->setBackward({ m_data }, op);
+        return result;
+    }
+
+    static Tensor makeBinaryResult(const Tensor& lhs, const Tensor& rhs, TensorValue&& value, detail::GradOp op)
+    {
+        auto result = makeResultImpl(std::move(value), lhs.isRequireGrad() || rhs.isRequireGrad(),
+                                     !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
+        if (result.isRequireGrad()) result.m_data->setBackward({ lhs.m_data, rhs.m_data }, op);
+        return result;
+    }
+
+    Tensor reshapeImpl(const Shape& newShape, bool useLogicalLayout) const
+    {
+        return makeUnaryResult(value().reshapeImpl(newShape, useLogicalLayout), detail::GradOp::kReshape);
+    }
 };
+
+namespace detail
+{
+
+struct GradAccess
+{
+    static const std::shared_ptr<TensorNode>& node(const Tensor& tensor)
+    {
+        return tensor.m_data;
+    }
+
+    static Tensor handle(std::shared_ptr<TensorNode> node)
+    {
+        Tensor tensor;
+        tensor.m_data = std::move(node);
+        return tensor;
+    }
+
+    static Tensor reshapeGradient(const Tensor& gradient, const Shape& shape)
+    {
+        if (gradient.shape() == shape) return gradient;
+        return gradient.reshapeImpl(shape, true);
+    }
+
+    static Tensor makeUnaryResult(const Tensor& source, TensorValue&& value, GradOp op)
+    {
+        return source.makeUnaryResult(std::move(value), op);
+    }
+
+    static Tensor wrap(TensorValue value, bool requireGrad, GradOp op)
+    {
+        auto node = std::make_shared<TensorNode>(std::move(value), requireGrad);
+        node->m_gradOp = op;
+        node->m_isLeaf = op == GradOp::kLeaf;
+        return handle(std::move(node));
+    }
+};
+
+} // namespace detail
 
 // Some convenience method definitions.
 
 template<typename Forward, typename Backward>
-inline Tensor customOp(std::initializer_list<Tensor> inputs, Forward&& forward, Backward&& backward)
+auto customOp(Tensors inputs, Forward&& forward, Backward&& backward)
+{
+    return Tensor::customOp(inputs, std::forward<Forward>(forward), std::forward<Backward>(backward));
+}
+
+template<typename Forward, typename Backward>
+auto customOp(std::initializer_list<Tensor> inputs, Forward&& forward, Backward&& backward)
 {
     return Tensor::customOp(inputs, std::forward<Forward>(forward), std::forward<Backward>(backward));
 }

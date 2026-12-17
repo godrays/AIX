@@ -104,6 +104,7 @@ Examples demonstrating AIX usage can be found in the `Targets/AIXExamples` folde
 | XORLayerApp      | Use a module within another module.             |
 | XORMetalApp      | Use Metal acceleration on Apple Silicon.        |       
 | XORSequentialApp | Use the Sequential module.                      |
+| CustomOpApp      | Define an operation with custom Metal kernels.  |
 
 Example projects that `use AIX as an external (third-party)` library:
 
