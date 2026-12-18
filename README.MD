@@ -96,16 +96,6 @@ int main()
 
 # Examples
 
-Examples demonstrating AIX usage can be found in the `Targets/AIXExamples` folder.
-
-| Example          | Description                                     |
-|------------------|-------------------------------------------------|
-| XORApp           | Create a custom Module.                         |
-| XORLayerApp      | Use a module within another module.             |
-| XORMetalApp      | Use Metal acceleration on Apple Silicon.        |       
-| XORSequentialApp | Use the Sequential module.                      |
-| CustomOpApp      | Define an operation with custom Metal kernels.  |
-
 Example projects that `use AIX as an external (third-party)` library:
 
 | Example                                       | Description                                                                                                     |
@@ -113,43 +103,56 @@ Example projects that `use AIX as an external (third-party)` library:
 | [LLM](https://github.com/godrays/llm)         | GPT2 inference implementation utilizing OpenAI weights with parameters of 124M, 355M, 774M, and 1.5B.           |
 | [SnakeAI](https://github.com/godrays/snakeai) | A machine learning project that employs genetic algorithms to train an AI model to play the classic Snake game. |
 
+Examples demonstrating AIX usage can be found in the `Targets/AIXExamples` folder.
 
-# Features
+| Example                                                             | Description                                     |
+|---------------------------------------------------------------------|-------------------------------------------------|
+| [XORApp](Targets/AIXExamples/XORApp/Main.cpp)                       | Create a custom Module.                         |
+| [XORLayerApp](Targets/AIXExamples/XORLayerApp/Main.cpp)             | Use a module within another module.             |
+| [XORMetalApp](Targets/AIXExamples/XORMetalApp/Main.cpp)             | Use Metal acceleration on Apple Silicon.        |
+| [XORSequentialApp](Targets/AIXExamples/XORSequentialApp/Main.cpp)   | Use the Sequential module.                      |
+| [CustomOpApp](Targets/AIXExamples/CustomOpApp/Main.cpp)             | Define an operation with custom Metal kernels.  |
 
-AIX currently supports the following features, with an optional hardware acceleration on Apple Silicon.
+# Beyond the Quick Start
 
-#### Tensor Data Types:
-```
-Float64, Float32, Float16, BFloat16, 
-Int64, Int32, Int16, Int8, UInt8
-```
+### Multiple Data Types
 
-#### Tensor Operations:
-```
-add, sub, mul, div, sum, mean, matmul, transpose, permute,
-sqrt, sin, cos, log, exp, pow, tanh, max, argmax,
-cat, hstack, vstack, tril, triu, select, slice, split,
-index select, squeeze, unsqueeze, var, arange, randn
-```
+AIX supports nine floating-point and integer types. Mix types and shapes in one expression
+with automatic type promotion and broadcasting.
 
-#### Modules:
-```
-Linear, Sequential
-```
-
-#### Optimizers:
-```
-SGD, Adam
+```C++
+auto x    = aix::randn({32, 128}, aix::dtype(aix::DataType::kFloat16));
+auto bias = aix::randn({128}, aix::dtype(aix::DataType::kBFloat16));
+auto y    = x + bias;  // Float32, shape {32, 128}
 ```
 
-#### Activation Functions:
-```
-Tanh, GeLU, Sigmoid, Softmax, LogSoftmax
+### Higher-Order Gradients
+
+`aix::grad` returns a function you can evaluate, reuse, or differentiate again.
+
+```C++
+auto f   = [](const aix::Tensor& x) { return x * x * x; };
+auto df  = aix::grad(f);    // 3x²
+auto d2f = aix::grad(df);   // 6x
+auto d3f = aix::grad(d2f);  // 6
+
+auto result = d2f(aix::tensor(3.f));  // 18
 ```
 
-#### Loss Functions:
-```
-MSE, BinaryCrossEntropy, CrossEntropy
+### Kernel Fusion and Custom Operations
+
+AIX automatically fuses compatible elementwise operations into a single Metal kernel.
+For custom operations, supply your own forward and backward functions. The
+[square example](Targets/AIXExamples/CustomOpApp/Main.cpp) uses Metal kernels with a CPU fallback.
+
+```C++
+auto f = [](const aix::Tensor& x)
+{
+    return aix::customOp({x}, squareForward, squareBackward);  // f(x) = x²
+};
+
+auto x  = aix::tensor(3.0f, aix::device(device));    // x = 3.0f
+auto dx = aix::grad(f)(x);                           // df/dx = 2x = 6
 ```
 
 # Guidance
