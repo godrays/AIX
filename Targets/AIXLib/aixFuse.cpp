@@ -72,16 +72,19 @@ BufferBindingKey makeBufferBindingKey(const DeviceTensorParams& params)
     };
 }
 
+bool sameLaneMapping(const DeviceTensorParams& a, const DeviceTensorParams& b)
+{
+    return a.dtype == b.dtype && a.size == b.size && a.offset == b.offset &&
+           ((a.isContiguous && b.isContiguous) || (a.shape == b.shape && a.strides == b.strides));
+}
+
 bool canFuseInput(const OpRecord& producer, const DeviceTensorParams& input)
 {
     // Uniform fills are independent of the consumer's indexing, including broadcasts.
     if (producer.type == OpType::Fill || producer.type == OpType::FillMin) return true;
 
-    const auto& output = producer.output;
     // Registers carry the producer's value at the same logical lane, not an arbitrary view of it.
-    return output.size == input.size && output.offset == input.offset &&
-           ((output.isContiguous && input.isContiguous) ||
-            (output.shape == input.shape && output.strides == input.strides));
+    return sameLaneMapping(producer.output, input);
 }
 
 struct DagNode
@@ -89,6 +92,7 @@ struct DagNode
     size_t              opIndex{0};
     size_t              input0Producer{SIZE_MAX};
     size_t              input1Producer{SIZE_MAX};
+    bool                requiresMaterialization{false};
     std::vector<size_t> deps;
     std::vector<size_t> consumers;
 };
@@ -102,7 +106,12 @@ Dag buildDag(const std::vector<OpRecord>& ops)
 {
     Dag dag;
     dag.nodes.resize(ops.size());
-    std::unordered_map<BufferBindingKey, size_t, BufferBindingKeyHash> latestWriter;
+    struct StorageAccess
+    {
+        size_t writer{SIZE_MAX};
+        std::vector<std::pair<size_t, const DeviceTensorParams*>> readers;
+    };
+    std::unordered_map<const void*, StorageAccess> storageAccess;
 
     for (size_t i = 0; i < ops.size(); ++i)
     {
@@ -117,31 +126,41 @@ Dag buildDag(const std::vector<OpRecord>& ops)
             dag.nodes[dep].consumers.push_back(i);
         };
 
-        if (op.input0.data != nullptr)
-        {
-            auto input0Key = makeBufferBindingKey(op.input0);
-            auto it = latestWriter.find(input0Key);
-            if (it != latestWriter.end())
+        auto addInput = [&](const DeviceTensorParams& input, size_t& producer) {
+            if (!input.data) return;
+            auto& access = storageAccess[input.data];
+            if (access.writer != SIZE_MAX)
             {
-                node.input0Producer = it->second;
-                addDependency(it->second);
+                addDependency(access.writer);
+                const auto& output = ops[access.writer].output;
+                if (makeBufferBindingKey(output) == makeBufferBindingKey(input))
+                    producer = access.writer;
+                else
+                    node.requiresMaterialization = true;
             }
-        }
-
-        if (op.hasInput1 && op.input1.data != nullptr)
-        {
-            auto input1Key = makeBufferBindingKey(op.input1);
-            auto it = latestWriter.find(input1Key);
-            if (it != latestWriter.end())
-            {
-                node.input1Producer = it->second;
-                addDependency(it->second);
-            }
-        }
+            if (input.data != op.output.data) access.readers.emplace_back(i, &input);
+        };
+        addInput(op.input0, node.input0Producer);
+        if (op.hasInput1) addInput(op.input1, node.input1Producer);
 
         if (op.output.data != nullptr)
         {
-            latestWriter[makeBufferBindingKey(op.output)] = i;
+            // Order writes against the prior writer and intervening readers of the allocation.
+            // Different lane mappings need separate dispatches, not just an order within a kernel.
+            auto& access = storageAccess[op.output.data];
+            if (access.writer != SIZE_MAX)
+            {
+                addDependency(access.writer);
+                if (!sameLaneMapping(ops[access.writer].output, op.output))
+                    node.requiresMaterialization = true;
+            }
+            for (const auto& [reader, input] : access.readers)
+            {
+                addDependency(reader);
+                if (!sameLaneMapping(*input, op.output)) node.requiresMaterialization = true;
+            }
+            access.writer = i;
+            access.readers.clear();
         }
     }
 
@@ -384,7 +403,8 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             const auto& op = ops[opIdx];
 
             const auto& node = dag.nodes[opIdx];
-            if ((node.input0Producer != SIZE_MAX && !canFuseInput(ops[node.input0Producer], op.input0)) ||
+            if (node.requiresMaterialization ||
+                (node.input0Producer != SIZE_MAX && !canFuseInput(ops[node.input0Producer], op.input0)) ||
                 (node.input1Producer != SIZE_MAX && !canFuseInput(ops[node.input1Producer], op.input1)))
             {
                 // Keep the storage dependency, but materialize the producer before a reindexed consumer.
@@ -477,25 +497,21 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             continue;
         }
 
-        bool dependsOnOutsidePendingProducer = false;
+        bool dependsOnOutsidePendingOp = false;
         for (size_t idx : sortedOps)
         {
-            size_t input0Producer = dag.nodes[idx].input0Producer;
-            if (input0Producer != SIZE_MAX && !subgraphSet.contains(input0Producer))
+            for (size_t dep : dag.nodes[idx].deps)
             {
-                dependsOnOutsidePendingProducer = true;
-                break;
+                if (!subgraphSet.contains(dep))
+                {
+                    dependsOnOutsidePendingOp = true;
+                    break;
+                }
             }
-
-            size_t input1Producer = dag.nodes[idx].input1Producer;
-            if (input1Producer != SIZE_MAX && !subgraphSet.contains(input1Producer))
-            {
-                dependsOnOutsidePendingProducer = true;
-                break;
-            }
+            if (dependsOnOutsidePendingOp) break;
         }
 
-        if (dependsOnOutsidePendingProducer)
+        if (dependsOnOutsidePendingOp)
         {
             for (size_t idx : sortedOps) result.fallbackIndices.push_back(idx);
             continue;
@@ -583,7 +599,8 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
                     if (!outputStillLive && dag.nodes[idx].consumers.size() == 1)
                     {
                         size_t consumer = dag.nodes[idx].consumers[0];
-                        if (subgraphSet.contains(consumer))
+                        if (subgraphSet.contains(consumer) &&
+                            (dag.nodes[consumer].input0Producer == idx || dag.nodes[consumer].input1Producer == idx))
                         {
                             absorbedFills.insert(idx);
                             fillConsumer[idx] = consumer;
