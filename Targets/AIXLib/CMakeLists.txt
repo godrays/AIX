@@ -43,5 +43,5 @@ if (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     )
 endif()
 
-install(FILES aix.hpp aixCore.hpp aixGradFuncs.hpp aixAutograd.hpp aixDevice.hpp aixDeviceCPU.hpp aixDevices.hpp aixDeviceType.hpp aixFloat16.hpp aixKernel.hpp aixNeuralNetwork.hpp aixOptimizer.hpp aixVersion.hpp DESTINATION include)
+install(FILES aix.hpp aixComplex.hpp aixCore.hpp aixGradFuncs.hpp aixAutograd.hpp aixDevice.hpp aixDeviceCPU.hpp aixDevices.hpp aixDeviceType.hpp aixFloat16.hpp aixKernel.hpp aixNeuralNetwork.hpp aixOptimizer.hpp aixVersion.hpp DESTINATION include)
 install(TARGETS ${TARGET_NAME} ARCHIVE DESTINATION lib)

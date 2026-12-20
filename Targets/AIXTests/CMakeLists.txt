@@ -13,6 +13,7 @@ add_executable(${TARGET_NAME}
         Main.cpp
         ActivationTests.cpp
         AutoGradTests.cpp
+        ComplexTensorTests.cpp
         DeviceTests.cpp
         ExtensionTests.cpp
         Float16Tests.cpp

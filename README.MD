@@ -11,6 +11,7 @@ Key features include:
 - Auto differentiation
 - Dynamic computation graphs
 - Multi-dimension tensor support
+- Complex tensors with automatic differentiation
 - Auto tensor shape alignment (broadcasting)
 - Auto data type conversion and promotion
 - Kernel fusion for tensor operations
@@ -124,6 +125,19 @@ with automatic type promotion and broadcasting.
 auto x    = aix::randn({32, 128}, aix::dtype(aix::DataType::kFloat16));
 auto bias = aix::randn({128}, aix::dtype(aix::DataType::kBFloat16));
 auto y    = x + bias;  // Float32, shape {32, 128}
+```
+
+### Complex Tensors
+
+Include `<aixComplex.hpp>` and pair the x and y coordinates as real and imaginary parts.
+Multiply by `i` to rotate every point 90° counterclockwise.
+
+```C++
+auto x = aix::tensor({1.f, 3.f});
+auto y = aix::tensor({2.f, 4.f});
+aix::ComplexTensor i{0.f, 1.f};
+
+auto rotated = aix::ComplexTensor{x, y} * i;  // (1, 2) → (-2, 1), (3, 4) → (-4, 3)
 ```
 
 ### Higher-Order Gradients
