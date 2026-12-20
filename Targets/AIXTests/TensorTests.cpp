@@ -582,6 +582,27 @@ TEST_CASE("Tensor - Tensor OP Scalar Tensor")
 }
 
 
+TEST_CASE("Tensor - mean validates axes before reading their extent")
+{
+    const auto x = ones({2, 3});
+    CHECK_THROWS_AS(x.mean(-3), std::invalid_argument);
+    CHECK_THROWS_AS(x.mean(2), std::invalid_argument);
+    CHECK_THROWS_AS(x.value().mean(-3), std::invalid_argument);
+    CHECK_THROWS_AS(x.value().mean(2), std::invalid_argument);
+
+    const auto scalar = tensor(3.f, requireGrad(true));
+    CHECK(scalar.mean(-1, true).value().item<float>() == 3.f);
+    CHECK(scalar.value().mean(0).item<float>() == 3.f);
+    CHECK(grad(scalar.mean(0), scalar).value().item<float>() == 1.f);
+    CHECK_THROWS_AS(scalar.mean(-2), std::invalid_argument);
+    CHECK_THROWS_AS(scalar.value().mean(1), std::invalid_argument);
+
+    const auto integer = tensor(3.f, dtype(DataType::kInt32));
+    CHECK(integer.mean(0).dataType() == integer.mean().dataType());
+    CHECK(integer.value().mean(-1).dataType() == integer.value().mean().dataType());
+}
+
+
 TEST_CASE("Tensor - multi-axis sum API")
 {
     for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})

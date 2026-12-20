@@ -871,8 +871,9 @@ public:
 
     TensorValue mean(ssize_t dim, bool keepDim=false) const
     {
+        const auto total = sum(SIndex{dim}, keepDim);
         dim = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
-        return sum(dim, keepDim) / shape()[dim];
+        return total / (shape().empty() ? 1 : shape()[dim]);
     }
 
     TensorValue sqrt() const
@@ -2283,8 +2284,9 @@ public:
 
     Tensor mean(ssize_t dim, bool keepDim=false) const
     {
+        const auto total = sum(SIndex{dim}, keepDim);
         dim = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
-        return sum(dim, keepDim) / value().shape()[dim];
+        return total / (shape().empty() ? 1 : shape()[dim]);
     }
 
     Tensor max() const
