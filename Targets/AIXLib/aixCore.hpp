@@ -580,7 +580,8 @@ public:
             {
                 throw std::invalid_argument("Shapes are not compatible for broadcasting.");
             }
-            resultShape.push_back(std::max(dim1, dim2));
+            // A singleton expands to the other extent, even when that extent is zero.
+            resultShape.push_back(dim1 == 1 ? dim2 : dim1);
         }
         std::reverse(resultShape.begin(), resultShape.end());
         return resultShape;

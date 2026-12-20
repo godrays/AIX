@@ -629,6 +629,24 @@ TEST_CASE("Tensor - multi-axis sum API")
     }
 }
 
+
+TEST_CASE("Tensor - empty broadcasting preserves zero extents and gradients")
+{
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto backend = createDevice(type);
+        if (!backend) continue;
+        const auto options = device(backend).requireGrad(true);
+        const auto empty = zeros({2, 0}, options);
+        const auto column = ones({2, 1}, options);
+        CHECK((empty + column).shape() == Shape{2, 0});
+        CHECK((column.value() - empty.value()).shape() == Shape{2, 0});
+        (column + empty).sum().backward();
+        CheckVectorApproxValues(column.grad(), zerosLike(column).value());
+    }
+}
+
+
 TEST_CASE("Tensor - integer sum promotion member and free APIs")
 {
     for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
