@@ -359,6 +359,7 @@ void DeviceMetal::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2
 
 void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& result)
 {
+    if (result.size == 0) return;
     m_fuseEngine->record(aix::fuse::OpType::Negate, a1, result);
 }
 
@@ -621,6 +622,14 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
 
 void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b, const DeviceTensorParams& result)
 {
+    if (result.size == 0) return;
+    if (a.shape[1] == 0)
+    {
+        const float zero = 0;
+        fill(&zero, DataType::kFloat32, result);
+        return;
+    }
+
     recordExternalRead(a);
     recordExternalRead(b);
     flushPendingFusedWork();
@@ -810,6 +819,7 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
 
 void DeviceMetal::copy(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
 {
+    if (size == 0) return;
     recordExternalRead(src);
     flushPendingFusedWork();
     validateDataType(srcDType);
@@ -844,6 +854,7 @@ void DeviceMetal::copyImmediate(const void* src, DataType srcDType, void* dst, D
 
 void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorParams& dst)
 {
+    if (src.size == 0) return;
     recordExternalRead(src);
     flushPendingFusedWork();
     // Contiguous source strides can still require a copy to normalize a storage offset.
@@ -1184,6 +1195,7 @@ void DeviceMetal::encodeArgmaxTo(const DeviceTensorParams& src, const DeviceTens
 void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                            size_t dim, size_t start, size_t end, size_t step)
 {
+    if (src.size == 0) return;
     recordExternalRead(src);
     recordExternalRead(dst);
     flushPendingFusedWork();
@@ -1201,8 +1213,6 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
         copy(src.data, src.dtype, dst.data, dst.dtype, src.size);
         return;
     }
-
-    assert(src.size > 0);
 
     auto bufSrc     = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
     auto bufDst     = m_allocMap[dst.data];

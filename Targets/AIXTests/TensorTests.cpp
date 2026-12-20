@@ -174,6 +174,48 @@ TEST_CASE("Tensor - matmul()")
 }
 
 
+TEST_CASE("Tensor - empty matrix products preserve gradients")
+{
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto backend = createDevice(type);
+        if (!backend) continue;
+        const auto options = device(backend).requireGrad(true);
+        const auto a = zeros({0, 2}, options);
+        const auto b = ones({2, 3}, options);
+        const auto product = a.matmul(b);
+        CHECK(product.shape() == Shape{0, 3});
+        product.sum().backward();
+        CHECK(a.grad().shape() == a.shape());
+        CheckVectorApproxValues(b.grad(), zerosLike(b).value());
+
+        const auto inner = a.transpose(0, 1).matmul(zeros({0, 3}, options));
+        CHECK(inner.shape() == Shape{2, 3});
+        CheckVectorApproxValues(inner, zerosLike(inner));
+    }
+}
+
+
+TEST_CASE("Tensor - empty views support negation, copies and slice writes")
+{
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto backend = createDevice(type);
+        if (!backend) continue;
+        const auto input = zeros({2, 0, 2}, device(backend).requireGrad(true));
+        const auto view = input.select(-1, 1);
+        const auto half = view.to(DataType::kFloat16);
+        CHECK(half.shape() == Shape{2, 0});
+        CHECK(half.dataType() == DataType::kFloat16);
+        const auto result = cat({view.unsqueeze(2), (-view).unsqueeze(2)}, 2);
+        CHECK(result.shape() == input.shape());
+        result.sum().backward();
+        CHECK(input.grad().shape() == input.shape());
+        backend->synchronize();
+    }
+}
+
+
 TEST_CASE("Tensor - matmul equivalent broadcast reduction expression")
 {
     auto check = [](aix::Device* device)
