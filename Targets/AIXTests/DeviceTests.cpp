@@ -2828,6 +2828,90 @@ TEST_CASE("Device fusion orders reindexed temporary chains")
     }
 }
 
+TEST_CASE("FuseEngine selects the layout after resolving broadcast scalar fills")
+{
+    using namespace aix::fuse;
+    DeviceCPU device;
+    auto scalar = TensorValue(2.f, {}, &device);
+    auto input = TensorValue(Shape{2, 3}, &device);
+    auto seed = TensorValue(Shape{2, 3}, &device);
+    auto product = TensorValue(Shape{2, 3}, &device);
+    auto result = TensorValue(Shape{2, 3}, &device);
+    auto offset = TensorValue(Shape{3, 3}, &device).slice(0, 1);
+    auto src = input.deviceParams();
+    auto dst = result.deviceParams();
+    auto broadcast = scalar.broadcastTo({2, 3}).deviceParams();
+    FuseConfig config;
+    config.maxBufferSlots = 31;
+    bool shared = false;
+    bool retainScalar = false;
+    bool dense = false;
+
+    SUBCASE("absorbed fill needs only input, output and scalar slots")
+    {
+        dense = true;
+        config.maxBufferSlots = 3;
+    }
+    SUBCASE("forward and backward share an internal fill")
+    {
+        dense = true;
+        shared = true;
+    }
+    SUBCASE("dense-only backend accepts an absorbed fill")
+    {
+        dense = true;
+        config.supportsStridedFusion = false;
+    }
+    SUBCASE("live scalar output has fewer elements than the grid") { retainScalar = true; }
+    SUBCASE("external broadcast") { src = input.slice(0, 0, 1).broadcastTo({2, 3}).deviceParams(); }
+    SUBCASE("transposed input") { src = input.reshape({3, 2}).transpose(0, 1).deviceParams(); }
+    SUBCASE("offset input") { src = offset.deviceParams(); }
+    SUBCASE("offset output") { dst = offset.deviceParams(); }
+    SUBCASE("transposed output") { dst = result.reshape({3, 2}).transpose(0, 1).deviceParams(); }
+
+    std::vector<FusedSubgraphDescriptor> fused;
+    FuseCallbacks callbacks;
+    callbacks.emitFused = [&](const FusedSubgraphDescriptor& desc) { fused.push_back(desc); };
+    callbacks.emitSingle = [](const OpRecord&) { FAIL_CHECK("Unexpected fusion fallback"); };
+    callbacks.finishFlush = [] {};
+    FuseEngine engine(config, callbacks);
+    if (retainScalar) engine.retainBuffer(broadcast.data);
+    const float factor = 2.f;
+    engine.recordFill(&factor, DataType::kFloat32, scalar.deviceParams());
+    engine.record(OpType::Mul, src, broadcast, product.deviceParams());
+    if (shared) engine.record(OpType::Mul, broadcast, seed.deviceParams(), dst);
+    else engine.record(OpType::Negate, product.deviceParams(), dst);
+    engine.flush();
+
+    REQUIRE(fused.size() == 1);
+    CHECK(fused[0].allContiguous == dense);
+    CHECK(fused[0].ops.size() == (shared || retainScalar ? 3 : 2));
+    CHECK(fused[0].scalarData.size() == sizeof(float));
+    CHECK(fused[0].outputBuffers.size() == (shared || retainScalar ? 2 : 1));
+}
+
+TEST_CASE("Device fusion evaluates broadcast scalar fills in forward and backward")
+{
+    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    {
+        auto dev = createDevice(type);
+        if (!dev) continue;
+        const auto input = tensor({1.f, -2.f, 3.f, 4.f, -5.f}, device(dev).requireGrad(true));
+        const auto seed = tensor({2.f, 3.f, 4.f, 5.f, 6.f}, device(dev));
+        dev->synchronize();
+        {
+            NoGradGuard guard;
+            const auto output = -(input * 2.f);
+            dev->synchronize();
+            CheckVectorApproxValues(output, tensor({-2.f, 4.f, -6.f, -8.f, 10.f}));
+        }
+        // Release the temporary graph before flushing so the shared fill stays internal.
+        const auto derivative = grad(-(input * 2.f), input, seed);
+        dev->synchronize();
+        CheckVectorApproxValues(derivative, tensor({-4.f, -6.f, -8.f, -10.f, -12.f}));
+    }
+}
+
 TEST_CASE("FuseEngine materializes changed mappings and preserves same-lane fusion")
 {
     for (bool multiOutput : {false, true})

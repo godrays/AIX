@@ -388,10 +388,6 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
         bool valid = true;
         size_t elementCount = ops[i].output.size;
         DataType subgraphDtype = ops[i].output.dtype;
-        bool allContiguous = (ops[i].output.isContiguous && ops[i].output.offset == 0);
-
-        if (ops[i].input0.data && !ops[i].input0.isContiguous) allContiguous = false;
-        if (ops[i].hasInput1 && ops[i].input1.data && !ops[i].input1.isContiguous) allContiguous = false;
 
         while (!worklist.empty() && valid)
         {
@@ -421,11 +417,6 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             }
 
             if (op.type != OpType::Cast && op.output.dtype != subgraphDtype) { valid = false; break; }
-
-            if (!op.output.isContiguous || op.output.offset != 0) allContiguous = false;
-            if (op.input0.data && (!op.input0.isContiguous || op.input0.offset != 0)) allContiguous = false;
-            if (op.hasInput1 && op.input1.data && (!op.input1.isContiguous || op.input1.offset != 0)) allContiguous = false;
-            if (!config.supportsStridedFusion && !allContiguous) { valid = false; break; }
 
             subgraphOps.push_back(opIdx);
             visited[opIdx] = true;
@@ -520,7 +511,6 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
         FusedSubgraphDescriptor desc;
         desc.elementCount = elementCount;
         desc.dtype = subgraphDtype;
-        desc.allContiguous = allContiguous;
 
         std::unordered_map<BufferBindingKey, size_t, BufferBindingKeyHash> inputBufferIndex;
         std::unordered_map<BufferBindingKey, size_t, BufferBindingKeyHash> outputBufferIndex;
@@ -604,10 +594,6 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
                         {
                             absorbedFills.insert(idx);
                             fillConsumer[idx] = consumer;
-                            if (ops[idx].output.data != ops[consumer].output.data)
-                            {
-                                result.nonInPlaceAbsorbedFills.push_back(ops[idx]);
-                            }
                         }
                     }
                 }
@@ -616,19 +602,31 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
 
         std::unordered_set<BufferBindingKey, BufferBindingKeyHash> estimatedInputBuffers;
         std::unordered_set<BufferBindingKey, BufferBindingKeyHash> estimatedOutputBuffers;
+        // Internal inputs use same-lane registers or uniform fills, even when a fill
+        // is broadcast to multiple consumers. Only external inputs need indexing.
+        const auto isDense = [elementCount](const DeviceTensorParams& params)
+        {
+            return params.isContiguous && params.offset == 0 && params.size == elementCount;
+        };
+        desc.allContiguous = true;
         bool hasRuntimeScalars = false;
         for (size_t idx : sortedOps)
         {
             const auto& op = ops[idx];
             if (needsExternalInput(idx, false))
             {
+                if (!isDense(op.input0)) desc.allContiguous = false;
                 estimatedInputBuffers.insert(makeBufferBindingKey(op.input0));
             }
             if (op.hasInput1 && needsExternalInput(idx, true))
             {
+                if (!isDense(op.input1)) desc.allContiguous = false;
                 estimatedInputBuffers.insert(makeBufferBindingKey(op.input1));
             }
-            if (!absorbedFills.contains(idx) && op.output.data != nullptr && outputEscapesSubgraph(idx))
+            const bool materialized = !absorbedFills.contains(idx) && op.output.data && outputEscapesSubgraph(idx);
+            const bool internalFill = !materialized && (op.type == OpType::Fill || op.type == OpType::FillMin);
+            if (!internalFill && !isDense(op.output)) desc.allContiguous = false;
+            if (materialized)
             {
                 estimatedOutputBuffers.insert(makeBufferBindingKey(op.output));
             }
@@ -640,9 +638,10 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
 
         size_t estimatedMaterializedBufferCount = estimatedInputBuffers.size() + estimatedOutputBuffers.size();
         size_t estimatedRequiredBufferSlots = requiredFusedBufferSlots(estimatedMaterializedBufferCount,
-                                                                       allContiguous,
+                                                                       desc.allContiguous,
                                                                        hasRuntimeScalars);
-        if (estimatedRequiredBufferSlots > config.maxBufferSlots)
+        if ((!config.supportsStridedFusion && !desc.allContiguous) ||
+            estimatedRequiredBufferSlots > config.maxBufferSlots)
         {
             for (size_t idx : sortedOps) result.fallbackIndices.push_back(idx);
             continue;
@@ -843,6 +842,12 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
                 continue;
             }
 
+            // A rejected subgraph emits its fills through fallback, so defer only accepted fills.
+            for (const auto& [fillIdx, consumerIdx] : fillConsumer)
+            {
+                if (ops[fillIdx].output.data != ops[consumerIdx].output.data)
+                    result.nonInPlaceAbsorbedFills.push_back(ops[fillIdx]);
+            }
             result.subgraphs.push_back(std::move(desc));
         }
     }
