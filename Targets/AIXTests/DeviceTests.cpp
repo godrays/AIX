@@ -24,6 +24,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <random>
 
@@ -2799,6 +2800,64 @@ TEST_CASE("DeviceMetal fusion recovers from a partial flush without repeating an
     value += increment;
     device.synchronize();
     CHECK(value.item<float>() == 5.f);
+}
+
+
+namespace
+{
+
+class FusionTestDevice : public metal::DeviceMetal
+{
+public:
+    FusionTestDevice()
+    {
+        // Enable diagnostics with the backend's normal configuration and dispatch callbacks.
+        auto config = m_fuseEngine->config();
+        config.diagnostics = true;
+        fuse::FuseCallbacks callbacks;
+        callbacks.emitFused = std::bind_front(&FusionTestDevice::emitFused, this);
+        callbacks.emitSingle = std::bind_front(&FusionTestDevice::emitSingle, this);
+        callbacks.finishFlush = std::bind_front(&FusionTestDevice::finishFlush, this);
+        callbacks.getKernelCacheStats = std::bind_front(&FusionTestDevice::getKernelCacheStats, this);
+        m_fuseEngine = std::make_unique<fuse::FuseEngine>(config, std::move(callbacks));
+    }
+
+    const auto& diagnostics() const { return m_fuseEngine->lastFlushDiagnostics(); }
+};
+
+}  // anonymous namespace
+
+
+TEST_CASE("DeviceMetal fusion applies a temporary fillMin mask to scores")
+{
+    DeviceCPU reference;
+    FusionTestDevice device;
+    auto maskedScores = [](Device& backend, bool keepMinimumLive)
+    {
+        TensorValue scores({1.f, 2.f, 3.f, 4.f}, {4}, &backend);
+        TensorValue mask({0.f, 1.f, 1.f, 0.f}, {4}, &backend);
+        {
+            TensorValue minimum(scores.shape(), &backend);
+            backend.fillMin(minimum.deviceParams());
+            scores += mask * minimum;
+            if (keepMinimumLive) backend.synchronize();
+        }
+        if (!keepMinimumLive) backend.synchronize();
+        return scores;
+    };
+
+    const auto expected = maskedScores(reference, false);
+    for (bool keepMinimumLive : {true, false})
+    {
+        CAPTURE(keepMinimumLive);
+        const auto actual = maskedScores(device, keepMinimumLive);
+        const auto& stats = device.diagnostics();
+        CHECK(stats.fusibleSubgraphs == 1);
+        CHECK(stats.fusedOps == 3);
+        CHECK(stats.fillsAbsorbed == 0);
+        CHECK(stats.fallbackOps == 0);
+        CheckVectorApproxValues(actual, expected);
+    }
 }
 
 

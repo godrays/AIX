@@ -564,7 +564,8 @@ std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops,
         {
             for (size_t idx : sortedOps)
             {
-                if (ops[idx].type == OpType::Fill || ops[idx].type == OpType::FillMin)
+                // FillMin has no scalar payload. The backend emits the dtype-specific minimum.
+                if (ops[idx].type == OpType::Fill)
                 {
                     bool outputStillLive = ops[idx].output.data && liveBuffers.contains(ops[idx].output.data);
                     if (!outputStillLive && dag.nodes[idx].consumers.size() == 1)
@@ -874,7 +875,6 @@ void FuseEngine::recordFillMin(const DeviceTensorParams& output)
 {
     DeviceTensorParams dummyInput;
     m_pendingOps.emplace_back(OpType::FillMin, dummyInput, output);
-    if (output.data) m_absorbedFillOutputs.insert(output.data);
     if (m_pendingOps.size() >= m_config.flushThreshold)
     {
         flush();
