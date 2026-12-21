@@ -26,6 +26,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <locale>
 #include <random>
 
 using namespace aix;
@@ -2822,6 +2823,8 @@ public:
         m_fuseEngine = std::make_unique<fuse::FuseEngine>(config, std::move(callbacks));
     }
 
+    using DeviceMetal::flushPendingFusedWork;
+    size_t pendingDispatches() const { return m_currentBatchSize; }
     const auto& diagnostics() const { return m_fuseEngine->lastFlushDiagnostics(); }
 };
 
@@ -2894,6 +2897,50 @@ TEST_CASE("DeviceMetal fused kernels reuse runtime scalar bindings")
     CHECK(misses2 == misses1);
     CHECK(hits2 > hits1);
     CHECK(hits1 >= hits0);
+}
+
+
+TEST_CASE("DeviceMetal fusion preserves results and dispatch counts with locale digit grouping")
+{
+    DeviceCPU reference;
+    FusionTestDevice device;
+    TensorValue offset(1.f, {4}, &device);
+    TensorValue scale(2.f, {4}, &device);
+    auto runExpression = [&](const std::locale& locale)
+    {
+        CAPTURE(locale.name());
+        TensorValue values({1.f, 2.f, 3.f, 4.f}, {4}, &device);
+        device.synchronize();
+        {
+            // Formatting a kernel identifier must be independent of the application's locale.
+            struct RestoreLocale
+            {
+                std::locale previous;
+                ~RestoreLocale() { std::locale::global(previous); }
+            } restore{std::locale::global(locale)};
+
+            values += offset;
+            values *= scale;
+            values -= offset;
+            device.flushPendingFusedWork();
+        }
+
+        // Read the counts before synchronization commits the batch and resets diagnostics.
+        const auto& stats = device.diagnostics();
+        CHECK(stats.opsRecorded == 3);
+        CHECK(device.pendingDispatches() == 1);
+        CHECK(stats.fusedOps == 3);
+        CHECK(stats.fallbackOps == 0);
+        CHECK(stats.dispatchesSaved == 2);
+        CheckVectorApproxValues(values, TensorValue({3.f, 5.f, 7.f, 9.f}, {4}, &reference));
+        return device.fuseKernelCacheStats();
+    };
+
+    // Compile under digit grouping, then look up the same kernel under the classic locale.
+    const auto [hits1, misses1] = runExpression(std::locale("en_US.UTF-8"));
+    const auto [hits2, misses2] = runExpression(std::locale::classic());
+    CHECK(hits2 == hits1 + 1);
+    CHECK(misses2 == misses1);
 }
 #endif
 

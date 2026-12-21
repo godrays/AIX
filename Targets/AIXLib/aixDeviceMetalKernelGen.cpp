@@ -19,6 +19,7 @@
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <locale>
 #include <sstream>
 
 
@@ -445,6 +446,7 @@ static std::string subgraphSignatureHash(const aix::fuse::FusedSubgraphDescripto
     }
 
     std::ostringstream oss;
+    oss.imbue(std::locale::classic());
     oss << std::hex << hash;
     return oss.str();
 }
@@ -557,6 +559,7 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
     };
 
     std::ostringstream ss;
+    ss.imbue(std::locale::classic());
     ss << "#include <metal_stdlib>\nusing namespace metal;\n\n";
 
     if (!isContiguous)
