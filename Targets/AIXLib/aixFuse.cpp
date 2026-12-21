@@ -883,9 +883,22 @@ void FuseEngine::recordFillMin(const DeviceTensorParams& output)
 
 void FuseEngine::flush()
 {
-    thread_local bool flushing = false;
-    if (flushing) return;
-    flushing = true;
+    if (m_flushing) return;
+
+    // A callback can throw after encoding part of the batch. Never replay that batch.
+    struct FlushGuard
+    {
+        FuseEngine& engine;
+
+        ~FlushGuard()
+        {
+            engine.m_pendingOps.clear();
+            engine.m_externalLiveBuffers.clear();
+            engine.m_absorbedFillOutputs.clear();
+            engine.m_flushing = false;
+        }
+    } guard{*this};
+    m_flushing = true;
 
     if (m_config.diagnostics)
     {
@@ -982,12 +995,6 @@ void FuseEngine::flush()
         stats.kernelCacheHits = hits;
         stats.kernelCacheMisses = misses;
     }
-
-    m_pendingOps.clear();
-    m_externalLiveBuffers.clear();
-    m_absorbedFillOutputs.clear();
-
-    flushing = false;
 }
 
 void FuseEngine::recordExternalRead(const void* buffer)

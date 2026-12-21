@@ -366,12 +366,13 @@ void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& re
 void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
 {
     if (result.size == 0) return;
+    validateDataType(scalarDType);
+    validateDataType(result.dtype);
     if (coversStorage(result))
     {
         m_fuseEngine->recordFill(scalar, scalarDType, result);
         return;
     }
-    validateDataType(scalarDType);
     auto pso = m_compFuncPSOFillStrided[static_cast<size_t>(scalarDType)][static_cast<size_t>(result.dtype)];
     executeStridedFill(result, pso, scalar, dataTypeSize(scalarDType));
 }
@@ -379,6 +380,7 @@ void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTen
 void DeviceMetal::fillMin(const DeviceTensorParams& result)
 {
     if (result.size == 0) return;
+    validateDataType(result.dtype);
     if (coversStorage(result))
     {
         m_fuseEngine->recordFillMin(result);
@@ -390,7 +392,6 @@ void DeviceMetal::fillMin(const DeviceTensorParams& result)
 void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL::ComputePipelineState* pso,
                                      const void* scalar, size_t scalarBytes)
 {
-    validateDataType(result.dtype);
     if (!isDeviceBuffer(result.data))
         throw std::invalid_argument("DeviceMetal::fill() result must have GPU memory.");
 

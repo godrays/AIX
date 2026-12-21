@@ -208,6 +208,7 @@ public:
 private:
     FuseConfig    m_config;
     FuseCallbacks m_callbacks;
+    bool          m_flushing{false};
     std::vector<OpRecord>     m_pendingOps;
     std::unordered_set<void*> m_liveBuffers;
     std::unordered_set<void*> m_externalLiveBuffers;

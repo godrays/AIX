@@ -2764,6 +2764,44 @@ TEST_CASE("DeviceMetal stride maxTo parity with broadcast source")
 
 
 #if defined(__APPLE__) && defined(__arm64__)
+TEST_CASE("DeviceMetal fusion flushes valid work after a rejected Float64 fill")
+{
+    metal::DeviceMetal device;
+    TensorValue value(1.f, &device);
+    device.synchronize();
+
+    const double scalar = 2.0;
+    TensorValue unsupported(Shape{}, &device, DataType::kFloat64);
+    CHECK_THROWS_AS(TensorValue(2.f, &device, DataType::kFloat64), std::invalid_argument);
+    CHECK_THROWS_AS(device.fill(&scalar, DataType::kFloat64, value.deviceParams()), std::invalid_argument);
+    CHECK_THROWS_AS(device.fillMin(unsupported.deviceParams()), std::invalid_argument);
+
+    value.fill(3.f);
+    device.synchronize();
+    CHECK(value.item<float>() == 3.f);
+}
+
+
+TEST_CASE("DeviceMetal fusion recovers from a partial flush without repeating an in-place update")
+{
+    metal::DeviceMetal device;
+    TensorValue value(1.f, &device);
+    TensorValue increment(2.f, &device);
+    TensorValue unsupported(Shape{}, &device, DataType::kFloat64);
+    device.synchronize();
+    unsupported.data<double>()[0] = 2.0;
+
+    // With two pending operations the add is encoded before Metal validates the negation.
+    value += increment;
+    const auto negated = -unsupported;
+    CHECK_THROWS_AS(device.synchronize(), std::invalid_argument);
+
+    value += increment;
+    device.synchronize();
+    CHECK(value.item<float>() == 5.f);
+}
+
+
 TEST_CASE("DeviceMetal fused kernels reuse runtime scalar bindings")
 {
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
