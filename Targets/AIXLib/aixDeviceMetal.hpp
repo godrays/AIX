@@ -226,7 +226,7 @@ protected:
     static void CheckCommandBufferStatus(const MTL::CommandBuffer* commandBuffer);
 
     // Fusion engine callback methods.
-    void emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph);
+    bool emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph);
     void emitSingle(const aix::fuse::OpRecord& op);
     void finishFlush();
     std::pair<size_t, size_t> getKernelCacheStats() const;

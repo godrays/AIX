@@ -244,7 +244,7 @@ bool testAdd(Device* testDevice, size_t n)
 TEST_CASE("FuseEngine requires maxBufferSlots in config")
 {
     aix::fuse::FuseCallbacks callbacks;
-    callbacks.emitFused = [](const aix::fuse::FusedSubgraphDescriptor&) {};
+    callbacks.emitFused = [](const aix::fuse::FusedSubgraphDescriptor&) { return true; };
     callbacks.emitSingle = [](const aix::fuse::OpRecord&) {};
     callbacks.finishFlush = [] {};
 
@@ -262,7 +262,7 @@ TEST_CASE("FuseEngine emits non-contiguous fallback ops once when strided fusion
     std::vector<aix::fuse::OpType> emittedOps;
 
     aix::fuse::FuseCallbacks callbacks;
-    callbacks.emitFused = [](const aix::fuse::FusedSubgraphDescriptor&) {};
+    callbacks.emitFused = [](const aix::fuse::FusedSubgraphDescriptor&) { return true; };
     callbacks.emitSingle = [&](const aix::fuse::OpRecord& op) { emittedOps.push_back(op.type); };
     callbacks.finishFlush = [] {};
 
@@ -295,6 +295,52 @@ TEST_CASE("FuseEngine emits non-contiguous fallback ops once when strided fusion
     engine.flush();
 
     CHECK(emittedOps == std::vector<aix::fuse::OpType>{aix::fuse::OpType::Mul});
+}
+
+
+TEST_CASE("FuseEngine replays a declined group with its fill before a transposed consumer")
+{
+    using namespace aix::fuse;
+    DeviceCPU device;
+    const Shape shape{2, 2};
+    TensorValue input({1.f, 2.f, 3.f, 4.f}, shape, &device);
+    TensorValue scale(shape, &device), product(shape, &device), output(shape, &device);
+    TensorValue stage(shape, &device), other(shape, &device);
+
+    std::vector<size_t> attemptedGroups;
+    std::vector<OpType> singles;
+    FuseCallbacks callbacks;
+    // This emitter accepts buffer-only kernels. The scale factor requires a scalar binding.
+    callbacks.emitFused = [&](const FusedSubgraphDescriptor& desc)
+    {
+        attemptedGroups.push_back(desc.ops.size());
+        return desc.scalarData.empty();
+    };
+    callbacks.emitSingle = [&](const OpRecord& op) { singles.push_back(op.type); };
+    callbacks.finishFlush = [] {};
+    FuseConfig config;
+    config.maxBufferSlots = 31;
+    config.diagnostics = true;
+    FuseEngine engine(config, callbacks);
+
+    const float factor = 2.f;
+    engine.recordFill(&factor, DataType::kFloat32, scale.deviceParams());
+    engine.record(OpType::Mul, input.deviceParams(), scale.deviceParams(), product.deviceParams());
+    engine.record(OpType::Negate, product.transpose(0, 1).deviceParams(), output.deviceParams());
+    // The independent group can still be emitted as one dispatch.
+    engine.record(OpType::Tanh, input.deviceParams(), stage.deviceParams());
+    engine.record(OpType::Exp, stage.deviceParams(), other.deviceParams());
+    engine.flush();
+
+    CHECK(attemptedGroups == std::vector<size_t>{1, 2});
+    CHECK(singles == std::vector<OpType>{OpType::Fill, OpType::Mul, OpType::Negate});
+    const auto& stats = engine.lastFlushDiagnostics();
+    CHECK(stats.opsRecorded == 5);
+    CHECK(stats.fusibleSubgraphs == 1);
+    CHECK(stats.fusedOps == 2);
+    CHECK(stats.fillsAbsorbed == 0);
+    CHECK(stats.fallbackOps == 3);
+    CHECK(stats.dispatchesSaved == 1);
 }
 
 
@@ -2871,7 +2917,11 @@ TEST_CASE("FuseEngine selects the layout after resolving broadcast scalar fills"
 
     std::vector<FusedSubgraphDescriptor> fused;
     FuseCallbacks callbacks;
-    callbacks.emitFused = [&](const FusedSubgraphDescriptor& desc) { fused.push_back(desc); };
+    callbacks.emitFused = [&](const FusedSubgraphDescriptor& desc)
+    {
+        fused.push_back(desc);
+        return true;
+    };
     callbacks.emitSingle = [](const OpRecord&) { FAIL_CHECK("Unexpected fusion fallback"); };
     callbacks.finishFlush = [] {};
     FuseEngine engine(config, callbacks);
@@ -2931,6 +2981,7 @@ TEST_CASE("FuseEngine materializes changed mappings and preserves same-lane fusi
                 {
                     fused.push_back(desc);
                     emitted.push_back("fused");
+                    return true;
                 };
                 callbacks.emitSingle = [&](const aix::fuse::OpRecord& op)
                 {
@@ -3013,6 +3064,7 @@ TEST_CASE("FuseEngine does not fuse ops that depend on rejected fallback produce
     callbacks.emitFused = [&](const aix::fuse::FusedSubgraphDescriptor& subgraph)
     {
         emitted.push_back("fused:" + std::to_string(subgraph.ops.size()));
+        return true;
     };
     callbacks.emitSingle = [&](const aix::fuse::OpRecord& op)
     {

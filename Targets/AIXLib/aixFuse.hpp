@@ -157,7 +157,8 @@ struct FlushDiagnostics
 
 struct FuseCallbacks
 {
-    std::function<void(const FusedSubgraphDescriptor&)> emitFused;
+    // False guarantees that no dispatch was encoded and the original operations can be replayed.
+    std::function<bool(const FusedSubgraphDescriptor&)> emitFused;
     std::function<void(const OpRecord&)> emitSingle;
     std::function<void()> finishFlush;
     std::function<std::pair<size_t, size_t>()> getKernelCacheStats = [] { return std::pair<size_t, size_t>{0, 0}; };

@@ -1975,17 +1975,17 @@ void DeviceMetal::CheckCommandBufferStatus(const MTL::CommandBuffer *commandBuff
     }
 }
 
-void DeviceMetal::emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph)
+bool DeviceMetal::emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph)
 {
     if (subgraph.outputBuffers.empty() && subgraph.ops.size() > 1)
     {
-        return;
+        return false;
     }
 
     auto* pso = m_kernelGen->getOrCreatePSO(subgraph);
     if (!pso)
     {
-        return;
+        return false;
     }
 
     struct UploadTemp
@@ -2047,6 +2047,7 @@ void DeviceMetal::emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph)
     }
 
     commitBatchQueue();
+    return true;
 }
 
 void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)

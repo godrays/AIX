@@ -16,7 +16,6 @@
 #include <limits>
 #include <queue>
 #include <set>
-#include <sstream>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -89,10 +88,10 @@ bool canFuseInput(const OpRecord& producer, const DeviceTensorParams& input)
 
 struct DagNode
 {
-    size_t              opIndex{0};
     size_t              input0Producer{SIZE_MAX};
     size_t              input1Producer{SIZE_MAX};
     bool                requiresMaterialization{false};
+    bool                encoded{false};
     std::vector<size_t> deps;
     std::vector<size_t> consumers;
 };
@@ -117,7 +116,6 @@ Dag buildDag(const std::vector<OpRecord>& ops)
     {
         const auto& op = ops[i];
         auto& node = dag.nodes[i];
-        node.opIndex = i;
 
         auto addDependency = [&](size_t dep) {
             if (dep == SIZE_MAX) return;
@@ -167,11 +165,11 @@ Dag buildDag(const std::vector<OpRecord>& ops)
     return dag;
 }
 
-struct FusionResult
+struct PlannedSubgraph
 {
-    std::vector<FusedSubgraphDescriptor> subgraphs;
-    std::vector<size_t>                  fallbackIndices;
-    std::vector<OpRecord>                nonInPlaceAbsorbedFills;
+    FusedSubgraphDescriptor descriptor;
+    std::vector<size_t>     opIndices;
+    std::vector<size_t>     deferredFillIndices;
 };
 
 enum class ScalarKind
@@ -364,12 +362,12 @@ std::vector<uint8_t> convertScalarData(const std::vector<uint8_t>& scalarData,
     return converted;
 }
 
-FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
-                           const Dag& dag,
-                           const FuseConfig& config,
-                           const std::unordered_set<void*>& liveBuffers)
+std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops,
+                                           const Dag& dag,
+                                           const FuseConfig& config,
+                                           const std::unordered_set<void*>& liveBuffers)
 {
-    FusionResult result;
+    std::vector<PlannedSubgraph> subgraphs;
     std::vector<bool> visited(ops.size(), false);
 
     for (size_t i = 0; i < ops.size(); ++i)
@@ -377,7 +375,6 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
         if (visited[i]) continue;
         if (!isElementwiseOp(ops[i].type))
         {
-            result.fallbackIndices.push_back(i);
             visited[i] = true;
             continue;
         }
@@ -443,15 +440,7 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             }
         }
 
-        if (!valid || subgraphOps.empty())
-        {
-            for (size_t idx : subgraphOps)
-            {
-                if (idx != i) result.fallbackIndices.push_back(idx);
-            }
-            result.fallbackIndices.push_back(i);
-            continue;
-        }
+        if (!valid || subgraphOps.empty()) continue;
 
         std::vector<size_t> sortedOps;
         std::set<size_t> subgraphSet(subgraphOps.begin(), subgraphOps.end());
@@ -482,11 +471,7 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             }
         }
 
-        if (sortedOps.size() != subgraphOps.size())
-        {
-            for (size_t idx : subgraphOps) result.fallbackIndices.push_back(idx);
-            continue;
-        }
+        if (sortedOps.size() != subgraphOps.size()) continue;
 
         bool dependsOnOutsidePendingOp = false;
         for (size_t idx : sortedOps)
@@ -502,11 +487,7 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             if (dependsOnOutsidePendingOp) break;
         }
 
-        if (dependsOnOutsidePendingOp)
-        {
-            for (size_t idx : sortedOps) result.fallbackIndices.push_back(idx);
-            continue;
-        }
+        if (dependsOnOutsidePendingOp) continue;
 
         FusedSubgraphDescriptor desc;
         desc.elementCount = elementCount;
@@ -643,7 +624,6 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
         if ((!config.supportsStridedFusion && !desc.allContiguous) ||
             estimatedRequiredBufferSlots > config.maxBufferSlots)
         {
-            for (size_t idx : sortedOps) result.fallbackIndices.push_back(idx);
             continue;
         }
 
@@ -836,28 +816,20 @@ FusionResult analyzeFusion(const std::vector<OpRecord>& ops,
             size_t requiredBufferSlots = requiredFusedBufferSlots(totalBufferCount,
                                                                   desc.allContiguous,
                                                                   !desc.scalarData.empty());
-            if (requiredBufferSlots > config.maxBufferSlots)
-            {
-                for (size_t idx : sortedOps) result.fallbackIndices.push_back(idx);
-                continue;
-            }
+            if (requiredBufferSlots > config.maxBufferSlots) continue;
 
-            // A rejected subgraph emits its fills through fallback, so defer only accepted fills.
+            // A successful dispatch covers every original operation, including absorbed fills.
+            PlannedSubgraph group{std::move(desc), std::move(sortedOps), {}};
             for (const auto& [fillIdx, consumerIdx] : fillConsumer)
             {
                 if (ops[fillIdx].output.data != ops[consumerIdx].output.data)
-                    result.nonInPlaceAbsorbedFills.push_back(ops[fillIdx]);
+                    group.deferredFillIndices.push_back(fillIdx);
             }
-            result.subgraphs.push_back(std::move(desc));
+            subgraphs.push_back(std::move(group));
         }
     }
 
-    for (size_t i = 0; i < ops.size(); ++i)
-    {
-        if (!visited[i]) result.fallbackIndices.push_back(i);
-    }
-
-    return result;
+    return subgraphs;
 }
 
 }  // anonymous namespace
@@ -921,133 +893,94 @@ void FuseEngine::flush()
         m_diagnostics->opsRecorded = m_pendingOps.size();
     }
 
-    if (m_config.elementwiseFusion && !m_pendingOps.empty())
+    auto emitSingle = [this](const OpRecord& op)
     {
-        if (m_pendingOps.size() < 3)
+        m_callbacks.emitSingle(op);
+        if (m_diagnostics) ++m_diagnostics->fallbackOps;
+    };
+
+    if (m_config.elementwiseFusion && m_pendingOps.size() >= 3)
+    {
+        if (!m_deferredFills.empty())
         {
+            auto emitDeferredFill = [&](void* buffer)
+            {
+                if (!buffer) return;
+                auto fill = m_deferredFills.extract(buffer);
+                if (fill)
+                {
+                    emitSingle(fill.mapped());
+                    m_emittedFillBuffers.insert(buffer);
+                }
+            };
             for (const auto& op : m_pendingOps)
             {
-                m_callbacks.emitSingle(op);
+                emitDeferredFill(op.input0.data);
+                if (op.hasInput1) emitDeferredFill(op.input1.data);
             }
         }
-        else
+
+        auto liveDag = buildDag(m_pendingOps);
+        const auto groups = analyzeFusion(m_pendingOps, liveDag, m_config, m_liveBuffers);
+        for (const auto& group : groups)
         {
-            if (!m_deferredFills.empty())
+            if (!m_callbacks.emitFused(group.descriptor)) continue;
+            for (size_t idx : group.opIndices) liveDag.nodes[idx].encoded = true;
+
+            for (size_t idx : group.deferredFillIndices)
             {
-                for (const auto& op : m_pendingOps)
+                const auto& fill = m_pendingOps[idx];
+                if (fill.output.data && !m_emittedFillBuffers.contains(fill.output.data))
                 {
-                    if (op.input0.data)
-                    {
-                        auto it = m_deferredFills.find(op.input0.data);
-                        if (it != m_deferredFills.end())
-                        {
-                            m_callbacks.emitSingle(it->second);
-                            m_emittedFillBuffers.insert(it->first);
-                            m_deferredFills.erase(it);
-                        }
-                    }
-                    if (op.hasInput1 && op.input1.data)
-                    {
-                        auto it = m_deferredFills.find(op.input1.data);
-                        if (it != m_deferredFills.end())
-                        {
-                            m_callbacks.emitSingle(it->second);
-                            m_emittedFillBuffers.insert(it->first);
-                            m_deferredFills.erase(it);
-                        }
-                    }
+                    m_deferredFills[fill.output.data] = fill;
                 }
             }
 
-            auto liveDag = buildDag(m_pendingOps);
-            auto result = analyzeFusion(m_pendingOps, liveDag, m_config, m_liveBuffers);
+            if (m_diagnostics)
+            {
+                auto& stats = *m_diagnostics;
+                const size_t count = group.descriptor.ops.size();
+                if (stats.fusibleSubgraphs > 0) stats.subgraphSummary += ", ";
+                stats.subgraphSummary += std::to_string(count) + " ops";
+                ++stats.fusibleSubgraphs;
+                stats.fusedOps += count;
+                stats.fillsAbsorbed += group.opIndices.size() - count;
+            }
+        }
 
-                size_t totalFusedOps = 0;
-                size_t fillsAbsorbed = 0;
-                for (auto& subgraph : result.subgraphs)
-                {
-                    m_callbacks.emitFused(subgraph);
-                    totalFusedOps += subgraph.ops.size();
-                    for (const auto& op : subgraph.ops)
-                    {
-                        if ((op.type != OpType::Fill && op.scalarIndex0 != SIZE_MAX) || op.scalarIndex1 != SIZE_MAX)
-                        {
-                            ++fillsAbsorbed;
-                        }
-                    }
-                }
-
-                std::sort(result.fallbackIndices.begin(), result.fallbackIndices.end());
-                result.fallbackIndices.erase(std::unique(result.fallbackIndices.begin(), result.fallbackIndices.end()),
-                                             result.fallbackIndices.end());
-                for (size_t idx : result.fallbackIndices)
-                {
-                    m_callbacks.emitSingle(m_pendingOps[idx]);
-                }
-
-                for (const auto& fill : result.nonInPlaceAbsorbedFills)
-                {
-                    if (fill.output.data && !m_emittedFillBuffers.contains(fill.output.data))
-                    {
-                        m_deferredFills[fill.output.data] = fill;
-                    }
-                }
-
-                if (m_config.diagnostics)
-                {
-                    m_diagnostics->fusibleSubgraphs = result.subgraphs.size();
-                    m_diagnostics->fusedOps = totalFusedOps;
-                    m_diagnostics->fallbackOps = result.fallbackIndices.size();
-                    m_diagnostics->dispatchesSaved = (totalFusedOps + result.fallbackIndices.size())
-                                                      - (result.subgraphs.size() + result.fallbackIndices.size());
-                    m_diagnostics->fillsAbsorbed = fillsAbsorbed;
-
-                    std::ostringstream subgraphSummary;
-                    subgraphSummary << result.subgraphs.size() << " subgraphs";
-                    if (!result.subgraphs.empty())
-                    {
-                        subgraphSummary << " (";
-                        for (size_t i = 0; i < result.subgraphs.size(); ++i)
-                        {
-                            if (i > 0) subgraphSummary << ", ";
-                            subgraphSummary << result.subgraphs[i].ops.size() << " ops";
-                        }
-                        subgraphSummary << ")";
-                    }
-                    m_diagnostics->subgraphSummary = subgraphSummary.str();
-
-                    std::ostringstream fallbackSummary;
-                    fallbackSummary << result.fallbackIndices.size() << " individual ops";
-                    m_diagnostics->fallbackSummary = fallbackSummary.str();
-                }
+        // Replay every record not covered by a successful dispatch, in recording order.
+        for (size_t i = 0; i < m_pendingOps.size(); ++i)
+        {
+            if (!liveDag.nodes[i].encoded) emitSingle(m_pendingOps[i]);
         }
     }
     else
     {
         for (const auto& op : m_pendingOps)
         {
-            m_callbacks.emitSingle(op);
-        }
-
-        if (m_config.diagnostics)
-        {
-            m_diagnostics->fusibleSubgraphs = 0;
-            m_diagnostics->fusedOps = 0;
-            m_diagnostics->fallbackOps = m_pendingOps.size();
-            m_diagnostics->dispatchesSaved = 0;
-            m_diagnostics->fillsAbsorbed = 0;
-            m_diagnostics->subgraphSummary = "0 subgraphs (fusion disabled)";
-            m_diagnostics->fallbackSummary = std::to_string(m_pendingOps.size()) + " individual ops";
+            emitSingle(op);
         }
     }
 
     m_callbacks.finishFlush();
 
-    if (m_config.diagnostics)
+    if (m_diagnostics)
     {
+        auto& stats = *m_diagnostics;
+        const size_t dispatches = stats.fusibleSubgraphs + stats.fallbackOps;
+        stats.dispatchesSaved = stats.opsRecorded > dispatches ? stats.opsRecorded - dispatches : 0;
+        if (stats.fusibleSubgraphs > 0)
+        {
+            stats.subgraphSummary = std::to_string(stats.fusibleSubgraphs) + " subgraphs (" + stats.subgraphSummary + ")";
+        }
+        else
+        {
+            stats.subgraphSummary = m_config.elementwiseFusion ? "0 subgraphs" : "0 subgraphs (fusion disabled)";
+        }
+        stats.fallbackSummary = std::to_string(stats.fallbackOps) + " individual ops";
         auto [hits, misses] = m_callbacks.getKernelCacheStats();
-        m_diagnostics->kernelCacheHits = hits;
-        m_diagnostics->kernelCacheMisses = misses;
+        stats.kernelCacheHits = hits;
+        stats.kernelCacheMisses = misses;
     }
 
     m_pendingOps.clear();
