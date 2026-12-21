@@ -165,7 +165,6 @@ void DeviceMetal::dispatchCustomKernel(const Kernel& kernel, std::span<const Ten
     auto& encoder = *m_compEncoder;
     encoder.validateCustomBindings(pso, inputs.size(), outputs.size(), constants.size(), offsets);
 
-    for (const auto& input : inputs) recordExternalRead(input.value().data());
     flushPendingFusedWork();
     for (auto& output : outputs) m_fuseEngine->invalidateBuffer(output.value().data());
     encoder.setComputePipelineState(pso);

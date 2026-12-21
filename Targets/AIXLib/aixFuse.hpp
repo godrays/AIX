@@ -200,7 +200,6 @@ public:
         return empty;
     }
 
-    void recordExternalRead(const void* buffer);
     void retainBuffer(void* buffer);
     void releaseBuffer(void* buffer);
     void invalidateBuffer(void* buffer);
@@ -211,8 +210,6 @@ private:
     bool          m_flushing{false};
     std::vector<OpRecord>     m_pendingOps;
     std::unordered_set<void*> m_liveBuffers;
-    std::unordered_set<void*> m_externalLiveBuffers;
-    std::unordered_set<void*> m_absorbedFillOutputs;
     std::unordered_set<void*> m_emittedFillBuffers;
     std::unordered_map<void*, OpRecord> m_deferredFills;
     std::optional<FlushDiagnostics>     m_diagnostics;

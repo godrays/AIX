@@ -864,7 +864,6 @@ void FuseEngine::recordFill(const void* scalar, DataType scalarDType, const Devi
     m_pendingOps.emplace_back(OpType::Fill, dummyInput, output);
     m_pendingOps.back().scalarData = std::move(scalarBytes);
     m_pendingOps.back().scalarDType = scalarDType;
-    if (output.data) m_absorbedFillOutputs.insert(output.data);
     if (m_pendingOps.size() >= m_config.flushThreshold)
     {
         flush();
@@ -893,8 +892,6 @@ void FuseEngine::flush()
         ~FlushGuard()
         {
             engine.m_pendingOps.clear();
-            engine.m_externalLiveBuffers.clear();
-            engine.m_absorbedFillOutputs.clear();
             engine.m_flushing = false;
         }
     } guard{*this};
@@ -997,11 +994,6 @@ void FuseEngine::flush()
     }
 }
 
-void FuseEngine::recordExternalRead(const void* buffer)
-{
-    if (buffer) m_externalLiveBuffers.insert(const_cast<void*>(buffer));
-}
-
 void FuseEngine::retainBuffer(void* buffer)
 {
     if (buffer) m_liveBuffers.insert(buffer);
@@ -1011,7 +1003,6 @@ void FuseEngine::releaseBuffer(void* buffer)
 {
     if (!buffer) return;
     m_liveBuffers.erase(buffer);
-    m_externalLiveBuffers.erase(buffer);
     invalidateBuffer(buffer);
 }
 

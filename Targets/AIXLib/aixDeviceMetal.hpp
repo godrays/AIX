@@ -154,8 +154,6 @@ protected:
     void commit();
     void commitBatchQueue();
     void flushPendingFusedWork();
-    void recordExternalRead(const void* buffer);
-    void recordExternalRead(const DeviceTensorParams& params);
 
     static void validateDataType(DataType dtype);
 

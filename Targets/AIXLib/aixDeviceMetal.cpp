@@ -330,9 +330,6 @@ void DeviceMetal::recordBinary(aix::fuse::OpType type, const DeviceTensorParams&
     }
 
     // Fusion tracks producers by base and offset, which cannot order overlapping views.
-    recordExternalRead(a1);
-    recordExternalRead(a2);
-    recordExternalRead(result);
     flushPendingFusedWork();
     emitSingle({type, a1, a2, result});
 }
@@ -396,7 +393,6 @@ void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL
         throw std::invalid_argument("DeviceMetal::fill() result must have GPU memory.");
 
     // A partial fill cannot be folded into a uniform value for the whole buffer.
-    recordExternalRead(result);
     flushPendingFusedWork();
     m_compEncoder->setComputePipelineState(pso);
     m_compEncoder->setBuffer(m_allocMap[result.data], 0, 0);
@@ -409,7 +405,6 @@ void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL
 
 void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const DeviceTensorParams& result, ReduceOp op)
 {
-    recordExternalRead(a);
     flushPendingFusedWork();
     assert(result.isContiguous == true);
     auto iDType = static_cast<size_t>(result.dtype);
@@ -540,7 +535,6 @@ void DeviceMetal::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp
 
 void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    recordExternalRead(a);
     flushPendingFusedWork();
     assert(result.isContiguous == true);
     if (result.dtype != DataType::kInt32)
@@ -631,8 +625,6 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
         return;
     }
 
-    recordExternalRead(a);
-    recordExternalRead(b);
     flushPendingFusedWork();
     assert(result.isContiguous == true);
     validateDataType(result.dtype);
@@ -775,7 +767,6 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
 
 void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParams& result, size_t dim0, size_t dim1)
 {
-    recordExternalRead(a);
     flushPendingFusedWork();
     assert(result.isContiguous == true);
     auto iDType = static_cast<size_t>(result.dtype);
@@ -821,7 +812,6 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
 void DeviceMetal::copy(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
 {
     if (size == 0) return;
-    recordExternalRead(src);
     flushPendingFusedWork();
     validateDataType(srcDType);
     validateDataType(dstDType);
@@ -856,7 +846,6 @@ void DeviceMetal::copyImmediate(const void* src, DataType srcDType, void* dst, D
 void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorParams& dst)
 {
     if (src.size == 0) return;
-    recordExternalRead(src);
     flushPendingFusedWork();
     // Contiguous source strides can still require a copy to normalize a storage offset.
     assert(dst.isContiguous == true);
@@ -912,8 +901,6 @@ void DeviceMetal::reduce(const DeviceTensorParams& src, const DeviceTensorParams
     if (src.dtype == DataType::kFloat64 || !isDeviceBuffer(dst.data) ||
         (src.shape.size() > 16 && !globalOverwrite))
     {
-        recordExternalRead(src);
-        if (accumulate) recordExternalRead(dst);
         synchronize();
         defaultDevice.reduce(src, dst, op, axes, accumulate);
         return;
@@ -926,8 +913,6 @@ void DeviceMetal::reduce(const DeviceTensorParams& src, const DeviceTensorParams
         return;
     }
     auto route = buildReductionRoute(src, dst, axes);
-    recordExternalRead(src);
-    if (accumulate) recordExternalRead(dst);
     flushPendingFusedWork();
     executeShapeReduction(src, dst, route, op, accumulate);
 }
@@ -949,7 +934,6 @@ void DeviceMetal::argmax(const DeviceTensorParams& src, const DeviceTensorParams
     }
     if (src.dtype == DataType::kFloat64 || !isDeviceBuffer(dst.data))
     {
-        recordExternalRead(src);
         synchronize();
         defaultDevice.argmax(src, dst, axes);
         return;
@@ -957,7 +941,6 @@ void DeviceMetal::argmax(const DeviceTensorParams& src, const DeviceTensorParams
     if (axes.empty()) executeGlobalArgmax(src, dst);
     else
     {
-        recordExternalRead(src);
         flushPendingFusedWork();
         encodeArgmaxTo(src, dst, axes[0], m_compFuncPSOArgmaxToLogical[static_cast<size_t>(src.dtype)]);
     }
@@ -970,7 +953,6 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
     if (!axes.empty())
     {
         const size_t dim = axes[0];
-        recordExternalRead(a);
         flushPendingFusedWork();
         assert(result.isContiguous == true);
         if (result.dtype != DataType::kInt32)
@@ -1016,8 +998,6 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
 
         int32_t zero = 0;
         fill(&zero, DataType::kInt32, result);
-        recordExternalRead(winningCoords);
-        recordExternalRead(result);
         flushPendingFusedWork();
 
         auto shapeSize = a.shape.size();
@@ -1044,7 +1024,6 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
         deallocate(winningCoords.data);
         return;
     }
-    recordExternalRead(a);
     flushPendingFusedWork();
     assert(result.isContiguous == true);
     if (result.dtype != DataType::kInt32)
@@ -1074,8 +1053,6 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
 
     int32_t zero = 0;
     fill(&zero, DataType::kInt32, result);
-    recordExternalRead(winningIndex);
-    recordExternalRead(result);
     flushPendingFusedWork();
 
     auto bufWinningIndex = m_allocMap[winningIndex.data];
@@ -1197,8 +1174,6 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
                            size_t dim, size_t start, size_t end, size_t step)
 {
     if (src.size == 0) return;
-    recordExternalRead(src);
-    recordExternalRead(dst);
     flushPendingFusedWork();
     validateDataType(src.dtype);
     // Result buffer has to be allocated in advance and has to be a GPU memory.
@@ -1265,7 +1240,6 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
 
 void DeviceMetal::tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
 {
-    recordExternalRead(src);
     flushPendingFusedWork();
     validateDataType(src.dtype);
     validateDataType(dst.dtype);
@@ -1305,7 +1279,6 @@ void DeviceMetal::tril(const DeviceTensorParams& src, const DeviceTensorParams& 
 
 void DeviceMetal::triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
 {
-    recordExternalRead(src);
     flushPendingFusedWork();
     validateDataType(src.dtype);
     validateDataType(dst.dtype);
@@ -1346,8 +1319,6 @@ void DeviceMetal::triu(const DeviceTensorParams& src, const DeviceTensorParams& 
 void DeviceMetal::indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                               const DeviceTensorParams& indices, size_t dim)
 {
-    recordExternalRead(src);
-    recordExternalRead(indices);
     flushPendingFusedWork();
     assert(dst.isContiguous == true);
     validateDataType(src.dtype);
@@ -1391,9 +1362,6 @@ void DeviceMetal::indexSelect(const DeviceTensorParams& src, const DeviceTensorP
 void DeviceMetal::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst, const DeviceTensorParams& indices,
                            size_t dim)
 {
-    recordExternalRead(src);
-    recordExternalRead(dst);
-    recordExternalRead(indices);
     flushPendingFusedWork();
     validateDataType(src.dtype);
     // NOTE: Only certain data types are supported due to limitation of Metal Framework atomics.
@@ -1526,17 +1494,6 @@ void DeviceMetal::flushPendingFusedWork()
     {
         commit();
     }
-}
-
-void DeviceMetal::recordExternalRead(const void* buffer)
-{
-    if (!buffer || !isDeviceBuffer(buffer)) return;
-    m_fuseEngine->recordExternalRead(buffer);
-}
-
-void DeviceMetal::recordExternalRead(const DeviceTensorParams& params)
-{
-    recordExternalRead(params.data);
 }
 
 void DeviceMetal::commitBatchQueue()
