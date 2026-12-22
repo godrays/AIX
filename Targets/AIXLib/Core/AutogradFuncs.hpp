@@ -60,7 +60,7 @@ inline Tensor indexScatter(const Tensor& source, const Shape& shape, ssize_t dim
 
 } // namespace detail
 
-namespace gradFuncs
+namespace gradfuncs
 {
 
 inline TensorList identity(const GradInputs& g)
@@ -285,6 +285,6 @@ inline TensorList toDevice(const GradInputs& g)
     return {g.needsGrad[0] ? g.gradOutputs[0].to(g.inputs[0].device()) : Tensor{}};
 }
 
-} // namespace gradFuncs
+} // namespace gradfuncs
 
 } // namespace aix

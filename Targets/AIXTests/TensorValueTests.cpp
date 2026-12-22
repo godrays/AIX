@@ -1035,7 +1035,7 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
     auto backwardAllocations = device.m_allocations;
     auto backwardReductions = device.m_calls;
     auto backwardFills = device.m_fills;
-    const auto identityGrads = gradFuncs::broadcast(
+    const auto identityGrads = gradfuncs::broadcast(
         {{&identityInput, 1}, {&identityInput, 1}, {&cubeSeed, 1}, {&active, 1}});
     REQUIRE(identityGrads.size() == 1);
     REQUIRE(identityGrads[0].isDefined());
@@ -1054,7 +1054,7 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
     backwardAllocations = device.m_allocations;
     backwardReductions = device.m_calls;
     backwardFills = device.m_fills;
-    const auto reducedGrads = gradFuncs::broadcast(
+    const auto reducedGrads = gradfuncs::broadcast(
         {{&reducedInput, 1}, {&reducedOutput, 1}, {&cubeSeed, 1}, {&active, 1}});
     REQUIRE(reducedGrads.size() == 1);
     REQUIRE(reducedGrads[0].isDefined());
@@ -1076,7 +1076,7 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
     backwardAllocations = device.m_allocations;
     backwardReductions = device.m_calls;
     backwardFills = device.m_fills;
-    const auto emptyGrads = gradFuncs::broadcast(
+    const auto emptyGrads = gradfuncs::broadcast(
         {{&emptyInput, 1}, {&emptyOutput, 1}, {&emptySeed, 1}, {&active, 1}});
     REQUIRE(emptyGrads.size() == 1);
     REQUIRE(emptyGrads[0].isDefined());

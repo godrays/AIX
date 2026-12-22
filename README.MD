@@ -158,6 +158,8 @@ auto result = d2f(aix::tensor(3.f));  // 18
 AIX automatically fuses compatible elementwise operations into a single Metal kernel.
 For custom operations, supply your own forward and backward functions. The backward function receives
 `aix::GradInputs`, defined in `<aix/Core/AutogradFuncs.hpp>` and available through `<aix/aix.hpp>`.
+You can reuse a built-in backward rule such as `aix::gradfuncs::mul` for elementwise multiplication
+of two inputs with the same shape and dtype.
 The [square example](Targets/AIXExamples/CustomOpApp/Main.cpp) uses Metal kernels with a Ref fallback.
 
 ```C++

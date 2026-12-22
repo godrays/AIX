@@ -468,7 +468,7 @@ TEST_CASE("Autograd custom - input vectors and subspans can expire before backwa
         const auto x = tensor(2.f, f.tracked());
         const auto w = tensor(3.f, f.tracked());
         auto multiply = [](Tensors a) { return a[0] * a[1]; };
-        const auto y = customOp(TensorList{x, w}, multiply, gradFuncs::mul);
+        const auto y = customOp(TensorList{x, w}, multiply, gradfuncs::mul);
         const auto dx = grad(y, x, createGraph(true));
         f.check(dx, {}, {3});
         f.check(grad(dx, w), {}, {1});
@@ -477,7 +477,7 @@ TEST_CASE("Autograd custom - input vectors and subspans can expire before backwa
         {
             const TensorList inputs{Tensor{}, w, x};
             outputs = Tensor::customOp(Tensors{inputs}.subspan(1),
-                [&](Tensors a) { return TensorList{multiply(a)}; }, gradFuncs::mul);
+                [&](Tensors a) { return TensorList{multiply(a)}; }, gradfuncs::mul);
         }
         REQUIRE(outputs.size() == 1);
         outputs[0].backward();
@@ -669,7 +669,7 @@ TEST_CASE("Autograd custom - shared square and split run once in either branch o
                         CHECK(g.needsGrad[0] == 1);
                         CHECK(g.needsGrad[1] == 1);
                         CHECK(g.inputs[0].value().storage() == g.inputs[1].value().storage());
-                        return gradFuncs::mul(g);
+                        return gradfuncs::mul(g);
                     }) : x * x;
                 auto s = customOp({u}, [](Tensors a) { return freshSplit(a, 2); }, [&](const GradInputs& g)
                 {
@@ -757,7 +757,7 @@ TEST_CASE("Autograd custom - recorded split and unequal cat retain higher deriva
                     checkSavedView(g.inputs[1], b, true, true);
                     checkSavedView(g.inputs[2], c, true, true);
                 }
-                return gradFuncs::cat(g, 0);
+                return gradfuncs::cat(g, 0);
             });
         f.check(y, {6}, {1, 2, 3, 4, 5, 6});
         const auto da = grad((y * y).sum(), a, createGraph(true));
@@ -1133,7 +1133,7 @@ TEST_CASE("Autograd custom - callback exceptions restore both flags and release 
                 {
                     checkCustomMode(false, false);
                     throw CallbackError("forward sentinel 19");
-                }, gradFuncs::mul), "forward sentinel 19", CallbackError);
+                }, gradfuncs::mul), "forward sentinel 19", CallbackError);
                 checkCustomMode(false, false);
             }
             checkCustomMode(true, false);

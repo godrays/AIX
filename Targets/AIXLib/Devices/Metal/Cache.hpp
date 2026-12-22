@@ -330,4 +330,4 @@ private:
 };
 
 
-}   // namespace aix
+}   // namespace aix::metal
