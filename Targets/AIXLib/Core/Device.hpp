@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include "aixDeviceType.hpp"
+#include "DeviceType.hpp"
 // External includes
 // System includes
 #include <cstddef>

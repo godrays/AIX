@@ -8,9 +8,9 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include "aixDeviceMetalKernel.hpp"
-#include "aixDeviceMetal.hpp"
-#include "aixDeviceMetalEncoder.hpp"
+#include "Kernel.hpp"
+#include "DeviceMetal.hpp"
+#include "Encoder.hpp"
 // External includes
 #include <Metal/Metal.hpp>
 // System includes

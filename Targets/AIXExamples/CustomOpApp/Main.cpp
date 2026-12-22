@@ -9,8 +9,7 @@
 
 // Project includes
 #include "SquareMetal.hpp"
-#include <aix.hpp>
-#include <aixDevices.hpp>
+#include <aix/aix.hpp>
 // External includes
 // System includes
 #include <cstddef>

@@ -26,8 +26,7 @@ AIX is a research project and a relatively new framework. Its initial release is
 Below is an example to train a model for the XOR problem with Metal acceleration for Apple Silicon. The binary size with an `all-in static build is around 630 KB, including hardware acceleration.`
 
 ```C++
-#include <aix.hpp>
-#include <aixDevices.hpp>   // Optional: For acceleration/device support only.
+#include <aix/aix.hpp>
 
 int main()
 {
@@ -129,7 +128,7 @@ auto y    = x + bias;  // Float32, shape {32, 128}
 
 ### Complex Tensors
 
-Include `<aixComplex.hpp>` and pair the x and y coordinates as real and imaginary parts.
+Include `<aix/Library/Complex.hpp>` and pair the x and y coordinates as real and imaginary parts.
 Multiply by `i` to rotate every point 90° counterclockwise.
 
 ```C++
@@ -142,7 +141,8 @@ auto rotated = aix::ComplexTensor{x, y} * i;  // (1, 2) → (-2, 1), (3, 4) → 
 
 ### Higher-Order Gradients
 
-`aix::grad` returns a function you can evaluate, reuse, or differentiate again.
+Include `<aix/Core/Autograd.hpp>` or `<aix/aix.hpp>` to use `aix::grad`.
+Given a function, `aix::grad` returns its derivative, which you can evaluate or differentiate again.
 
 ```C++
 auto f   = [](const aix::Tensor& x) { return x * x * x; };
@@ -156,8 +156,9 @@ auto result = d2f(aix::tensor(3.f));  // 18
 ### Kernel Fusion and Custom Operations
 
 AIX automatically fuses compatible elementwise operations into a single Metal kernel.
-For custom operations, supply your own forward and backward functions. The
-[square example](Targets/AIXExamples/CustomOpApp/Main.cpp) uses Metal kernels with a Ref fallback.
+For custom operations, supply your own forward and backward functions. The backward function receives
+`aix::GradInputs`, defined in `<aix/Core/AutogradFuncs.hpp>` and available through `<aix/aix.hpp>`.
+The [square example](Targets/AIXExamples/CustomOpApp/Main.cpp) uses Metal kernels with a Ref fallback.
 
 ```C++
 auto f = [](const aix::Tensor& x)
@@ -171,23 +172,33 @@ auto dx = aix::grad(f)(x);                           // df/dx = 2x = 6
 
 # Guidance
 
-AIX balances readability and optimization by using a reference device in aix.hpp and supporting plug-and-play devices for 
-high-performance acceleration. By default, AIX uses the reference device.
+`<aix/aix.hpp>` includes the tensor API, autograd, `aix::createDevice`, neural network components, optimizers, and version information.
+You can also include individual headers such as `<aix/Core/Core.hpp>` or `<aix/Devices/Devices.hpp>`.
+
+When building AIX with `add_subdirectory`, link your target to `AIXLib` to inherit the include path and C++20 requirement.
+For an installed library, enable C++20, add `<install-prefix>/include` to the compiler's include path and link `AIXLib`.
+Both configurations use the same `aix/` prefix.
+
+| Directory | Contents |
+|-----------|----------|
+| [Core](Targets/AIXLib/Core) | Tensors, device contracts, the default `DeviceRef` implementation, and autograd |
+| [Library](Targets/AIXLib/Library) | Neural network components (`NN/`), optimizers (`Optim/`), and optional complex tensors |
+| [Devices](Targets/AIXLib/Devices) | Device creation, optional fusion planning, and the Apple Silicon Metal backend with its `<aix/Devices/Metal/Kernel.hpp>` API |
 
 The following core classes form the foundation of AIX:
 
 - `Tensor:` A multi-dimensional array that supports dynamic computation graphs for all operations.
 - `TensorValue:` A non-graph version of Tensor, used for computations on the device.
-- `Device:` Reference device that allows hardware acceleration for computations.
+- `Device:` Interface implemented by the reference and accelerated backends.
 
 All other functionalities in AIX are built upon these three primary classes.
 
 ### How to build a custom device for hardware acceleration
 
-Derive a new device from the reference device in `aix.hpp` and implement it for immediate use.
+Derive a new device from `aix::Device` and implement the operations declared in [Core/Device.hpp](Targets/AIXLib/Core/Device.hpp).
 
 ```C++
-#include <aix.hpp>
+#include <aix/aix.hpp>
 
 class MyDevice : public aix::Device
 {
@@ -206,8 +217,21 @@ int main()
 }
 ```
 
-Each custom device should be tested against the reference device implemented in `aix.hpp`. This allows developers to create highly optimized devices without modifying the framework. 
+Test each custom device against [DeviceRef](Targets/AIXLib/Core/DeviceRef.cpp). This allows developers to create highly optimized devices without modifying the framework.
 In the future, we plan to publish a device leaderboard to showcase performance.
+
+#### Optional kernel fusion
+
+A device can execute operations directly like `DeviceRef`, use its own compiler, or reuse AIX's
+[elementwise fusion planner](Targets/AIXLib/Devices/Fusion/Fuse.hpp). To use the planner, include
+`<aix/Devices/Fusion/Fuse.hpp>` explicitly and configure `aix::fuse::FuseEngine` with your device's
+buffer binding limit and callbacks.
+
+See how [DeviceMetal configures the planner](Targets/AIXLib/Devices/Metal/DeviceMetal.cpp#L140)
+and [generates Metal kernels](Targets/AIXLib/Devices/Metal/KernelGen.cpp#L484).
+If the backend cannot handle a group, `emitFused` can return `false` before dispatch so the planner
+can replay the original operations through `emitSingle`. The [fallback test](Targets/AIXTests/DeviceTests.cpp#L302)
+shows how to accept or decline groups without a GPU.
 
 ### How to run tests
 
@@ -288,7 +312,7 @@ AIX follows semantic versioning (SemVer) with the format MAJOR.MINOR.PATCH:
 You can access the version information programmatically:
 
 ```C++
-#include <aix.hpp>
+#include <aix/Version.hpp>
 
 // Get version as string.
 std::string version = aix::getVersionString();

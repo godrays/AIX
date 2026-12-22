@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include "aixFuse.hpp"
+#include <aix/Devices/Fusion/Fuse.hpp>
 // External includes
 // System includes
 #include <cstddef>

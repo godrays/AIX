@@ -10,8 +10,8 @@
 #pragma once
 
 // Project includes
-#include "aixCore.hpp"
-#include "aixKernel.hpp"
+#include <aix/Core/Core.hpp>
+#include <aix/Core/Kernel.hpp>
 // External includes
 // System includes
 #include <cstddef>

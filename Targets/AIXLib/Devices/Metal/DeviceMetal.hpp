@@ -11,11 +11,11 @@
 
 
 // Project includes
-#include "aixCore.hpp"
-#include "aixDeviceType.hpp"
-#include "aixFuse.hpp"
-#include "aixDeviceMetalKernelGen.hpp"
-#include "aixDeviceMetalKernel.hpp"
+#include <aix/Core/Core.hpp>
+#include <aix/Core/DeviceType.hpp>
+#include <aix/Devices/Fusion/Fuse.hpp>
+#include "KernelGen.hpp"
+#include "Kernel.hpp"
 // External includes
 // System includes
 #include <cstdint>

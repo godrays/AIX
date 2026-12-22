@@ -10,8 +10,8 @@
 #pragma once
 
 // Project includes
-#include "aixDeviceRef.hpp"
-#include "aixFloat16.hpp"
+#include "DeviceRef.hpp"
+#include "Float16.hpp"
 // External includes
 // System includes
 #include <algorithm>

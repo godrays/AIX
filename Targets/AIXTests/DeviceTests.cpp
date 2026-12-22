@@ -9,15 +9,14 @@
 
 // Project includes
 #include "Utils.hpp"
-#include <aix.hpp>
-#include <aixFuse.hpp>
+#include <aix/aix.hpp>
+#include <aix/Devices/Fusion/Fuse.hpp>
 #if defined(__APPLE__) && defined(__arm64__)
-#include <aixDeviceMetal.hpp>
-#include <aixDeviceMetalEncoder.hpp>
-#include <aixDeviceMetalCache.hpp>
-#include <aixDeviceMetalKernel.hpp>
+#include "Devices/Metal/DeviceMetal.hpp"
+#include "Devices/Metal/Encoder.hpp"
+#include "Devices/Metal/Cache.hpp"
+#include <aix/Devices/Metal/Kernel.hpp>
 #endif
-#include <aixDevices.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes

@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include <aixDeviceMetalKernel.hpp>
+#include <aix/Devices/Metal/Kernel.hpp>
 // External includes
 // System includes
 #include <array>

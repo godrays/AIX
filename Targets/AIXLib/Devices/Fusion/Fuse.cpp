@@ -8,11 +8,12 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include "aixFuse.hpp"
+#include "Fuse.hpp"
 // External includes
 // System includes
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <queue>
 #include <set>

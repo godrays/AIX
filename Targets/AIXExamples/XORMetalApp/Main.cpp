@@ -8,8 +8,7 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include <aix.hpp>
-#include <aixDevices.hpp>
+#include <aix/aix.hpp>
 // External includes
 // System includes
 #include <iostream>

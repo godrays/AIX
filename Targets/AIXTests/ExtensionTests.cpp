@@ -9,12 +9,11 @@
 
 // Project includes
 #include "Utils.hpp"
-#include <aix.hpp>
+#include <aix/aix.hpp>
 #if defined(__APPLE__) && defined(__arm64__)
-#include <aixDeviceMetal.hpp>
-#include <aixDeviceMetalKernel.hpp>
+#include "Devices/Metal/DeviceMetal.hpp"
+#include <aix/Devices/Metal/Kernel.hpp>
 #endif
-#include <aixDevices.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes

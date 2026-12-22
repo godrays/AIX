@@ -8,8 +8,8 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include "aixDeviceMetalKernelGen.hpp"
-#include "aixDeviceMetalEncoder.hpp"
+#include "KernelGen.hpp"
+#include "Encoder.hpp"
 // External includes
 #include <Metal/Metal.hpp>
 // System includes

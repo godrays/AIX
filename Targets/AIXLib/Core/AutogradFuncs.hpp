@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include "aixCore.hpp"
+#include "Core.hpp"
 // External includes
 // System includes
 #include <cstdint>

@@ -12,10 +12,10 @@
 #define MTL_PRIVATE_IMPLEMENTATION
 
 // Project includes
-#include "aixDeviceMetal.hpp"
-#include "aixDeviceMetalCache.hpp"
-#include "aixDeviceMetalEncoder.hpp"
-#include "aixDeviceMetalShaders.hpp"
+#include "DeviceMetal.hpp"
+#include "Cache.hpp"
+#include "Encoder.hpp"
+#include "Shaders.hpp"
 // External includes
 #include <Metal/Metal.hpp>
 // System includes

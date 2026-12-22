@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include <aix.hpp>
+#include <aix/aix.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes

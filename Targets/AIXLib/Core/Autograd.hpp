@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include "aixGradFuncs.hpp"
+#include "AutogradFuncs.hpp"
 // External includes
 // System includes
 #include <algorithm>

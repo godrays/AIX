@@ -10,85 +10,18 @@
 #pragma once
 
 // Project includes
-#include "aixCore.hpp"
+#include "Optimizer.hpp"
 // External includes
 // System includes
+#include <cmath>
+#include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
+
 
 namespace aix::optim
 {
-
-class Optimizer
-{
-public:
-    // Constructor
-    Optimizer() = default;
-
-    // Constructor
-    explicit Optimizer(const std::vector<std::pair<std::string, Tensor>> & parameters) : m_parameters(parameters) { }
-
-    // Constructor
-    explicit Optimizer(const std::vector<Tensor> & parameters)
-    {
-        for (auto & param : parameters)
-        {
-            m_parameters.emplace_back("", param);
-        }
-    }
-
-    // Destructor
-    virtual ~Optimizer() = default;
-
-    virtual void step() = 0;
-
-    virtual void zeroGrad()
-    {
-        for (auto & [name, param] : m_parameters)
-        {
-            param.zeroGrad();
-        }
-    }
-
-    inline void setDataType(DataType dtype)
-    {
-        if (dtype != DataType::kFloat64 && dtype != DataType::kFloat32 &&
-            dtype != DataType::kFloat16 && dtype != DataType::kBFloat16)
-        {
-            throw std::invalid_argument("Optimization has to perform in Float data type to be effective.");
-        }
-        m_calculationDType = dtype;
-    }
-
-protected:
-    std::vector<std::pair<std::string, Tensor>> m_parameters;
-    DataType m_calculationDType{DataType::kFloat32};
-};
-
-
-class SGD : public Optimizer
-{
-public:
-    SGD() = default;
-
-    explicit SGD(const std::vector<std::pair<std::string, Tensor>> & parameters, float lr = 0.01f)
-        : Optimizer(parameters), m_lr(lr) { }
-
-    explicit SGD(const std::vector<Tensor> & parameters, float lr = 0.01f) : Optimizer(parameters), m_lr(lr) { }
-
-    void step() final
-    {
-        for (auto & [name, param] : m_parameters)
-        {
-            if (param.isRequireGrad())
-            {
-                param.value() -= param.grad() * m_lr;   // w' = w - lr * w_gradient.
-            }
-        }
-    }
-
-private:
-    float m_lr{0.01f};      // Learning rate
-};
-
 
 class Adam : public Optimizer
 {

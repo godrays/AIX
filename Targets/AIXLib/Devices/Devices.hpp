@@ -7,27 +7,19 @@
 //  trade secret or copyright law. Dissemination of this information or reproduction of this
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
+#pragma once
+
 // Project includes
-#include "aixAutograd.hpp"
+#include <aix/Core/Device.hpp>
 // External includes
 // System includes
+#include <cstddef>
+#include <memory>
+
 
 namespace aix
 {
 
-void Tensor::backward()
-{
-    validateImplicitBackwardSeed();
-    validateBackwardHistory();
-    const auto seed = onesLike(*this);
-    detail::reverse({this, 1}, {}, {&seed, 1}, detail::GradDestination::kPersistent, false);
-}
+std::unique_ptr<aix::Device> createDevice(aix::DeviceType type, size_t deviceIndex = 0);
 
-void Tensor::backward(const Tensor & grad)
-{
-    validateExplicitBackwardSeed(grad);
-    validateBackwardHistory();
-    detail::reverse({this, 1}, {}, {&grad, 1}, detail::GradDestination::kPersistent, false);
-}
-
-} // namespace aix
+}   // aix namespace

@@ -8,7 +8,7 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include <aix.hpp>
+#include <aix/aix.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes

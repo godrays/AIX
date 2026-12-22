@@ -8,10 +8,10 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include "aixDeviceRef.hpp"
-#include "aixDevices.hpp"
+#include "Devices.hpp"
+#include <aix/Core/DeviceRef.hpp>
 #if defined(__APPLE__) && defined(__arm64__)
-#include "aixDeviceMetal.hpp"
+#include "Metal/DeviceMetal.hpp"
 #endif
 // External includes
 // System includes

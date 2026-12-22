@@ -10,9 +10,17 @@
 #pragma once
 
 // Project includes
-#include "aixAutograd.hpp"
-#include "aixOptimizer.hpp"
-#include "aixNeuralNetwork.hpp"
-#include "aixVersion.hpp"
+#include <aix/Core/Autograd.hpp>
+#include <aix/Devices/Devices.hpp>
+#include <aix/Library/NN/Module.hpp>
+#include <aix/Library/NN/Sequential.hpp>
+#include <aix/Library/NN/Linear.hpp>
+#include <aix/Library/NN/Activations.hpp>
+#include <aix/Library/NN/Losses.hpp>
+#include <aix/Library/NN/Serialization.hpp>
+#include <aix/Library/Optim/Optimizer.hpp>
+#include <aix/Library/Optim/SGD.hpp>
+#include <aix/Library/Optim/Adam.hpp>
+#include "Version.hpp"
 // External includes
 // System includes
