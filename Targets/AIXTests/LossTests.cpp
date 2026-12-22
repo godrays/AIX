@@ -9,7 +9,7 @@
 
 // Project includes
 #include "Utils.hpp"
-#include <aix/aix.hpp>
+#include <AIX/AIX.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes

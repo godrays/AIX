@@ -8,8 +8,8 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include <aix/aix.hpp>
-#include <aix/Library/Complex.hpp>
+#include <AIX/AIX.hpp>
+#include <AIX/Library/Complex.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes

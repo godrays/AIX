@@ -9,7 +9,7 @@
 
 // Project includes
 #include "Devices.hpp"
-#include <aix/Core/DeviceRef.hpp>
+#include <AIX/Core/DeviceRef.hpp>
 #if defined(__APPLE__) && defined(__arm64__)
 #include "Metal/DeviceMetal.hpp"
 #endif

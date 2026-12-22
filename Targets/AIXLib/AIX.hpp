@@ -10,17 +10,17 @@
 #pragma once
 
 // Project includes
-#include <aix/Core/Autograd.hpp>
-#include <aix/Devices/Devices.hpp>
-#include <aix/Library/NN/Module.hpp>
-#include <aix/Library/NN/Sequential.hpp>
-#include <aix/Library/NN/Linear.hpp>
-#include <aix/Library/NN/Activations.hpp>
-#include <aix/Library/NN/Losses.hpp>
-#include <aix/Library/NN/Serialization.hpp>
-#include <aix/Library/Optim/Optimizer.hpp>
-#include <aix/Library/Optim/SGD.hpp>
-#include <aix/Library/Optim/Adam.hpp>
+#include <AIX/Core/Autograd.hpp>
+#include <AIX/Devices/Devices.hpp>
+#include <AIX/Library/NN/Module.hpp>
+#include <AIX/Library/NN/Sequential.hpp>
+#include <AIX/Library/NN/Linear.hpp>
+#include <AIX/Library/NN/Activations.hpp>
+#include <AIX/Library/NN/Losses.hpp>
+#include <AIX/Library/NN/Serialization.hpp>
+#include <AIX/Library/Optim/Optimizer.hpp>
+#include <AIX/Library/Optim/SGD.hpp>
+#include <AIX/Library/Optim/Adam.hpp>
 #include "Version.hpp"
 // External includes
 // System includes

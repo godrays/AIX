@@ -11,9 +11,9 @@
 
 
 // Project includes
-#include <aix/Core/Core.hpp>
-#include <aix/Core/DeviceType.hpp>
-#include <aix/Devices/Fusion/Fuse.hpp>
+#include <AIX/Core/Core.hpp>
+#include <AIX/Core/DeviceType.hpp>
+#include <AIX/Devices/Fusion/Fuse.hpp>
 #include "KernelGen.hpp"
 #include "Kernel.hpp"
 // External includes

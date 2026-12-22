@@ -9,8 +9,8 @@
 
 // Project includes
 #include "Utils.hpp"
-#include <aix/aix.hpp>
-#include <aix/Core/DeviceRef.hpp>
+#include <AIX/AIX.hpp>
+#include <AIX/Core/DeviceRef.hpp>
 // External includes
 #include <doctest/doctest.h>
 // System includes
