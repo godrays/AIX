@@ -71,7 +71,7 @@ void forComplexDevices(auto test)
         REQUIRE(backend->type() == type);
         test(ComplexTensorFixture{device(backend).dtype(DataType::kFloat32)});
     };
-    SUBCASE("CPU") { run(DeviceType::kCPU); }
+    SUBCASE("Ref") { run(DeviceType::kRef); }
 #if defined(__APPLE__) && defined(__arm64__)
     SUBCASE("Metal") { run(DeviceType::kGPU_METAL); }
 #endif
@@ -132,9 +132,9 @@ TEST_CASE("ComplexTensor device transfers preserve values and gradients")
 {
     forComplexDevices([](const auto& f)
     {
-        auto cpu = createDevice(DeviceType::kCPU);
-        std::shared_ptr<Device> shared = createDevice(DeviceType::kCPU);
-        const auto input = tensor({1.f, 2.f, 3.f, 4.f}, {2, 2}, device(cpu).requireGrad(true));
+        auto ref = createDevice(DeviceType::kRef);
+        std::shared_ptr<Device> shared = createDevice(DeviceType::kRef);
+        const auto input = tensor({1.f, 2.f, 3.f, 4.f}, {2, 2}, device(ref).requireGrad(true));
         const auto z = ComplexTensor::fromInterleaved(input).to(f.options.m_device);
         f.check(z.real(), {2}, {1, 3});
         f.check(z.imag(), {2}, {2, 4});
@@ -146,8 +146,8 @@ TEST_CASE("ComplexTensor device transfers preserve values and gradients")
 
         const auto result = (z * z).to(shared);
         ComplexTensorFixture{device(shared)}.check(result.toInterleaved(), {2, 2}, {-3, 4, -7, 24});
-        result.to(cpu).real().sum().backward();
-        ComplexTensorFixture{device(cpu)}.check(input.grad(), {2, 2}, {2, -4, 6, -8});
+        result.to(ref).real().sum().backward();
+        ComplexTensorFixture{device(ref)}.check(input.grad(), {2, 2}, {2, -4, 6, -8});
     });
 }
 
@@ -397,7 +397,7 @@ TEST_CASE("ComplexTensor empty arithmetic and conversions preserve gradients")
 TEST_CASE("ComplexTensor rejects invalid operands and interleaved inputs")
 {
     static_assert(!std::is_convertible_v<ComplexTensor, Tensor>);
-    auto backend = createDevice(DeviceType::kCPU);
+    auto backend = createDevice(DeviceType::kRef);
     REQUIRE(backend);
     const auto x = ones({2, 2});
     const auto y = ones({2, 2}, device(backend));

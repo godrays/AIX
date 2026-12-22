@@ -23,7 +23,7 @@
 
 using namespace aix;
 
-DeviceCPU  testDevice;     // Default CPU device.
+DeviceRef  testDevice;     // Default Ref device.
 
 
 TEST_CASE("Simple TensorValue 1 dim - Add")
@@ -555,13 +555,13 @@ TEST_CASE("TensorValue - Sum with dim")
 
 TEST_CASE("TensorValue - keepDim reductions avoid redundant allocations")
 {
-    class CountingDevice : public DeviceCPU
+    class CountingDevice : public DeviceRef
     {
     public:
         void* allocate(size_t size, DataType dtype) override
         {
             ++m_allocations;
-            return DeviceCPU::allocate(size, dtype);
+            return DeviceRef::allocate(size, dtype);
         }
 
         size_t m_allocations{0};
@@ -587,7 +587,7 @@ TEST_CASE("TensorValue - keepDim reductions avoid redundant allocations")
 
 TEST_CASE("TensorValue - multi-axis sum shapes values and layouts")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -659,7 +659,7 @@ TEST_CASE("TensorValue - multi-axis sum shapes values and layouts")
 
 TEST_CASE("TensorValue - integer sum promotes before accumulation")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -711,7 +711,7 @@ TEST_CASE("TensorValue - integer sum promotes before accumulation")
 
 TEST_CASE("TensorValue - multi-axis sum empty inputs")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -782,7 +782,7 @@ TEST_CASE("TensorValue - keepDim singleton reductions preserve independent stora
         CheckVectorApproxValues(input, TensorValue({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, {2, 3}, &testDevice));
     };
 
-    SUBCASE("CPU")
+    SUBCASE("Ref")
     {
         check(&testDevice);
     }
@@ -798,7 +798,7 @@ TEST_CASE("TensorValue - keepDim singleton reductions preserve independent stora
 
 TEST_CASE("TensorValue - reduction shapes dtypes and storage")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -863,20 +863,20 @@ TEST_CASE("TensorValue - reduction shapes dtypes and storage")
 
 TEST_CASE("TensorValue - generalized reduction integration dispatch")
 {
-    class TrackingDevice : public DeviceCPU
+    class TrackingDevice : public DeviceRef
     {
     public:
         void* allocate(size_t size, DataType dtype) override
         {
             ++m_allocations;
-            return DeviceCPU::allocate(size, dtype);
+            return DeviceRef::allocate(size, dtype);
         }
 
         void fill(const void* scalar, DataType dtype, const DeviceTensorParams& dst) override
         {
             CHECK(dst.size != 0);
             ++m_fills;
-            DeviceCPU::fill(scalar, dtype, dst);
+            DeviceRef::fill(scalar, dtype, dst);
         }
 
         void reduce(const DeviceTensorParams& src, const DeviceTensorParams& dst, ReduceOp op,
@@ -887,7 +887,7 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
             m_accumulate = accumulate;
             m_axes.assign(axes.begin(), axes.end());
             CHECK(dst.shape.size() == src.shape.size());
-            DeviceCPU::reduce(src, dst, op, axes, accumulate);
+            DeviceRef::reduce(src, dst, op, axes, accumulate);
         }
 
         void argmax(const DeviceTensorParams& src, const DeviceTensorParams& dst,
@@ -896,7 +896,7 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
             ++m_calls;
             m_accumulate = false;
             m_axes.assign(axes.begin(), axes.end());
-            DeviceCPU::argmax(src, dst, axes);
+            DeviceRef::argmax(src, dst, axes);
         }
 
         size_t m_calls{0};
@@ -1097,7 +1097,7 @@ TEST_CASE("TensorValue - generalized reduction integration dispatch")
 
 TEST_CASE("TensorValue - logical argmax and masks for transpose and zero strides")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -1133,8 +1133,8 @@ TEST_CASE("TensorValue - logical argmax and masks for transpose and zero strides
 
 TEST_CASE("TensorValue - multi-axis sum reshape preserves broadcast gradient values")
 {
-    DeviceCPU reference;
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    DeviceRef reference;
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -1183,7 +1183,7 @@ TEST_CASE("TensorValue - multi-axis sum reshape preserves broadcast gradient val
             {
                 const float large = dtype == DataType::kFloat16 ? 2048.0f : 256.0f;
                 auto rounded = TensorValue({large, large, 1.0f, 1.0f, -large, -large}, {3, 2}, device.get(), dtype);
-                const float expected = type == DeviceType::kCPU ? 0.0f : 1.0f;
+                const float expected = type == DeviceType::kRef ? 0.0f : 1.0f;
                 check(rounded, {2}, {0}, {expected, expected});
             }
         }
@@ -1217,7 +1217,7 @@ TEST_CASE("TensorValue - multi-axis sum reshape preserves broadcast gradient val
 
 TEST_CASE("TensorValue - reduction integration preserves numerics and shape mapping")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -1303,9 +1303,9 @@ TEST_CASE("TensorValue - reduction integration preserves numerics and shape mapp
 }
 
 
-TEST_CASE("TensorValue - empty CPU reduction integration returns initialized results")
+TEST_CASE("TensorValue - empty Ref reduction integration returns initialized results")
 {
-    DeviceCPU device;
+    DeviceRef device;
     for (auto dtype : {DataType::kFloat32, DataType::kFloat64, DataType::kInt32})
     {
         CAPTURE(static_cast<size_t>(dtype));
@@ -1361,9 +1361,9 @@ TEST_CASE("TensorValue - empty CPU reduction integration returns initialized res
 
 TEST_CASE("TensorValue - reduction argmax bounds on valid broadcast storage")
 {
-    DeviceCPU cpu;
+    DeviceRef ref;
     auto metal = createDevice(DeviceType::kGPU_METAL);
-    for (Device* device : {static_cast<Device*>(&cpu), metal.get()})
+    for (Device* device : {static_cast<Device*>(&ref), metal.get()})
     {
         if (!device) continue;
         auto input = TensorValue(1, {1}, device).broadcastTo({static_cast<size_t>(INT32_MAX) + 2});
@@ -1521,7 +1521,7 @@ TEST_CASE("TensorValue - Device Switch")
 {
     auto x = TensorValue({1.0, 2.0, 3.0}, {1, 3}, &testDevice);
 
-    DeviceCPU  newDevice;
+    DeviceRef  newDevice;
     auto newX = x.to(&newDevice);
 
     CHECK(newX.device() == &newDevice);
@@ -1875,7 +1875,7 @@ TEST_CASE("TensorValue - slice view metadata")
 
 TEST_CASE("TensorValue - offset view reads match contiguous copies")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -1900,7 +1900,7 @@ TEST_CASE("TensorValue - offset view reads match contiguous copies")
 
 TEST_CASE("TensorValue - copy assignment replaces offset view storage")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -1926,9 +1926,9 @@ TEST_CASE("TensorValue - copy assignment replaces offset view storage")
 
 TEST_CASE("TensorValue - offset view writes preserve surrounding storage")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
-        SUBCASE(deviceType == DeviceType::kCPU ? "CPU" : "Metal")
+        SUBCASE(deviceType == DeviceType::kRef ? "Ref" : "Metal")
         {
             auto device = createDevice(deviceType);
             if (!device) continue;
@@ -1986,7 +1986,7 @@ TEST_CASE("TensorValue - offset view writes preserve surrounding storage")
 
 TEST_CASE("TensorValue - indexAdd copies the logical offset view")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -2004,7 +2004,7 @@ TEST_CASE("TensorValue - indexAdd copies the logical offset view")
 
 TEST_CASE("TensorValue - indexSelect and indexAdd use logical offset indices")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -2034,7 +2034,7 @@ TEST_CASE("TensorValue - index validation accepts logical views")
     // Observe dispatch without depending on any backend's indexing kernels.
     // The shared TensorValue validator must accept the logical indices even
     // when their backing storage contains out-of-range values outside the view.
-    struct IndexValidationDevice : DeviceCPU
+    struct IndexValidationDevice : DeviceRef
     {
         bool m_indexSelectCalled{false};
         bool m_indexAddCalled{false};
@@ -2123,7 +2123,7 @@ TEST_CASE("TensorValue - contiguous normalizes views across devices")
         {{2, 3}, {7, 7, 7, 7, 7, 7}},
         {{4, 3}, {1, 5, 9, 2, 6, 10, 3, 7, 11, 4, 8, 12}}
     };
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = aix::createDevice(deviceType);
         if (!device) continue;

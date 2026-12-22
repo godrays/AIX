@@ -10,7 +10,7 @@
 #pragma once
 
 // Project includes
-#include "aixDeviceCPU.hpp"
+#include "aixDeviceRef.hpp"
 #include "aixFloat16.hpp"
 // External includes
 // System includes
@@ -223,7 +223,7 @@ struct DeviceTensorParams
 };
 
 // TODO: Global parameters needs to move to a global context.
-static DeviceCPU defaultDevice;
+static DeviceRef defaultDevice;
 static std::random_device randomDevice;
 static std::mt19937 randGen(randomDevice());
 

@@ -25,7 +25,7 @@ int main()
     constexpr float kLearningRate  = 0.02f;
     constexpr float kLossThreshold = 1e-5f;
 
-    aix::DeviceCPU  cpuDevice;    // aix framework can still work without device creation.
+    aix::DeviceRef  refDevice;    // aix framework can still work without device creation.
 
     aix::nn::Sequential  model;
     model.add(aix::nn::Linear(kNumInputs, 8));
@@ -34,7 +34,7 @@ int main()
     model.add(aix::nn::Tanh());
     model.add(aix::nn::Linear(4, kNumTargets));
 
-    model.to(cpuDevice);
+    model.to(refDevice);
 
     std::cout << "Total parameters: " << model.learnableParameters() << std::endl;
 
@@ -42,12 +42,12 @@ int main()
     auto inputs  = aix::tensor({0.0, 0.0,
                                 0.0, 1.0,
                                 1.0, 0.0,
-                                1.0, 1.0}, {kNumSamples, kNumInputs}).to(cpuDevice);
+                                1.0, 1.0}, {kNumSamples, kNumInputs}).to(refDevice);
 
     auto targets = aix::tensor({0.0,
                                 1.0,
                                 1.0,
-                                0.0}, {kNumSamples, kNumTargets}).to(cpuDevice);
+                                0.0}, {kNumSamples, kNumTargets}).to(refDevice);
 
      // Define a loss function and an optimizer.
     aix::optim::Adam optimizer(model.parameters(), kLearningRate);

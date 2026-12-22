@@ -17,11 +17,11 @@
 namespace aix
 {
 
-class DeviceCPU : public Device
+class DeviceRef : public Device
 {
 public:
-    explicit DeviceCPU(size_t deviceIndex = 0);
-    ~DeviceCPU() override = default;
+    explicit DeviceRef(size_t deviceIndex = 0);
+    ~DeviceRef() override = default;
 
     DeviceType type() const override;
     std::string name() const override;

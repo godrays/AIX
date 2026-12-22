@@ -20,7 +20,7 @@
 
 struct AIXBenchmarkConfigs
 {
-    aix::DeviceType deviceType{aix::DeviceType::kCPU};
+    aix::DeviceType deviceType{aix::DeviceType::kRef};
     size_t warmupCount{1};
     size_t samplingCount{1};
     size_t iterationCount{1000};

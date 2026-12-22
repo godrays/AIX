@@ -1227,7 +1227,7 @@ template<typename T, uint TN>
             if (params.k <= SIMDGROUP_WIDTH)
             {
                 // One product per lane: preserve the original left-to-right sum.
-                // A tree reduction can exceed the CPU parity tolerance for short dots.
+                // A tree reduction can exceed the Ref parity tolerance for short dots.
                 for (uint lane = 0; lane < params.k; ++lane)
                 {
                     reducedSum += simd_broadcast(sums[tn], lane);

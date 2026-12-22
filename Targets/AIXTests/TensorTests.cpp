@@ -77,7 +77,7 @@ TEST_CASE("Tensor - Device Switch")
 {
     auto x = aix::tensor({1.0, 2.0, 3.0}, {1, 3});
 
-    DeviceCPU  newDevice;
+    DeviceRef  newDevice;
     auto newX = x.to(&newDevice);
 
     CHECK(newX.device() == &newDevice);
@@ -176,7 +176,7 @@ TEST_CASE("Tensor - matmul()")
 
 TEST_CASE("Tensor - empty matrix products preserve gradients")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
         if (!backend) continue;
@@ -198,7 +198,7 @@ TEST_CASE("Tensor - empty matrix products preserve gradients")
 
 TEST_CASE("Tensor - empty views support negation, copies and slice writes")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
         if (!backend) continue;
@@ -256,9 +256,9 @@ TEST_CASE("Tensor - matmul equivalent broadcast reduction expression")
         CHECK(rhsBroadcast.value().storage() == rhsReshaped.value().storage());
     };
 
-    SUBCASE("CPU")
+    SUBCASE("Ref")
     {
-        aix::DeviceCPU device;
+        aix::DeviceRef device;
         check(&device);
     }
 
@@ -281,7 +281,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(1.0000
 
-[ CPU Float32 {} ]
+[ Ref Float32 {} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -294,7 +294,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1.0000
 
-[ CPU Float32 {1} ]
+[ Ref Float32 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -309,7 +309,7 @@ TEST_CASE("Tensor - print")
   2.0000
   3.0000
 
-[ CPU Float32 {3} ]
+[ Ref Float32 {3} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -322,7 +322,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1.0000
 
-[ CPU Float32 {1,1} ]
+[ Ref Float32 {1,1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -339,7 +339,7 @@ TEST_CASE("Tensor - print")
         std::string expected = R"(  1.0000  2.0000
   2.0000  3.0000
 
-[ CPU Float32 {2,2} ]
+[ Ref Float32 {2,2} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -357,7 +357,7 @@ TEST_CASE("Tensor - print")
   1.0000  2.0000
   2.0000  3.0000
 
-[ CPU Float32 {1,2,2} ]
+[ Ref Float32 {1,2,2} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -381,7 +381,7 @@ TEST_CASE("Tensor - print")
   3.0000  4.0000
   4.0000  5.0000
 
-[ CPU Float32 {2,2,2} ]
+[ Ref Float32 {2,2,2} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -394,7 +394,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1.0000
 
-[ CPU Float64 {1} ]
+[ Ref Float64 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -408,7 +408,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1
 
-[ CPU Int64 {1} ]
+[ Ref Int64 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -422,7 +422,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1
 
-[ CPU Int32 {1} ]
+[ Ref Int32 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -436,7 +436,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1
 
-[ CPU Int16 {1} ]
+[ Ref Int16 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -450,7 +450,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1
 
-[ CPU Int8 {1} ]
+[ Ref Int8 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -464,7 +464,7 @@ TEST_CASE("Tensor - print")
         ss << input;
         std::string expected = R"(  1
 
-[ CPU UInt8 {1} ]
+[ Ref UInt8 {1} ]
 )";
         CHECK(ss.str() == expected);
     }
@@ -647,7 +647,7 @@ TEST_CASE("Tensor - mean validates axes before reading their extent")
 
 TEST_CASE("Tensor - multi-axis sum API")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -695,7 +695,7 @@ TEST_CASE("Tensor - multi-axis sum API")
 
 TEST_CASE("Tensor - empty broadcasting preserves zero extents and gradients")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
         if (!backend) continue;
@@ -712,7 +712,7 @@ TEST_CASE("Tensor - empty broadcasting preserves zero extents and gradients")
 
 TEST_CASE("Tensor - integer sum promotion member and free APIs")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -742,7 +742,7 @@ TEST_CASE("Tensor - integer sum promotion member and free APIs")
 
 TEST_CASE("Tensor - max rejects only zero-length reduced axes")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -904,20 +904,20 @@ TEST_CASE("Tensor - Reshape")
                                                   4.0f, 5.0f, 6.0f}, {3, 2}));
     }
 
-    SUBCASE("Non-contiguous view reshape preserves logical order on CPU and Metal")
+    SUBCASE("Non-contiguous view reshape preserves logical order on Ref and Metal")
     {
-        DeviceCPU cpuDevice;
+        DeviceRef refDevice;
         auto expected = tensor({1.0f, 4.0f, 2.0f,
-                                5.0f, 3.0f, 6.0f}, {2, 3}, { .m_device=&cpuDevice });
+                                5.0f, 3.0f, 6.0f}, {2, 3}, { .m_device=&refDevice });
 
-        Tensor cpuInput = tensor({1.0f, 2.0f, 3.0f,
-                                  4.0f, 5.0f, 6.0f}, {2, 3}, { .m_device=&cpuDevice });
-        auto cpuView = cpuInput.transpose(0, 1);
-        auto cpuReshaped = cpuView.reshape({2, 3});
+        Tensor refInput = tensor({1.0f, 2.0f, 3.0f,
+                                  4.0f, 5.0f, 6.0f}, {2, 3}, { .m_device=&refDevice });
+        auto refView = refInput.transpose(0, 1);
+        auto refReshaped = refView.reshape({2, 3});
 
-        CHECK_FALSE(cpuView.value().isContiguous());
-        CHECK(cpuReshaped.shape() == Shape{2, 3});
-        CheckVectorApproxValues(cpuReshaped, expected);
+        CHECK_FALSE(refView.value().isContiguous());
+        CHECK(refReshaped.shape() == Shape{2, 3});
+        CheckVectorApproxValues(refReshaped, expected);
 
         auto metalDevice = aix::createDevice(aix::DeviceType::kGPU_METAL);
         if (metalDevice)
@@ -954,22 +954,22 @@ TEST_CASE("Tensor - Reshape")
         CHECK(reshaped.value().contiguous().data<float>()[1] == Approx(4.0f));
     }
 
-    SUBCASE("Stride-compatible non-contiguous reshape stays zero-copy on CPU and Metal")
+    SUBCASE("Stride-compatible non-contiguous reshape stays zero-copy on Ref and Metal")
     {
-        DeviceCPU cpuDevice;
-        auto expected = tensor({1.0f, 3.0f, 5.0f, 7.0f, 9.0f, 11.0f}, {6}, { .m_device=&cpuDevice });
+        DeviceRef refDevice;
+        auto expected = tensor({1.0f, 3.0f, 5.0f, 7.0f, 9.0f, 11.0f}, {6}, { .m_device=&refDevice });
 
-        Tensor cpuInput = tensor({1.0f, 2.0f, 3.0f, 4.0f,
+        Tensor refInput = tensor({1.0f, 2.0f, 3.0f, 4.0f,
                                   5.0f, 6.0f, 7.0f, 8.0f,
-                                  9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, { .m_device=&cpuDevice });
-        auto cpuView = cpuInput.slice(1, 0, 4, 2);
-        auto cpuReshaped = cpuView.reshape({6});
+                                  9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, { .m_device=&refDevice });
+        auto refView = refInput.slice(1, 0, 4, 2);
+        auto refReshaped = refView.reshape({6});
 
-        CHECK_FALSE(cpuView.value().isContiguous());
-        CHECK(cpuReshaped.value().storage() == cpuView.value().storage());
-        CHECK(cpuReshaped.value().storageOffset() == cpuView.value().storageOffset());
-        CHECK(cpuReshaped.value().strides() == Stride{2});
-        CheckVectorApproxValues(cpuReshaped, expected);
+        CHECK_FALSE(refView.value().isContiguous());
+        CHECK(refReshaped.value().storage() == refView.value().storage());
+        CHECK(refReshaped.value().storageOffset() == refView.value().storageOffset());
+        CHECK(refReshaped.value().strides() == Stride{2});
+        CheckVectorApproxValues(refReshaped, expected);
 
         auto metalDevice = aix::createDevice(aix::DeviceType::kGPU_METAL);
         if (metalDevice)
@@ -1983,7 +1983,7 @@ TEST_CASE("Tensor - Variance")
 
 TEST_CASE("Tensor - reduction integration public shapes and logical argmax")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -3517,7 +3517,7 @@ TEST_CASE("Tensor - Metal chained views stay metadata-only until elementwise exe
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuInput = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f,
+    auto refInput = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f,
                                  5.0f, 6.0f, 7.0f, 8.0f,
                                  9.0f, 10.0f, 11.0f, 12.0f,
                                  13.0f, 14.0f, 15.0f, 16.0f,
@@ -3530,16 +3530,16 @@ TEST_CASE("Tensor - Metal chained views stay metadata-only until elementwise exe
                               17.0f, 18.0f, 19.0f, 20.0f,
                               21.0f, 22.0f, 23.0f, 24.0f}, aix::Shape{2, 3, 4},
                              { .m_device=device.get() });
-    auto cpuView = cpuInput.permute({1, 2, 0}).slice(1, 1, 4, 2);
+    auto refView = refInput.permute({1, 2, 0}).slice(1, 1, 4, 2);
     auto view = input.permute({1, 2, 0}).slice(1, 1, 4, 2);
 
-    CHECK(cpuView.shape() == Shape{3, 2, 2});
+    CHECK(refView.shape() == Shape{3, 2, 2});
     CHECK(view.shape() == Shape{3, 2, 2});
     CHECK(view.value().storage() == input.value().storage());
-    CHECK(view.value().storageOffset() == cpuView.value().storageOffset());
+    CHECK(view.value().storageOffset() == refView.value().storageOffset());
     CHECK_FALSE(view.value().isContiguous());
 
-    auto expected = cpuView * cpuView;
+    auto expected = refView * refView;
     auto result = view * view;
     device->synchronize();
 

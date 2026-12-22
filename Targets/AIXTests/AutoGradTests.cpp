@@ -10,7 +10,7 @@
 // Project includes
 #include "Utils.hpp"
 #include <aix.hpp>
-#include <aixDeviceCPU.hpp>
+#include <aixDeviceRef.hpp>
 #include <aixDevices.hpp>
 // External includes
 #include <doctest/doctest.h>
@@ -207,7 +207,7 @@ TEST_CASE("Auto Grad with broadcasting")
 
 TEST_CASE("Auto Grad - neg propagates nonuniform seeds")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -277,18 +277,18 @@ TEST_CASE("Auto Grad - tanh Test - Metal parity")
 
     aix::Shape shape{2,2};
 
-    auto cpuX = aix::tensor({0.1f, 0.2f, 0.3f, 0.4f}, shape, { .m_requireGrad=true });
+    auto refX = aix::tensor({0.1f, 0.2f, 0.3f, 0.4f}, shape, { .m_requireGrad=true });
     auto metalX = aix::tensor({0.1f, 0.2f, 0.3f, 0.4f}, shape, { .m_requireGrad=true, .m_device=device.get() });
 
-    auto cpuZ = tanh(cpuX);
+    auto refZ = tanh(refX);
     auto metalZ = tanh(metalX);
 
-    cpuZ.backward(onesLike(cpuZ));
+    refZ.backward(onesLike(refZ));
     metalZ.backward(onesLike(metalZ));
     device->synchronize();
 
-    CheckVectorApproxValues(metalZ, cpuZ);
-    CheckVectorApproxValues(metalX.grad(), cpuX.grad());
+    CheckVectorApproxValues(metalZ, refZ);
+    CheckVectorApproxValues(metalX.grad(), refX.grad());
 }
 
 
@@ -1036,7 +1036,7 @@ TEST_CASE("Auto Grad - Metal view chain permute slice mul backward parity")
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuInput = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f,
+    auto refInput = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f,
                                  5.0f, 6.0f, 7.0f, 8.0f,
                                  9.0f, 10.0f, 11.0f, 12.0f,
                                  13.0f, 14.0f, 15.0f, 16.0f,
@@ -1050,21 +1050,21 @@ TEST_CASE("Auto Grad - Metal view chain permute slice mul backward parity")
                                    21.0f, 22.0f, 23.0f, 24.0f}, aix::Shape{2, 3, 4},
                                   { .m_requireGrad=true, .m_device=device.get() });
 
-    auto cpuView = cpuInput.permute({1, 2, 0}).slice(1, 1, 4, 2);
+    auto refView = refInput.permute({1, 2, 0}).slice(1, 1, 4, 2);
     auto metalView = metalInput.permute({1, 2, 0}).slice(1, 1, 4, 2);
 
-    CHECK_FALSE(cpuView.value().isContiguous());
+    CHECK_FALSE(refView.value().isContiguous());
     CHECK_FALSE(metalView.value().isContiguous());
 
-    auto cpuLoss = (cpuView * cpuView).sum();
+    auto refLoss = (refView * refView).sum();
     auto metalLoss = (metalView * metalView).sum();
 
-    cpuLoss.backward();
+    refLoss.backward();
     metalLoss.backward();
     device->synchronize();
 
-    CheckVectorApproxValues(metalLoss, cpuLoss);
-    CheckVectorApproxValues(metalInput.grad(), cpuInput.grad());
+    CheckVectorApproxValues(metalLoss, refLoss);
+    CheckVectorApproxValues(metalInput.grad(), refInput.grad());
 }
 
 
@@ -1073,8 +1073,8 @@ TEST_CASE("Auto Grad - Metal Broadcast view sum backward parity")
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuInput = aix::tensor({1.0f, 2.0f, 3.0f}, aix::Shape{1, 3}, { .m_requireGrad=true });
-    auto cpuOther = aix::tensor({4.0f, 5.0f, 6.0f,
+    auto refInput = aix::tensor({1.0f, 2.0f, 3.0f}, aix::Shape{1, 3}, { .m_requireGrad=true });
+    auto refOther = aix::tensor({4.0f, 5.0f, 6.0f,
                                  7.0f, 8.0f, 9.0f}, aix::Shape{2, 3}, { .m_requireGrad=true });
     auto metalInput = aix::tensor({1.0f, 2.0f, 3.0f}, aix::Shape{1, 3},
                                   { .m_requireGrad=true, .m_device=device.get() });
@@ -1082,28 +1082,28 @@ TEST_CASE("Auto Grad - Metal Broadcast view sum backward parity")
                                    7.0f, 8.0f, 9.0f}, aix::Shape{2, 3},
                                   { .m_requireGrad=true, .m_device=device.get() });
 
-    auto cpuView = cpuInput.broadcastTo({2, 3});
+    auto refView = refInput.broadcastTo({2, 3});
     auto metalView = metalInput.broadcastTo({2, 3});
 
-    CHECK_FALSE(cpuView.value().isContiguous());
+    CHECK_FALSE(refView.value().isContiguous());
     CHECK_FALSE(metalView.value().isContiguous());
 
-    auto cpuLoss = (cpuView * cpuOther).sum();
+    auto refLoss = (refView * refOther).sum();
     auto metalLoss = (metalView * metalOther).sum();
 
-    cpuLoss.backward();
+    refLoss.backward();
     metalLoss.backward();
     device->synchronize();
 
-    CheckVectorApproxValues(metalLoss, cpuLoss);
-    CheckVectorApproxValues(metalInput.grad(), cpuInput.grad());
-    CheckVectorApproxValues(metalOther.grad(), cpuOther.grad());
+    CheckVectorApproxValues(metalLoss, refLoss);
+    CheckVectorApproxValues(metalInput.grad(), refInput.grad());
+    CheckVectorApproxValues(metalOther.grad(), refOther.grad());
 }
 
 
 TEST_CASE("Auto Grad - retainGrad stores dense gradients for sliced and broadcast views")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -1131,7 +1131,7 @@ TEST_CASE("Auto Grad - retainGrad stores dense gradients for sliced and broadcas
 
 TEST_CASE("Auto Grad - multi-axis broadcast backward literal gradients")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -1186,7 +1186,7 @@ TEST_CASE("Auto Grad - multi-axis broadcast backward literal gradients")
 
 TEST_CASE("Auto Grad - multi-axis sum broadcasts weighted gradients")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -1259,11 +1259,11 @@ TEST_CASE("Auto Grad - transpose matmul backward parity")
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuLhsBase = aix::tensor({1.0f, 2.0f,
+    auto refLhsBase = aix::tensor({1.0f, 2.0f,
                                    3.0f, 4.0f,
                                    5.0f, 6.0f}, aix::Shape{3, 2}, { .m_requireGrad=true });
-    auto cpuLhs = cpuLhsBase.transpose(0, 1);
-    auto cpuRhs = aix::tensor({7.0f, 8.0f, 9.0f, 10.0f,
+    auto refLhs = refLhsBase.transpose(0, 1);
+    auto refRhs = aix::tensor({7.0f, 8.0f, 9.0f, 10.0f,
                                11.0f, 12.0f, 13.0f, 14.0f,
                                15.0f, 16.0f, 17.0f, 18.0f}, aix::Shape{3, 4}, { .m_requireGrad=true });
     auto metalLhsBase = aix::tensor({1.0f, 2.0f,
@@ -1276,19 +1276,19 @@ TEST_CASE("Auto Grad - transpose matmul backward parity")
                                  15.0f, 16.0f, 17.0f, 18.0f}, aix::Shape{3, 4},
                                 { .m_requireGrad=true, .m_device=device.get() });
 
-    CHECK_FALSE(cpuLhs.value().isContiguous());
+    CHECK_FALSE(refLhs.value().isContiguous());
     CHECK_FALSE(metalLhs.value().isContiguous());
 
-    auto cpuLoss = cpuLhs.matmul(cpuRhs).sum();
+    auto refLoss = refLhs.matmul(refRhs).sum();
     auto metalLoss = metalLhs.matmul(metalRhs).sum();
 
-    cpuLoss.backward();
+    refLoss.backward();
     metalLoss.backward();
     device->synchronize();
 
-    CheckVectorApproxValues(metalLoss, cpuLoss);
-    CheckVectorApproxValues(metalLhsBase.grad(), cpuLhsBase.grad());
-    CheckVectorApproxValues(metalRhs.grad(), cpuRhs.grad());
+    CheckVectorApproxValues(metalLoss, refLoss);
+    CheckVectorApproxValues(metalLhsBase.grad(), refLhsBase.grad());
+    CheckVectorApproxValues(metalRhs.grad(), refRhs.grad());
 }
 
 
@@ -1320,7 +1320,7 @@ TEST_CASE("Auto Grad - self matmul backward")
         auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
         if (!device) return;
 
-        auto cpuA = aix::tensor({1.0f, 2.0f, 3.0f,
+        auto refA = aix::tensor({1.0f, 2.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f,
                                  7.0f, 8.0f, 9.0f}, aix::Shape{3, 3}, { .m_requireGrad=true });
         auto metalA = aix::tensor({1.0f, 2.0f, 3.0f,
@@ -1328,15 +1328,15 @@ TEST_CASE("Auto Grad - self matmul backward")
                                    7.0f, 8.0f, 9.0f}, aix::Shape{3, 3},
                                   { .m_requireGrad=true, .m_device=device.get() });
 
-        auto cpuLoss = cpuA.matmul(cpuA).sum();
+        auto refLoss = refA.matmul(refA).sum();
         auto metalLoss = metalA.matmul(metalA).sum();
 
-        cpuLoss.backward();
+        refLoss.backward();
         metalLoss.backward();
         device->synchronize();
 
-        CheckVectorApproxValues(metalLoss, cpuLoss);
-        CheckVectorApproxValues(metalA.grad(), cpuA.grad());
+        CheckVectorApproxValues(metalLoss, refLoss);
+        CheckVectorApproxValues(metalA.grad(), refA.grad());
     }
 }
 
@@ -1357,21 +1357,21 @@ TEST_CASE("Auto Grad - self sub backward")
         auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
         if (!device) return;
 
-        auto cpuA = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f}, aix::Shape{2, 2}, { .m_requireGrad=true });
+        auto refA = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f}, aix::Shape{2, 2}, { .m_requireGrad=true });
         auto metalA = aix::tensor({1.0f, 2.0f, 3.0f, 4.0f}, aix::Shape{2, 2},
                                   { .m_requireGrad=true, .m_device=device.get() });
 
-        auto cpuLoss = (cpuA - cpuA).sum();
+        auto refLoss = (refA - refA).sum();
         auto metalLoss = (metalA - metalA).sum();
 
-        cpuLoss.backward();
+        refLoss.backward();
         metalLoss.backward();
         device->synchronize();
 
-        CheckVectorApproxValues(metalA.grad(), cpuA.grad());
+        CheckVectorApproxValues(metalA.grad(), refA.grad());
 
-        auto grad = cpuA.grad().data<float>();
-        for (size_t i = 0; i < cpuA.grad().size(); ++i)
+        auto grad = refA.grad().data<float>();
+        for (size_t i = 0; i < refA.grad().size(); ++i)
         {
             CHECK(grad[i] == Approx(0.0f));
         }
@@ -1381,7 +1381,7 @@ TEST_CASE("Auto Grad - self sub backward")
 
 TEST_CASE("Auto Grad - reduction integration nonuniform seeds and mean composition")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -2700,7 +2700,7 @@ TEST_CASE("Auto Grad - Cat")
 
 TEST_CASE("Auto Grad - cat restores input dtypes before broadcast reduction")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
         if (!backend) continue;
@@ -2874,7 +2874,7 @@ TEST_CASE("Auto Grad - Arange")
 
 TEST_CASE("Auto Grad - indexSelect uses the same offset indices in forward and backward")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -4021,7 +4021,7 @@ TEST_CASE("Auto Grad - custom operation respects grad mode and restores it on ex
 
 TEST_CASE("Auto Grad - custom operation validates all gradients before propagation")
 {
-    auto other = createDevice(DeviceType::kCPU);
+    auto other = createDevice(DeviceType::kRef);
     auto x = tensor(2.f, requireGrad(true));
     auto y = tensor(3.f, requireGrad(true));
     auto checkInvalid = [&](std::vector<Tensor> gradients, const char* message)
@@ -4442,10 +4442,10 @@ void forFunctionalGradTypes(auto test)
             test(FunctionalGradFixture{{true, dtype, device}, {false, dtype, device}, tolerance});
         }
     };
-    SUBCASE("CPU")
+    SUBCASE("Ref")
     {
-        DeviceCPU cpu;
-        run(&cpu);
+        DeviceRef ref;
+        run(&ref);
     }
 #if defined(__APPLE__) && defined(__arm64__)
     SUBCASE("Metal")
@@ -4464,13 +4464,13 @@ std::vector<std::byte> functionalBufferBytes(const TensorValue& value)
     return {data, data + value.storage()->size()};
 }
 
-class FunctionalAllocationCPU : public DeviceCPU
+class FunctionalAllocationRef : public DeviceRef
 {
 public:
     void* allocate(size_t size) override
     {
         ++m_allocations;
-        return DeviceCPU::allocate(size);
+        return DeviceRef::allocate(size);
     }
 
     size_t m_allocations{0};
@@ -4707,20 +4707,20 @@ TEST_CASE("Autograd functional - node identity, constant results and retained ro
 
 TEST_CASE("Autograd functional - fresh leaf keeps its persistent gradient lazy")
 {
-    FunctionalAllocationCPU cpu;
-    const FunctionalGradFixture f{{true, DataType::kFloat32, &cpu}, {false, DataType::kFloat32, &cpu}, 1e-5};
+    FunctionalAllocationRef ref;
+    const FunctionalGradFixture f{{true, DataType::kFloat32, &ref}, {false, DataType::kFloat32, &ref}, 1e-5};
     const Tensor x{2.f, {2,3}, f.tracked}, seed{1.f, {2,3}, f.constant};
-    const auto start = cpu.m_allocations;
+    const auto start = ref.m_allocations;
     for (bool record : {false, true})
     {
         const auto identity = grad(x, x, seed, createGraph(record));
         REQUIRE(identity.isDefined());
         CHECK(identity.value().storage() == seed.value().storage());
-        CHECK(cpu.m_allocations == start);
+        CHECK(ref.m_allocations == start);
     }
     // This is the first persistent access; it must allocate its own dense buffer now.
     const auto& buffer = x.grad();
-    CHECK(cpu.m_allocations == start + 1);
+    CHECK(ref.m_allocations == start + 1);
     CHECK(buffer.storage() != x.value().storage());
     CHECK(buffer.storage() != seed.value().storage());
     CHECK(buffer.strides() == Stride{3,1});
@@ -4734,7 +4734,7 @@ TEST_CASE("Autograd functional - validation and missing history")
 {
     forFunctionalGradTypes([](const FunctionalGradFixture& f)
     {
-        DeviceCPU other;
+        DeviceRef other;
         const Tensor x{2.f, {}, f.tracked}, one{1.f, {}, f.constant}, undefined;
         const Tensor vector{2.f, {2}, f.tracked}, rankTwo{2.f, {1,1}, f.tracked};
         const Tensor wrongRank{1.f, {1}, f.constant};
@@ -4924,10 +4924,10 @@ TEST_CASE("Autograd functional - thread-local passes use independent inputs")
         const bool modeBefore = isGradEnabled();
         observe.arrive_and_wait();
 
-        DeviceCPU cpu;
-        const Tensor x{input, {}, {.m_requireGrad=true, .m_device=&cpu}};
+        DeviceRef ref;
+        const Tensor x{input, {}, {.m_requireGrad=true, .m_device=&ref}};
         const auto result = grad([](const Tensor& t) { return t*t*t; })(x);
-        cpu.synchronize();
+        ref.synchronize();
         return std::tuple{modeBefore, isGradEnabled(), result.isRequireGrad(), result.value().item<float>()};
     };
     auto first = std::async(std::launch::async, worker, 2.f, true);
@@ -4964,13 +4964,13 @@ Tensor checkPrimitiveVjp(const FunctionalGradFixture& f, Tensor output, Tensor i
     return recorded;
 }
 
-class PrimitiveTransferCPU : public DeviceCPU
+class PrimitiveTransferRef : public DeviceRef
 {
 public:
     void synchronize() override
     {
         ++m_synchronizations;
-        DeviceCPU::synchronize();
+        DeviceRef::synchronize();
     }
 
     size_t m_synchronizations{0};
@@ -5567,24 +5567,24 @@ TEST_CASE("Autograd primitive - device round trips and same-device identity")
 {
     forFunctionalGradTypes([](const FunctionalGradFixture& f)
     {
-        PrimitiveTransferCPU cpu;
+        PrimitiveTransferRef ref;
         auto host = f;
         auto peer = f;
         if (f.tracked.m_device->type() == DeviceType::kGPU_METAL)
-            host.tracked.m_device = host.constant.m_device = &cpu;
+            host.tracked.m_device = host.constant.m_device = &ref;
         else
-            peer.tracked.m_device = peer.constant.m_device = &cpu;
-        REQUIRE(host.tracked.m_device->type() == DeviceType::kCPU);
+            peer.tracked.m_device = peer.constant.m_device = &ref;
+        REQUIRE(host.tracked.m_device->type() == DeviceType::kRef);
         REQUIRE(host.tracked.m_device != peer.tracked.m_device);
         CHECK(peer.tracked.m_device->type() == f.tracked.m_device->type());
         auto x = tensor({1.f,2.f,3.f}, {3}, host.tracked);
         const auto moved = x.to(peer.tracked.m_device);
         peer.check(moved, {3}, {1.,2.,3.});
         CHECK(moved.value().storage() != x.value().storage());
-        const auto synchronizations = cpu.m_synchronizations;
+        const auto synchronizations = ref.m_synchronizations;
         CHECK(&moved.to(peer.tracked.m_device).value() == &moved.value());
         CHECK(&x.to(host.tracked.m_device).value() == &x.value());
-        CHECK(cpu.m_synchronizations == synchronizations);
+        CHECK(ref.m_synchronizations == synchronizations);
 
         const auto scaled = moved * 3.f;
         const auto returned = scaled.to(host.tracked.m_device);

@@ -14,7 +14,7 @@ namespace aix
 
 enum class DeviceType
 {
-    kCPU,
+    kRef,
     kGPU_METAL,
 };
 

@@ -690,36 +690,36 @@ size_t Device::dataTypeSize(DataType dtype)
 }
 
 
-DeviceCPU::DeviceCPU([[maybe_unused]] size_t deviceIndex)
+DeviceRef::DeviceRef([[maybe_unused]] size_t deviceIndex)
 {
 }
 
-DeviceType DeviceCPU::type() const
+DeviceType DeviceRef::type() const
 {
-    return DeviceType::kCPU;
+    return DeviceType::kRef;
 }
 
-std::string DeviceCPU::name() const
+std::string DeviceRef::name() const
 {
-    return "CPU";
+    return "Ref";
 }
 
-void* DeviceCPU::allocate(size_t size)
+void* DeviceRef::allocate(size_t size)
 {
     return std::malloc(size);
 }
 
-void* DeviceCPU::allocate(size_t size, DataType dtype)
+void* DeviceRef::allocate(size_t size, DataType dtype)
 {
     return allocate(size * dataTypeSize(dtype));
 }
 
-void DeviceCPU::deallocate(void * memory)
+void DeviceRef::deallocate(void * memory)
 {
     return std::free(memory);
 }
 
-void DeviceCPU::add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
+void DeviceRef::add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -737,7 +737,7 @@ void DeviceCPU::add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
 }
 
-void DeviceCPU::sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
+void DeviceRef::sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -755,7 +755,7 @@ void DeviceCPU::sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
 }
 
-void DeviceCPU::mul(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
+void DeviceRef::mul(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -773,7 +773,7 @@ void DeviceCPU::mul(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
 }
 
-void DeviceCPU::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
+void DeviceRef::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -791,7 +791,7 @@ void DeviceCPU::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
 }
 
-void DeviceCPU::neg(const DeviceTensorParams& a1, const DeviceTensorParams& result)
+void DeviceRef::neg(const DeviceTensorParams& a1, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -809,7 +809,7 @@ void DeviceCPU::neg(const DeviceTensorParams& a1, const DeviceTensorParams& resu
     funcTable[static_cast<size_t>(result.dtype)](a1, result);
 }
 
-void DeviceCPU::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
+void DeviceRef::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
 {
     // Define a function pointer type for the conversion copy functions.
     using fillFunc = void (*)(const void*, const DeviceTensorParams&);
@@ -831,7 +831,7 @@ void DeviceCPU::fill(const void* scalar, DataType scalarDType, const DeviceTenso
     funcTable[static_cast<size_t>(scalarDType)][static_cast<size_t>(result.dtype)](scalar, result);
 }
 
-void DeviceCPU::fillMin(const DeviceTensorParams& result)
+void DeviceRef::fillMin(const DeviceTensorParams& result)
 {
     // Create a lookup table of the functions.
     static const auto funcTable = std::array
@@ -850,7 +850,7 @@ void DeviceCPU::fillMin(const DeviceTensorParams& result)
     funcTable[static_cast<size_t>(result.dtype)](result);
 }
 
-void DeviceCPU::sqrt(const DeviceTensorParams& a, const DeviceTensorParams& result)
+void DeviceRef::sqrt(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -868,7 +868,7 @@ void DeviceCPU::sqrt(const DeviceTensorParams& a, const DeviceTensorParams& resu
     funcTable[static_cast<size_t>(result.dtype)](a, result);
 }
 
-void DeviceCPU::sin(const DeviceTensorParams& a, const DeviceTensorParams& result)
+void DeviceRef::sin(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -886,7 +886,7 @@ void DeviceCPU::sin(const DeviceTensorParams& a, const DeviceTensorParams& resul
     funcTable[static_cast<size_t>(result.dtype)](a, result);
 }
 
-void DeviceCPU::cos(const DeviceTensorParams& a, const DeviceTensorParams& result)
+void DeviceRef::cos(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -904,7 +904,7 @@ void DeviceCPU::cos(const DeviceTensorParams& a, const DeviceTensorParams& resul
     funcTable[static_cast<size_t>(result.dtype)](a, result);
 }
 
-void DeviceCPU::tanh(const DeviceTensorParams& a, const DeviceTensorParams& result)
+void DeviceRef::tanh(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -922,7 +922,7 @@ void DeviceCPU::tanh(const DeviceTensorParams& a, const DeviceTensorParams& resu
     funcTable[static_cast<size_t>(result.dtype)](a, result);
 }
 
-void DeviceCPU::log(const DeviceTensorParams& a, const DeviceTensorParams& result)
+void DeviceRef::log(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -940,7 +940,7 @@ void DeviceCPU::log(const DeviceTensorParams& a, const DeviceTensorParams& resul
     funcTable[static_cast<size_t>(result.dtype)](a, result);
 }
 
-void DeviceCPU::exp(const DeviceTensorParams& a, const DeviceTensorParams& result)
+void DeviceRef::exp(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -958,7 +958,7 @@ void DeviceCPU::exp(const DeviceTensorParams& a, const DeviceTensorParams& resul
     funcTable[static_cast<size_t>(result.dtype)](a, result);
 }
 
-void DeviceCPU::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp, const DeviceTensorParams& result)
+void DeviceRef::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -976,7 +976,7 @@ void DeviceCPU::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp, 
     funcTable[static_cast<size_t>(result.dtype)](a, exp, result);
 }
 
-void DeviceCPU::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b, const DeviceTensorParams& result)
+void DeviceRef::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b, const DeviceTensorParams& result)
 {
     static const auto funcTable = std::array
     {
@@ -994,7 +994,7 @@ void DeviceCPU::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b,
     funcTable[static_cast<size_t>(result.dtype)](a, b, result);
 }
 
-void DeviceCPU::transpose(const DeviceTensorParams& a, const DeviceTensorParams& result, size_t dim0, size_t dim1)
+void DeviceRef::transpose(const DeviceTensorParams& a, const DeviceTensorParams& result, size_t dim0, size_t dim1)
 {
     static const auto funcTable = std::array
     {
@@ -1012,7 +1012,7 @@ void DeviceCPU::transpose(const DeviceTensorParams& a, const DeviceTensorParams&
     funcTable[static_cast<size_t>(result.dtype)](a, result, dim0, dim1);
 }
 
-void DeviceCPU::copy(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
+void DeviceRef::copy(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
 {
     // Define a function pointer type for the conversion copy functions.
     using copyFunc = void (*)(const void*, void*, size_t);
@@ -1034,13 +1034,13 @@ void DeviceCPU::copy(const void* src, DataType srcDType, void* dst, DataType dst
     funcTable[static_cast<size_t>(srcDType)][static_cast<size_t>(dstDType)](src, dst, size);
 }
 
-void DeviceCPU::copyImmediate(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
+void DeviceRef::copyImmediate(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
 {
     copy(src, srcDType, dst, dstDType, size);
     synchronize();    // This call has no effect, but it shows the difference between copy and copyImmediate.
 }
 
-void DeviceCPU::contiguous(const DeviceTensorParams& src, const DeviceTensorParams& dst)
+void DeviceRef::contiguous(const DeviceTensorParams& src, const DeviceTensorParams& dst)
 {
     static const auto funcTable = std::array
     {
@@ -1058,7 +1058,7 @@ void DeviceCPU::contiguous(const DeviceTensorParams& src, const DeviceTensorPara
     funcTable[static_cast<size_t>(src.dtype)](src, dst);
 }
 
-void DeviceCPU::reduce(const DeviceTensorParams& src, const DeviceTensorParams& dst, ReduceOp op,
+void DeviceRef::reduce(const DeviceTensorParams& src, const DeviceTensorParams& dst, ReduceOp op,
                        std::span<const size_t> axes, bool accumulate)
 {
     static const auto funcTable = std::array
@@ -1096,7 +1096,7 @@ void DeviceCPU::reduce(const DeviceTensorParams& src, const DeviceTensorParams& 
     funcTable[static_cast<size_t>(src.dtype)](src, dst, op, accumulate, reductionShape);
 }
 
-void DeviceCPU::argmax(const DeviceTensorParams& src, const DeviceTensorParams& dst, std::span<const size_t> axes)
+void DeviceRef::argmax(const DeviceTensorParams& src, const DeviceTensorParams& dst, std::span<const size_t> axes)
 {
     assert(src.size > 0 && dst.size > 0);
     assert(src.shape.size() == src.strides.size() && dst.shape.size() == src.shape.size());
@@ -1129,7 +1129,7 @@ void DeviceCPU::argmax(const DeviceTensorParams& src, const DeviceTensorParams& 
     funcTable[static_cast<size_t>(src.dtype)](src, dst, false, reductionShape);
 }
 
-void DeviceCPU::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams& result, std::span<const size_t> axes)
+void DeviceRef::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams& result, std::span<const size_t> axes)
 {
     if (axes.size() > 1 || (!axes.empty() && axes[0] >= a.shape.size()))
         throw std::invalid_argument("Argmax mask requires all axes or one normalized axis.");
@@ -1144,7 +1144,7 @@ void DeviceCPU::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams
     }
     if (result.dtype != DataType::kInt32)
     {
-        throw std::invalid_argument("DeviceCPU::argmaxMask supports only int32 data type for its result.");
+        throw std::invalid_argument("DeviceRef::argmaxMask supports only int32 data type for its result.");
     }
 
     static const auto funcTable = std::array
@@ -1163,7 +1163,7 @@ void DeviceCPU::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams
     funcTable[static_cast<size_t>(a.dtype)](a, result);
 }
 
-void DeviceCPU::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
+void DeviceRef::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                       size_t dim, size_t start, size_t end, size_t step)
 {
     static const auto funcTable = std::array
@@ -1182,7 +1182,7 @@ void DeviceCPU::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams
     funcTable[static_cast<size_t>(src.dtype)](src, dst, dim, start, end, step);
 }
 
-void DeviceCPU::tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
+void DeviceRef::tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
 {
     static const auto funcTable = std::array
     {
@@ -1200,7 +1200,7 @@ void DeviceCPU::tril(const DeviceTensorParams& src, const DeviceTensorParams& ds
     funcTable[static_cast<size_t>(src.dtype)](src, dst, diagonal);
 }
 
-void DeviceCPU::triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
+void DeviceRef::triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
 {
     static const auto funcTable = std::array
     {
@@ -1218,7 +1218,7 @@ void DeviceCPU::triu(const DeviceTensorParams& src, const DeviceTensorParams& ds
     funcTable[static_cast<size_t>(src.dtype)](src, dst, diagonal);
 }
 
-void DeviceCPU::indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,
+void DeviceRef::indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                          const DeviceTensorParams& indices, size_t dim)
 {
     static const auto funcTable = std::array
@@ -1237,7 +1237,7 @@ void DeviceCPU::indexSelect(const DeviceTensorParams& src, const DeviceTensorPar
     funcTable[static_cast<size_t>(src.dtype)](src, dst, indices, dim);
 }
 
-void DeviceCPU::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst,
+void DeviceRef::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                          const DeviceTensorParams& indices, size_t dim)
 {
     static const auto funcTable = std::array
@@ -1256,11 +1256,11 @@ void DeviceCPU::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams
     funcTable[static_cast<size_t>(src.dtype)](src, dst, indices, dim);
 }
 
-void DeviceCPU::emptyCache()
+void DeviceRef::emptyCache()
 {
 }
 
-void DeviceCPU::synchronize()
+void DeviceRef::synchronize()
 {
 }
 

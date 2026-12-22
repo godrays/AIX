@@ -183,7 +183,7 @@ void forCustomGradTypes(auto test)
             test(CustomGradFixture{device(backend).dtype(dtype), tolerance});
         }
     };
-    SUBCASE("CPU") { run(DeviceType::kCPU); }
+    SUBCASE("Ref") { run(DeviceType::kRef); }
 #if defined(__APPLE__) && defined(__arm64__)
     SUBCASE("Metal") { run(DeviceType::kGPU_METAL); }
 #endif
@@ -248,7 +248,7 @@ TEST_CASE("Extension - custom operation square matches built-in multiplication")
 
 TEST_CASE("Extension - custom operation square receives a Float16 gradient from mixed-precision cat")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
         if (!backend) continue;
@@ -261,9 +261,9 @@ TEST_CASE("Extension - custom operation square receives a Float16 gradient from 
 }
 
 
-TEST_CASE("Extension - custom operation trains with SGD against a built-in CPU reference")
+TEST_CASE("Extension - custom operation trains with SGD against a built-in operation on Ref")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
         if (!backend) continue;
@@ -847,7 +847,7 @@ TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixe
 {
     forCustomGradTypes([](const CustomGradFixture& f)
     {
-        auto other = createDevice(DeviceType::kCPU);
+        auto other = createDevice(DeviceType::kRef);
         REQUIRE(other);
         const auto x = tensor({1.f, 2.f, 3.f, 4.f}, f.tracked());
         const auto plain = tensor({1.f, 2.f, 3.f, 4.f}, f.options);
@@ -939,7 +939,7 @@ TEST_CASE("Autograd custom - malformed results validate every slot before propag
 {
     forCustomGradTypes([](const CustomGradFixture& f)
     {
-        auto other = createDevice(DeviceType::kCPU);
+        auto other = createDevice(DeviceType::kRef);
         REQUIRE(other);
         REQUIRE(other.get() != f.options.m_device);
         auto x = tensor(2.f, f.tracked());

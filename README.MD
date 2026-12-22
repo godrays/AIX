@@ -157,7 +157,7 @@ auto result = d2f(aix::tensor(3.f));  // 18
 
 AIX automatically fuses compatible elementwise operations into a single Metal kernel.
 For custom operations, supply your own forward and backward functions. The
-[square example](Targets/AIXExamples/CustomOpApp/Main.cpp) uses Metal kernels with a CPU fallback.
+[square example](Targets/AIXExamples/CustomOpApp/Main.cpp) uses Metal kernels with a Ref fallback.
 
 ```C++
 auto f = [](const aix::Tensor& x)

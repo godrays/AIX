@@ -8,7 +8,7 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 // Project includes
-#include "aixDeviceCPU.hpp"
+#include "aixDeviceRef.hpp"
 #include "aixDevices.hpp"
 #if defined(__APPLE__) && defined(__arm64__)
 #include "aixDeviceMetal.hpp"
@@ -32,8 +32,8 @@ std::unique_ptr<aix::Device> createDevice(aix::DeviceType type, size_t deviceInd
             return nullptr;
         #endif
 
-        case DeviceType::kCPU:
-            return std::make_unique<aix::DeviceCPU>(deviceIndex);
+        case DeviceType::kRef:
+            return std::make_unique<aix::DeviceRef>(deviceIndex);
 
         default:
             break;

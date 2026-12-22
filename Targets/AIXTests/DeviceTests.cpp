@@ -187,19 +187,19 @@ bool testAllocate(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
-        auto cpuBuf    = refDevice.allocate(n, dtype);
+        auto refBuf    = refDevice.allocate(n, dtype);
         auto deviceBuf = testDevice->allocate(n, dtype);
 
-        // DeviceCPU should be able to allocate memory, and it should be accessible by CPU to read and write.
+        // DeviceRef should be able to allocate memory, and it should be accessible by CPU to read and write.
         for (size_t index=0; index < n * Device::dataTypeSize(dtype); ++index)
         {
-            static_cast<uint8_t*>(cpuBuf)[index]    = 5;
+            static_cast<uint8_t*>(refBuf)[index]    = 5;
             static_cast<uint8_t*>(deviceBuf)[index] = 5;
         }
 
-        refDevice.deallocate(cpuBuf);
+        refDevice.deallocate(refBuf);
         testDevice->deallocate(deviceBuf);
     }
 
@@ -215,26 +215,26 @@ bool testAdd(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = aix::randn({1, n}).to(dtype);
         auto array2 = aix::randn({1, n}).to(dtype);
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.add(array1.value().deviceParams(), array2.value().deviceParams(), cpuResult.deviceParams());
+        refDevice.add(array1.value().deviceParams(), array2.value().deviceParams(), refResult.deviceParams());
         testDevice->add(array1.value().deviceParams(), array2.value().deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1.value() << std::endl;
             std::cout << "Array2" << std::endl << array2.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -303,7 +303,7 @@ TEST_CASE("FuseEngine emits non-contiguous fallback ops once when strided fusion
 TEST_CASE("FuseEngine replays a declined group with its fill before a transposed consumer")
 {
     using namespace aix::fuse;
-    DeviceCPU device;
+    DeviceRef device;
     const Shape shape{2, 2};
     TensorValue input({1.f, 2.f, 3.f, 4.f}, shape, &device);
     TensorValue scale(shape, &device), product(shape, &device), output(shape, &device);
@@ -354,26 +354,26 @@ bool testSub(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && (dtype == DataType::kFloat64)) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = aix::randn({1, n}).to(dtype);
         auto array2 = aix::randn({1, n}).to(dtype);
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.add(array1.value().deviceParams(), array2.value().deviceParams(), cpuResult.deviceParams());
+        refDevice.add(array1.value().deviceParams(), array2.value().deviceParams(), refResult.deviceParams());
         testDevice->add(array1.value().deviceParams(), array2.value().deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1.value() << std::endl;
             std::cout << "Array2" << std::endl << array2.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -391,24 +391,24 @@ bool testNeg(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = aix::randn({1, n}).to(dtype).value();
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.neg(array1.deviceParams(), cpuResult.deviceParams());
+        refDevice.neg(array1.deviceParams(), refResult.deviceParams());
         testDevice->neg(array1.deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1 << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -426,7 +426,7 @@ bool testSqrt(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = [&]()
         {
@@ -437,21 +437,21 @@ bool testSqrt(Device* testDevice, size_t n)
             }
             return (50 * aix::randn({1, n})).to(dtype).value();
         }();
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.sqrt(array1.deviceParams(), cpuResult.deviceParams());
+        refDevice.sqrt(array1.deviceParams(), refResult.deviceParams());
         testDevice->sqrt(array1.deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1 << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -469,24 +469,24 @@ bool testSin(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1       = (50 * aix::randn({1, n})).to(dtype).value();
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.sin(array1.deviceParams(), cpuResult.deviceParams());
+        refDevice.sin(array1.deviceParams(), refResult.deviceParams());
         testDevice->sin(array1.deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1 << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -504,24 +504,24 @@ bool testCos(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1       = (50 * aix::randn({1, n})).to(dtype).value();
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.cos(array1.deviceParams(), cpuResult.deviceParams());
+        refDevice.cos(array1.deviceParams(), refResult.deviceParams());
         testDevice->cos(array1.deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1 << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -539,21 +539,21 @@ bool testTanh(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array        = (50 * aix::randn({1, n})).to(dtype);
-        auto cpuResult    = array.tanh().value();
+        auto refResult    = array.tanh().value();
         auto deviceResult = array.to(*testDevice).tanh().value();
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -571,21 +571,21 @@ bool testLog(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array        = (11 + 10 * aix::randn({1, n})).to(dtype);
-        auto cpuResult    = array.log().value();
+        auto refResult    = array.log().value();
         auto deviceResult = array.to(*testDevice).log().value();
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -603,21 +603,21 @@ bool testExp(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array        = (1 + aix::randn({1, n})).to(dtype);
-        auto cpuResult    = array.exp().value();
+        auto refResult    = array.exp().value();
         auto deviceResult = array.to(*testDevice).exp().value();
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -634,27 +634,27 @@ bool testMax(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array        = (1 + aix::randn({1, n})).to(dtype);
-        auto cpuResult    = array.max().value();
+        auto refResult    = array.max().value();
         auto deviceResult = array.to(*testDevice).max().value();
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             CAPTURE(testDevice->name());
             CAPTURE(n);
             CAPTURE(i);
-            CAPTURE(cpuResult);
+            CAPTURE(refResult);
             CAPTURE(deviceResult);
-            CHECK(verifyResults(cpuResult, deviceResult));
+            CHECK(verifyResults(refResult, deviceResult));
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -673,20 +673,20 @@ bool testArgmax(Device* testDevice, size_t n)
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
         auto array        = (1 + aix::randn({1, n})).to(dtype);
-        auto cpuResult    = array.argmax().value();
+        auto refResult    = array.argmax().value();
         auto deviceResult = array.to(*testDevice).argmax().value();
         testDevice->synchronize();
 
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             CAPTURE(n);
             CAPTURE(i);
-            CHECK(cpuResult.item<int32_t>() == deviceResult.item<int32_t>());
+            CHECK(refResult.item<int32_t>() == deviceResult.item<int32_t>());
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -705,17 +705,17 @@ bool testArgmaxIndices(Device* testDevice, size_t n)
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
         auto array = (1 + aix::randn({1, n})).to(dtype);
-        auto cpuResult = array.value().argmaxIndices();
+        auto refResult = array.value().argmaxIndices();
         auto deviceResult = array.to(testDevice).value().argmaxIndices();
         testDevice->synchronize();
 
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -738,18 +738,18 @@ bool testArgmaxWithDim(Device* testDevice)
         bool keepdim = static_cast<bool>(std::rand() % 2);
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto cpuResult = array.argmax(dim, keepdim).value();
+        auto refResult = array.argmax(dim, keepdim).value();
         auto deviceResult = array.to(*testDevice).argmax(dim, keepdim).value();
         testDevice->synchronize();
 
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Dim: " << dim << ", keepdim: " << keepdim << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -771,18 +771,18 @@ bool testArgmaxIndicesWithDim(Device* testDevice)
         ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto cpuResult = array.value().argmaxIndices(dim);
+        auto refResult = array.value().argmaxIndices(dim);
         auto deviceResult = array.to(testDevice).value().argmaxIndices(dim);
         testDevice->synchronize();
 
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Dim: " << dim << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -894,25 +894,25 @@ bool testMaxWithDim(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto shape  = createRandomShape(1, 6);      // max element size 6^6 = 46,656
         ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
         bool keepdim = static_cast<bool>(std::rand() % 2);
 
         auto array        = (1 + aix::randn(shape)).to(dtype);
-        auto cpuResult    = array.max(dim, keepdim).value();
+        auto refResult    = array.max(dim, keepdim).value();
         auto deviceResult = array.to(*testDevice).max(dim, keepdim).value();
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -930,7 +930,7 @@ bool testSlice(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         // TODO: Create a better test config.
         auto shape = createRandomShape(2, 6);
@@ -942,18 +942,18 @@ bool testSlice(Device* testDevice)
         try
         {
             auto array = (1 + aix::randn(shape)).to(dtype);
-            auto cpuResult = array.slice(dim, start, end, step).value();
+            auto refResult = array.slice(dim, start, end, step).value();
             auto deviceResult = array.to(*testDevice).slice(dim, start, end, step).value();
             testDevice->synchronize();
 
             // Compare results with the true/reference results.
-            if (!verifyResults(cpuResult, deviceResult))
+            if (!verifyResults(refResult, deviceResult))
             {
                 #ifdef DEBUG_LOG
                 std::cout << "----------------------" << std::endl;
                 std::cout << "Array" << std::endl << array.value() << std::endl;
-                std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-                std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+                std::cout << "Expected Result" << std::endl << refResult << std::endl;
+                std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
                 #endif
                 return false;
             }
@@ -976,7 +976,7 @@ bool testSliceSet(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         // TODO: Create a better test config.
         auto shape = createRandomShape(2, 6);
@@ -992,18 +992,18 @@ bool testSliceSet(Device* testDevice)
         {
             auto array = (1 + aix::randn(shape)).to(dtype);
             auto tensor = (1 + aix::randn(newShape)).to(dtype);
-            auto cpuResult = array.value().sliceSet(tensor.value(), dim, start, end, step);
+            auto refResult = array.value().sliceSet(tensor.value(), dim, start, end, step);
             auto deviceResult = array.to(*testDevice).value().sliceSet(tensor.value(), dim, start, end, step);
             testDevice->synchronize();
 
             // Compare results with the true/reference results.
-            if (!verifyResults(cpuResult, deviceResult))
+            if (!verifyResults(refResult, deviceResult))
             {
                 #ifdef DEBUG_LOG
                 std::cout << "----------------------" << std::endl;
                 std::cout << "Array" << std::endl << array.value() << std::endl;
-                std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-                std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+                std::cout << "Expected Result" << std::endl << refResult << std::endl;
+                std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
                 #endif
                 return false;
             }
@@ -1026,24 +1026,24 @@ bool testTril(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto shape = createRandomShape(2, 6);
         ssize_t diagonal = (std::rand() % static_cast<ssize_t>(shape.size() * 2)) - static_cast<ssize_t>(shape.size());
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto cpuResult = array.value().tril(diagonal);
+        auto refResult = array.value().tril(diagonal);
         auto deviceResult = array.to(*testDevice).value().tril(diagonal);
         testDevice->synchronize();
 
         // Compare results with the true/reference results.
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1061,24 +1061,24 @@ bool testTriu(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto shape = createRandomShape(2, 6);
         ssize_t diagonal = (std::rand() % static_cast<ssize_t>(shape.size() * 2)) - static_cast<ssize_t>(shape.size());
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto cpuResult = array.value().triu(diagonal);
+        auto refResult = array.value().triu(diagonal);
         auto deviceResult = array.to(*testDevice).value().triu(diagonal);
         testDevice->synchronize();
 
         // Compare results with the true/reference results.
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1096,7 +1096,7 @@ bool testIndexSelect(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto shape = createRandomShape(1, 6);
         auto dim = std::rand() % static_cast<ssize_t>(shape.size());
@@ -1106,19 +1106,19 @@ bool testIndexSelect(Device* testDevice)
                        .to(aix::DataType::kInt32));
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto cpuResult = array.value().indexSelect(dim, indices.value());
+        auto refResult = array.value().indexSelect(dim, indices.value());
         auto deviceResult = array.value().to(testDevice).indexSelect(dim, indices.value().to(testDevice));
         testDevice->synchronize();
 
         // Compare results with the true/reference results.
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array.value() << std::endl;
             std::cout << "Indices" << std::endl << indices.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1136,7 +1136,7 @@ bool testIndexAdd(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto shape = createRandomShape(1, 6);
         auto dim = std::rand() % static_cast<ssize_t>(shape.size());
@@ -1151,19 +1151,19 @@ bool testIndexAdd(Device* testDevice)
         }
         auto sources = aix::Tensor(1.0, newShape, { .m_dtype=dtype }).value();
         auto array = (1 + aix::randn(shape)).to(dtype).value();
-        auto cpuResult = array.indexAdd(dim, indices.value(), sources);
+        auto refResult = array.indexAdd(dim, indices.value(), sources);
         auto deviceResult = array.to(testDevice).indexAdd(dim, indices.value().to(testDevice), sources.to(testDevice));
         testDevice->synchronize();
 
         // Compare results with the true/reference results.
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array" << std::endl << array << std::endl;
             std::cout << "Indices" << std::endl << indices.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1181,7 +1181,7 @@ bool testPow(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = [&]()
         {
@@ -1201,23 +1201,23 @@ bool testPow(Device* testDevice, size_t n)
             }
             return (3 + 2 * aix::randn({1, n})).to(dtype).value();       // Random numbers in [1,5]
         }();
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.pow(array1.deviceParams(), exp.deviceParams(), cpuResult.deviceParams());
+        refDevice.pow(array1.deviceParams(), exp.deviceParams(), refResult.deviceParams());
         testDevice->pow(array1.deviceParams(), exp.deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult,
+        if (!verifyResults(refResult, deviceResult,
             !(dtype == DataType::kFloat16 || dtype == DataType::kBFloat16) ? EPSILON * 10 : EPSILON_F16 * 100))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1 << std::endl;
             std::cout << "Exponents" << std::endl << exp << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1235,26 +1235,26 @@ bool testMul(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = aix::randn({1, n}).to(dtype);
         auto array2 = aix::randn({1, n}).to(dtype);
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.mul(array1.value().deviceParams(), array2.value().deviceParams(), cpuResult.deviceParams());
+        refDevice.mul(array1.value().deviceParams(), array2.value().deviceParams(), refResult.deviceParams());
         testDevice->mul(array1.value().deviceParams(), array2.value().deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1.value() << std::endl;
             std::cout << "Array2" << std::endl << array2.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1272,26 +1272,26 @@ bool testDiv(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto array1 = (21 + 20 * aix::randn({1, n})).to(dtype);
         auto array2 = (21 + 20 * aix::randn({1, n})).to(dtype);
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
-        refDevice.div(array1.value().deviceParams(), array2.value().deviceParams(), cpuResult.deviceParams());
+        refDevice.div(array1.value().deviceParams(), array2.value().deviceParams(), refResult.deviceParams());
         testDevice->div(array1.value().deviceParams(), array2.value().deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16 * 10))
+        if (!verifyResults(refResult, deviceResult, dtype != DataType::kFloat16 ? EPSILON : EPSILON_F16 * 10))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Array1" << std::endl << array1.value() << std::endl;
             std::cout << "Array2" << std::endl << array2.value() << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1322,10 +1322,10 @@ static bool matmulFloat32WithinBound(float actual, double expected, double bound
 
 
 static bool verifyMatMulFloat32(const TensorValue& a, const TensorValue& b,
-                               const TensorValue& cpuResult, const TensorValue& deviceResult)
+                               const TensorValue& refResult, const TensorValue& deviceResult)
 {
-    // These test inputs/results are dense CPU tensors. Use the actual quantized inputs,
-    // not CPU Float32 output, as the independent reference for both implementations.
+    // These test inputs/results are dense Ref tensors. Use the actual quantized inputs,
+    // not Ref Float32 output, as the independent reference for both implementations.
     const size_t rows = a.shape()[0];
     const size_t inner = a.shape()[1];
     const size_t columns = b.shape()[1];
@@ -1344,14 +1344,14 @@ static bool verifyMatMulFloat32(const TensorValue& a, const TensorValue& b,
             }
             const double bound = matmulFloat32ErrorBound(inner, sumAbs);
             const size_t index = row * columns + column;
-            const float cpuValue = cpuResult.data<float>()[index];
+            const float refValue = refResult.data<float>()[index];
             const float deviceValue = deviceResult.data<float>()[index];
-            if (!matmulFloat32WithinBound(cpuValue, expected, bound) ||
+            if (!matmulFloat32WithinBound(refValue, expected, bound) ||
                 !matmulFloat32WithinBound(deviceValue, expected, bound))
             {
                 MESSAGE("MatMul Float32 error: row=" << row << ", column=" << column
-                        << ", FP64=" << expected << ", CPU=" << cpuValue << ", target=" << deviceValue
-                        << ", CPU error=" << std::abs(cpuValue - expected)
+                        << ", FP64=" << expected << ", Ref=" << refValue << ", target=" << deviceValue
+                        << ", Ref error=" << std::abs(refValue - expected)
                         << ", target error=" << std::abs(deviceValue - expected) << ", bound=" << bound);
                 return false;
             }
@@ -1370,23 +1370,23 @@ bool testMatMul(Device* testDevice, size_t n, size_t inner, size_t m)
         if (testDevice->type() == DeviceType::kGPU_METAL &&
             (dtype == DataType::kFloat64 || dtype == DataType::kFloat16 || dtype == DataType::kBFloat16)) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         auto matA = (11 + 10 * aix::randn({n, inner})).to(dtype).value();
         auto matB = (11 + 10 * aix::randn({inner, m})).to(dtype).value();
-        auto cpuResult    = aix::TensorValue({n, m}, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue({n, m}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({n, m}, testDevice).to(dtype);
         auto deviceA = matA.to(testDevice);
         auto deviceB = matB.to(testDevice);
 
-        refDevice.matmul(matA.deviceParams(), matB.deviceParams(), cpuResult.deviceParams());
+        refDevice.matmul(matA.deviceParams(), matB.deviceParams(), refResult.deviceParams());
         testDevice->matmul(deviceA.deviceParams(), deviceB.deviceParams(), deviceResult.deviceParams());
         testDevice->synchronize();
         auto hostResult = deviceResult.to(&refDevice);
 
         const bool matches = dtype == DataType::kFloat32
-                             ? verifyMatMulFloat32(matA, matB, cpuResult, hostResult)
-                             : verifyResults(cpuResult, hostResult);
+                             ? verifyMatMulFloat32(matA, matB, refResult, hostResult)
+                             : verifyResults(refResult, hostResult);
         if (!matches)
         {
             MESSAGE("MatMul mismatch: M=" << n << ", K=" << inner << ", N=" << m
@@ -1395,8 +1395,8 @@ bool testMatMul(Device* testDevice, size_t n, size_t inner, size_t m)
             std::cout << "----------------------" << std::endl;
             std::cout << "MatA" << std::endl << matA << std::endl;
             std::cout << "MatB" << std::endl << matB << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1406,7 +1406,7 @@ bool testMatMul(Device* testDevice, size_t n, size_t inner, size_t m)
 }
 
 
-TEST_CASE("DeviceCPU Tests - Copy clamps negative BFloat16 to UInt8")
+TEST_CASE("DeviceRef Tests - Copy clamps negative BFloat16 to UInt8")
 {
     std::array<bfloat16_t, 4> source = { bfloat16_t{-1.0f}, bfloat16_t{0.0f}, bfloat16_t{42.0f}, bfloat16_t{300.0f} };
     std::array<uint8_t, 4> expected = { 0, 0, 42, 255 };
@@ -1416,24 +1416,24 @@ TEST_CASE("DeviceCPU Tests - Copy clamps negative BFloat16 to UInt8")
         auto device = aix::createDevice(deviceType);
         if (!device) continue;
 
-        aix::DeviceCPU refDevice;
-        auto cpuResult = aix::TensorValue({1, source.size()}, &refDevice).to(DataType::kUInt8);
+        aix::DeviceRef refDevice;
+        auto refResult = aix::TensorValue({1, source.size()}, &refDevice).to(DataType::kUInt8);
         auto deviceResult = aix::TensorValue({1, source.size()}, device.get()).to(DataType::kUInt8);
 
-        refDevice.copy(source.data(), DataType::kBFloat16, cpuResult.data(), DataType::kUInt8, source.size());
+        refDevice.copy(source.data(), DataType::kBFloat16, refResult.data(), DataType::kUInt8, source.size());
         device->copy(source.data(), DataType::kBFloat16, deviceResult.data(), DataType::kUInt8, source.size());
         device->synchronize();
 
         for (size_t i = 0; i < expected.size(); ++i)
         {
-            CHECK(cpuResult.data<uint8_t>()[i] == expected[i]);
+            CHECK(refResult.data<uint8_t>()[i] == expected[i]);
             CHECK(deviceResult.data<uint8_t>()[i] == expected[i]);
         }
     }
 }
 
 
-TEST_CASE("DeviceCPU Tests - Fill clamps negative BFloat16 to UInt8")
+TEST_CASE("DeviceRef Tests - Fill clamps negative BFloat16 to UInt8")
 {
     bfloat16_t scalar = -1.0f;
 
@@ -1442,17 +1442,17 @@ TEST_CASE("DeviceCPU Tests - Fill clamps negative BFloat16 to UInt8")
         auto device = aix::createDevice(deviceType);
         if (!device) continue;
 
-        aix::DeviceCPU refDevice;
-        auto cpuResult = aix::TensorValue({1, 4}, &refDevice).to(DataType::kUInt8);
+        aix::DeviceRef refDevice;
+        auto refResult = aix::TensorValue({1, 4}, &refDevice).to(DataType::kUInt8);
         auto deviceResult = aix::TensorValue({1, 4}, device.get()).to(DataType::kUInt8);
 
-        refDevice.fill(&scalar, DataType::kBFloat16, cpuResult.deviceParams());
+        refDevice.fill(&scalar, DataType::kBFloat16, refResult.deviceParams());
         device->fill(&scalar, DataType::kBFloat16, deviceResult.deviceParams());
         device->synchronize();
 
-        for (size_t i = 0; i < cpuResult.size(); ++i)
+        for (size_t i = 0; i < refResult.size(); ++i)
         {
-            CHECK(cpuResult.data<uint8_t>()[i] == 0);
+            CHECK(refResult.data<uint8_t>()[i] == 0);
             CHECK(deviceResult.data<uint8_t>()[i] == 0);
         }
     }
@@ -1467,7 +1467,7 @@ bool testTranspose2D(Device* testDevice, size_t n, size_t m)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
 
         size_t dim0 = 0;
         size_t dim1 = 1;
@@ -1475,22 +1475,22 @@ bool testTranspose2D(Device* testDevice, size_t n, size_t m)
 
         Shape newShape = tensor.shape();
         std::swap(newShape[dim0], newShape[dim1]);
-        auto cpuResult    = aix::TensorValue(newShape, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue(newShape, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue(newShape, testDevice).to(dtype);
 
-        refDevice.transpose(tensor.deviceParams(), cpuResult.deviceParams(), dim0, dim1);
+        refDevice.transpose(tensor.deviceParams(), refResult.deviceParams(), dim0, dim1);
         testDevice->transpose(tensor.deviceParams(), deviceResult.deviceParams(), dim0, dim1);
         testDevice->synchronize();
 
-        // Compare true/cpu result with gpu result
-        if (!verifyResults(cpuResult, deviceResult))
+        // Compare true/ref result with gpu result
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Dim (" << dim0 << "," << dim1 << ")" << std::endl;
             std::cout << "Tensor" << std::endl << tensor << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1508,7 +1508,7 @@ bool testTranspose(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
         ssize_t maxDim = 5;
         auto tensor = aix::randn(createRandomShape(1, maxDim)).to(dtype).value();
 
@@ -1519,22 +1519,22 @@ bool testTranspose(Device* testDevice)
         Shape newShape = tensor.shape();
         std::swap(newShape[dim0], newShape[dim1]);
 
-        auto cpuResult    = aix::TensorValue(newShape, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue(newShape, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue(newShape, testDevice).to(dtype);
 
-        refDevice.transpose(tensor.deviceParams(), cpuResult.deviceParams(), dim0, dim1);
+        refDevice.transpose(tensor.deviceParams(), refResult.deviceParams(), dim0, dim1);
         testDevice->transpose(tensor.deviceParams(), deviceResult.deviceParams(), dim0, dim1);
         testDevice->synchronize();
 
-        // Compare true/cpu result with gpu result
-        if (!verifyResults(cpuResult, deviceResult))
+        // Compare true/ref result with gpu result
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Dim (" << dim0 << "," << dim1 << ")" << std::endl;
             std::cout << "Tensor" << std::endl << tensor << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1552,7 +1552,7 @@ bool testPermute(Device* testDevice)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
+        aix::DeviceRef  refDevice;     // Reference device.
         ssize_t maxDim = 6;
         auto tensor = aix::randn(createRandomShape(1, maxDim)).to(dtype);
         SIndex dims(tensor.shape().size());
@@ -1566,20 +1566,20 @@ bool testPermute(Device* testDevice)
             std::swap(dims[dim0], dims[dim1]);
         }
 
-        auto cpuResult    = tensor.to(refDevice).permute(dims);
+        auto refResult    = tensor.to(refDevice).permute(dims);
         auto deviceResult = tensor.to(testDevice).permute(dims);
         testDevice->synchronize();
 
-        // Compare true/cpu result with gpu result.
-        if (!verifyResults(cpuResult.value(), deviceResult.value()))
+        // Compare true/ref result with gpu result.
+        if (!verifyResults(refResult.value(), deviceResult.value()))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Dims: ";  for (auto val: dims) std::cout << val << ","; std::cout << "\n";
             std::cout << "Shape: "; for (auto val: deviceResult.shape()) std::cout << val << ","; std::cout << "\n";
             std::cout << "Tensor" << std::endl << tensor << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1603,23 +1603,23 @@ bool testCopy(Device* testDevice, size_t n)
             // Apple Metal Framework does not support kFloat64 data type.
             if (testDevice->type() == DeviceType::kGPU_METAL && hasFloat64) continue;
 
-            aix::DeviceCPU  refDevice;     // Reference/CPU device.
+            aix::DeviceRef  refDevice;     // Reference device.
             auto src = aix::randn({1, n}).to(srcDType);
-            auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dstDType);
+            auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dstDType);
             auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dstDType);
 
-            refDevice.copy(src.value().data(), srcDType, cpuResult.data(), dstDType, n);
+            refDevice.copy(src.value().data(), srcDType, refResult.data(), dstDType, n);
             testDevice->copy(src.value().data(), srcDType, deviceResult.data(), dstDType, n);
             testDevice->synchronize();
 
             // Compare results with the true/reference results
-            if (!verifyResults(cpuResult, deviceResult, hasFloat16 ? EPSILON_F16 : EPSILON))
+            if (!verifyResults(refResult, deviceResult, hasFloat16 ? EPSILON_F16 : EPSILON))
             {
                 #ifdef DEBUG_LOG
                 std::cout << "----------------------" << std::endl;
                 std::cout << "Source" << std::endl << src.value() << std::endl;
-                std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-                std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+                std::cout << "Expected Result" << std::endl << refResult << std::endl;
+                std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
                 #endif
                 return false;
             }
@@ -1664,23 +1664,23 @@ bool testFill(Device* testDevice, size_t n)
                     break;
             }
 
-            aix::DeviceCPU  refDevice;     // Reference/CPU device.
-            auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dstDType);
+            aix::DeviceRef  refDevice;     // Reference device.
+            auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dstDType);
             auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dstDType);
 
             // We used unifiedScalarValue to pass a pointer to data to the fill method with its data type.
-            refDevice.fill(&unifiedScalarValue, scalarDType, cpuResult.deviceParams());
+            refDevice.fill(&unifiedScalarValue, scalarDType, refResult.deviceParams());
             testDevice->fill(&unifiedScalarValue, scalarDType, deviceResult.deviceParams());
             testDevice->synchronize();
 
             // Compare results with the true/reference results
-            if (!verifyResults(cpuResult, deviceResult))
+            if (!verifyResults(refResult, deviceResult))
             {
                 #ifdef DEBUG_LOG
                 std::cout << "----------------------" << std::endl;
                 std::cout << "Scalar: " << scalar << std::endl;
-                std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-                std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+                std::cout << "Expected Result" << std::endl << refResult << std::endl;
+                std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
                 #endif
                 return false;
             }
@@ -1700,22 +1700,22 @@ bool testFillMin(Device* testDevice, size_t n)
         // Apple Metal Framework does not support kFloat64 data type.
         if (testDevice->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
 
-        aix::DeviceCPU  refDevice;     // Reference/CPU device.
-        auto cpuResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
+        aix::DeviceRef  refDevice;     // Reference device.
+        auto refResult    = aix::TensorValue({1, n}, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue({1, n}, testDevice).to(dtype);
 
         // We used unifiedScalarValue to pass a pointer to data to the fill method with its data type.
-        refDevice.fillMin(cpuResult.deviceParams());
+        refDevice.fillMin(refResult.deviceParams());
         testDevice->fillMin(deviceResult.deviceParams());
         testDevice->synchronize();
 
         // Compare results with the true/reference results
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1756,11 +1756,11 @@ static void checkReduceTo(Device* testDevice, const TensorValue& src, const Shap
     {
         if (i < leading || shape[i - leading] != src.shape()[i]) axes.push_back(i);
     }
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     const auto dtype = src.dataType();
 
     // Widen the already quantized inputs, not the original Float32 values.
-    // A same-dtype CPU sum rounds on every addition and is not an accuracy
+    // A same-dtype Ref sum rounds on every addition and is not an accuracy
     // oracle for a backend using Float32 accumulation for Float16/BFloat16.
     auto referenceSrc = src.to(&refDevice).to(DataType::kFloat64);
     auto reference = TensorValue(initialValue, shape, &refDevice, DataType::kFloat64);
@@ -1804,7 +1804,7 @@ static void checkReduceTo(Device* testDevice, const TensorValue& src, const Shap
 void testReduceTo(Device* testDevice, uint32_t seed)
 {
     // Local state makes each trial reproducible and independent of test order.
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     std::mt19937 generator(seed);
     CAPTURE(seed);
     for (size_t i=0; i<aix::DataTypeCount; ++i)
@@ -1857,13 +1857,13 @@ bool testMaxTo(Device* testDevice)
         auto newShape = createRandomShape(1, 5);
         if (!TensorValue::checkBroadcastTo(shape, newShape)) return true;
 
-        aix::DeviceCPU  refDevice;
+        aix::DeviceRef  refDevice;
 
         auto srcTensor    = aix::randn(newShape).to(dtype).value();
-        auto cpuResult    = aix::TensorValue(shape, &refDevice).to(dtype);
+        auto refResult    = aix::TensorValue(shape, &refDevice).to(dtype);
         auto deviceResult = aix::TensorValue(shape, testDevice).to(dtype);
 
-        refDevice.fillMin(cpuResult.deviceParams());
+        refDevice.fillMin(refResult.deviceParams());
         testDevice->fillMin(deviceResult.deviceParams());
         Index axes;
         const size_t leading = newShape.size() - shape.size();
@@ -1871,17 +1871,17 @@ bool testMaxTo(Device* testDevice)
         {
             if (axis < leading || shape[axis - leading] != newShape[axis]) axes.push_back(axis);
         }
-        reduceAxes(refDevice, srcTensor.deviceParams(), cpuResult.deviceParams(), axes, ReduceOp::kMax);
+        reduceAxes(refDevice, srcTensor.deviceParams(), refResult.deviceParams(), axes, ReduceOp::kMax);
         reduceAxes(*testDevice, srcTensor.deviceParams(), deviceResult.deviceParams(), axes, ReduceOp::kMax);
         testDevice->synchronize();
 
-        if (!verifyResults(cpuResult, deviceResult))
+        if (!verifyResults(refResult, deviceResult))
         {
             #ifdef DEBUG_LOG
             std::cout << "----------------------" << std::endl;
             std::cout << "Source" << std::endl << srcTensor << std::endl;
-            std::cout << "Expected Result" << std::endl << cpuResult << std::endl;
-            std::cout << "DeviceCPU Result" << std::endl << deviceResult << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
             #endif
             return false;
         }
@@ -1923,34 +1923,34 @@ TEST_CASE("Device matmul Float32 accepts valid rounding without accepting corrup
     CHECK(matmulFloat32WithinBound(0, 0, matmulFloat32ErrorBound(7, 8)));
     CHECK_FALSE(matmulFloat32WithinBound(1, 0, matmulFloat32ErrorBound(7, 8)));
 
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     const std::array<float, 7> scales = {1, -1, 2, -2, 0.5f, -0.5f, 0};
     std::array<float, 49> b;
     for (size_t k = 0; k < a.size(); ++k)
     {
         for (size_t j = 0; j < scales.size(); ++j) b[k * scales.size() + j] = column[k] * scales[j];
     }
-    TensorValue cpuA(a.data(), a.size(), DataType::kFloat32, {1, 7}, &refDevice);
-    TensorValue cpuB(b.data(), b.size(), DataType::kFloat32, {7, 7}, &refDevice);
-    auto cpuResult = cpuA.matmul(cpuB);
-    CHECK(verifyMatMulFloat32(cpuA, cpuB, cpuResult, cpuResult));
+    TensorValue refA(a.data(), a.size(), DataType::kFloat32, {1, 7}, &refDevice);
+    TensorValue refB(b.data(), b.size(), DataType::kFloat32, {7, 7}, &refDevice);
+    auto refResult = refA.matmul(refB);
+    CHECK(verifyMatMulFloat32(refA, refB, refResult, refResult));
     for (auto deviceType : testDeviceTypes)
     {
         auto device = aix::createDevice(deviceType);
         if (!device) continue;
-        auto deviceA = cpuA.to(device.get());
-        auto deviceB = cpuB.to(device.get());
+        auto deviceA = refA.to(device.get());
+        auto deviceB = refB.to(device.get());
         auto actual = deviceA.matmul(deviceB);
         device->synchronize();
         auto hostResult = actual.to(&refDevice);
-        CHECK(verifyMatMulFloat32(cpuA, cpuB, cpuResult, hostResult));
+        CHECK(verifyMatMulFloat32(refA, refB, refResult, hostResult));
     }
 }
 
 
 TEST_CASE("DeviceMetal single-row matmul preserves short reduction accuracy")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
@@ -1980,11 +1980,11 @@ TEST_CASE("DeviceMetal single-row matmul preserves short reduction accuracy")
             {
                 std::fill_n(b.begin() + i * n, n, column[i % column.size()]);
             }
-            TensorValue cpuA(input.data(), input.size(), DataType::kFloat32, {1, k}, &refDevice);
-            TensorValue cpuB(b.data(), b.size(), DataType::kFloat32, {k, n}, &refDevice);
-            auto metalA = cpuA.to(device.get());
-            auto metalB = cpuB.to(device.get());
-            auto expected = cpuA.matmul(cpuB);
+            TensorValue refA(input.data(), input.size(), DataType::kFloat32, {1, k}, &refDevice);
+            TensorValue refB(b.data(), b.size(), DataType::kFloat32, {k, n}, &refDevice);
+            auto metalA = refA.to(device.get());
+            auto metalB = refB.to(device.get());
+            auto expected = refA.matmul(refB);
             auto actual = metalA.matmul(metalB);
             device->synchronize();
             for (size_t j = 0; j < n; ++j)
@@ -1998,7 +1998,7 @@ TEST_CASE("DeviceMetal single-row matmul preserves short reduction accuracy")
 
 TEST_CASE("DeviceMetal single-row matmul float32 layout and reduction boundaries")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
@@ -2043,9 +2043,9 @@ TEST_CASE("DeviceMetal single-row matmul float32 layout and reduction boundaries
                 return std::pair{std::move(inputView), std::move(weightView)};
             };
 
-            auto [cpuInput, cpuWeights] = makeInputs(&refDevice);
+            auto [refInput, refWeights] = makeInputs(&refDevice);
             auto [metalInput, metalWeights] = makeInputs(device.get());
-            auto expected = cpuInput.matmul(cpuWeights);
+            auto expected = refInput.matmul(refWeights);
             auto actual = metalInput.matmul(metalWeights);
             device->synchronize();
             for (size_t i = 0; i < n; ++i)
@@ -2060,7 +2060,7 @@ TEST_CASE("DeviceMetal single-row matmul float32 layout and reduction boundaries
 
 TEST_CASE("DeviceMetal single-row matmul projection and attention dispatch boundaries")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
@@ -2103,9 +2103,9 @@ TEST_CASE("DeviceMetal single-row matmul projection and attention dispatch bound
                     : weights.slice(1, 1, (layout == 3 ? 2 * n : n) + 1, layout == 3 ? 2 : 1);
                 return std::pair{std::move(inputView), std::move(weightView)};
             };
-            auto [cpuInput, cpuWeights] = makeInputs(&refDevice);
+            auto [refInput, refWeights] = makeInputs(&refDevice);
             auto [metalInput, metalWeights] = makeInputs(device.get());
-            auto expected = cpuInput.matmul(cpuWeights);
+            auto expected = refInput.matmul(refWeights);
             auto actual = metalInput.matmul(metalWeights);
             device->synchronize();
             for (size_t i = 0; i < n; ++i)
@@ -2482,8 +2482,8 @@ TEST_CASE("DeviceMetal concurrent slice ranges preserve disjoint and overlapping
 
 TEST_CASE("Device - binary and fill writes respect destination offsets and strides")
 {
-    DeviceCPU reference;
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    DeviceRef reference;
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -2516,8 +2516,8 @@ TEST_CASE("Device - binary and fill writes respect destination offsets and strid
 
 TEST_CASE("Device - zero-offset prefix writes preserve adjacent elements across queued operations")
 {
-    DeviceCPU reference;
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    DeviceRef reference;
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -2545,7 +2545,7 @@ TEST_CASE("Device - zero-offset prefix writes preserve adjacent elements across 
 
 TEST_CASE("DeviceMetal binary indexing mixes an offset scalar with row broadcasts and a gapped destination")
 {
-    DeviceCPU reference;
+    DeviceRef reference;
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
 
@@ -2563,7 +2563,7 @@ TEST_CASE("DeviceMetal binary indexing mixes an offset scalar with row broadcast
 
 TEST_CASE("DeviceMetal strided indexing preserves leading zero coordinates and broadcast offsets")
 {
-    aix::DeviceCPU reference;
+    aix::DeviceRef reference;
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
     for (size_t layout = 0; layout < 3; ++layout)
@@ -2675,13 +2675,13 @@ TEST_CASE("DeviceMetal small buffers reuse allocator-sized cache entries after c
 
 TEST_CASE("DeviceMetal stride add parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
-    auto cpuOther = TensorValue({10.0f, 20.0f,
+    auto refOther = TensorValue({10.0f, 20.0f,
                                  30.0f, 40.0f,
                                  50.0f, 60.0f}, {3, 2}, &refDevice);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f,
@@ -2690,10 +2690,10 @@ TEST_CASE("DeviceMetal stride add parity with transposed source")
                                    30.0f, 40.0f,
                                    50.0f, 60.0f}, {3, 2}, device.get());
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc + cpuOther;
+    auto expected = refSrc + refOther;
     auto actual = metalSrc + metalOther;
     device->synchronize();
 
@@ -2703,21 +2703,21 @@ TEST_CASE("DeviceMetal stride add parity with transposed source")
 
 TEST_CASE("DeviceMetal stride sqrt parity with sliced source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                5.0f, 6.0f, 7.0f, 8.0f,
                                9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, &refDevice).slice(1, 0, 4, 2);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                  5.0f, 6.0f, 7.0f, 8.0f,
                                  9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, device.get()).slice(1, 0, 4, 2);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.sqrt();
+    auto expected = refSrc.sqrt();
     auto actual = metalSrc.sqrt();
     device->synchronize();
 
@@ -2727,17 +2727,17 @@ TEST_CASE("DeviceMetal stride sqrt parity with sliced source")
 
 TEST_CASE("DeviceMetal stride reduceTo parity with broadcast source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f}, {1, 3}, &refDevice).broadcastTo({2, 3});
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f}, {1, 3}, &refDevice).broadcastTo({2, 3});
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f}, {1, 3}, device.get()).broadcastTo({2, 3});
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.sum({0}, true);
+    auto expected = refSrc.sum({0}, true);
     auto actual = metalSrc.sum({0}, true);
     device->synchronize();
 
@@ -2747,17 +2747,17 @@ TEST_CASE("DeviceMetal stride reduceTo parity with broadcast source")
 
 TEST_CASE("DeviceMetal stride maxTo parity with broadcast source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 4.0f, 2.0f}, {1, 3}, &refDevice).broadcastTo({2, 3});
+    auto refSrc = TensorValue({1.0f, 4.0f, 2.0f}, {1, 3}, &refDevice).broadcastTo({2, 3});
     auto metalSrc = TensorValue({1.0f, 4.0f, 2.0f}, {1, 3}, device.get()).broadcastTo({2, 3});
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.max(0, true);
+    auto expected = refSrc.max(0, true);
     auto actual = metalSrc.max(0, true);
     device->synchronize();
 
@@ -2833,7 +2833,7 @@ public:
 
 TEST_CASE("DeviceMetal fusion applies a temporary fillMin mask to scores")
 {
-    DeviceCPU reference;
+    DeviceRef reference;
     FusionTestDevice device;
     auto maskedScores = [](Device& backend, bool keepMinimumLive)
     {
@@ -2902,7 +2902,7 @@ TEST_CASE("DeviceMetal fused kernels reuse runtime scalar bindings")
 
 TEST_CASE("DeviceMetal fusion preserves results and dispatch counts with locale digit grouping")
 {
-    DeviceCPU reference;
+    DeviceRef reference;
     FusionTestDevice device;
     TensorValue offset(1.f, {4}, &device);
     TensorValue scale(2.f, {4}, &device);
@@ -2947,8 +2947,8 @@ TEST_CASE("DeviceMetal fusion preserves results and dispatch counts with locale 
 
 TEST_CASE("Device fusion preserves pending producer view indexing")
 {
-    DeviceCPU reference;
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    DeviceRef reference;
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -2992,8 +2992,8 @@ TEST_CASE("Device fusion preserves pending producer view indexing")
 
 TEST_CASE("Device fusion orders reindexed temporary chains")
 {
-    DeviceCPU reference;
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    DeviceRef reference;
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -3021,7 +3021,7 @@ TEST_CASE("Device fusion orders reindexed temporary chains")
 TEST_CASE("FuseEngine selects the layout after resolving broadcast scalar fills")
 {
     using namespace aix::fuse;
-    DeviceCPU device;
+    DeviceRef device;
     auto scalar = TensorValue(2.f, {}, &device);
     auto input = TensorValue(Shape{2, 3}, &device);
     auto seed = TensorValue(Shape{2, 3}, &device);
@@ -3086,7 +3086,7 @@ TEST_CASE("FuseEngine selects the layout after resolving broadcast scalar fills"
 
 TEST_CASE("Device fusion evaluates broadcast scalar fills in forward and backward")
 {
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto dev = createDevice(type);
         if (!dev) continue;
@@ -3138,7 +3138,7 @@ TEST_CASE("FuseEngine materializes changed mappings and preserves same-lane fusi
                 config.multiOutputKernels = multiOutput;
                 aix::fuse::FuseEngine engine(config, callbacks);
 
-                DeviceCPU device;
+                DeviceRef device;
                 auto input = TensorValue({1.0f, 2.0f, 3.0f, 4.0f}, {2, 2}, &device);
                 auto stage = TensorValue(Shape{2, 2}, &device);
                 auto pending = TensorValue(Shape{2, 2}, &device);
@@ -3275,7 +3275,7 @@ TEST_CASE("FuseEngine does not fuse ops that depend on rejected fallback produce
 
 TEST_CASE("DeviceMetal in place fusion respects prior writer order")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
@@ -3306,19 +3306,19 @@ TEST_CASE("DeviceMetal in place fusion respects prior writer order")
 
 TEST_CASE("DeviceMetal stride argmaxTo parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 8.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 8.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalSrc = TensorValue({1.0f, 8.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.argmax(1, true);
+    auto expected = refSrc.argmax(1, true);
     auto actual = metalSrc.argmax(1, true);
     device->synchronize();
 
@@ -3328,19 +3328,19 @@ TEST_CASE("DeviceMetal stride argmaxTo parity with transposed source")
 
 TEST_CASE("DeviceMetal stride sum parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.sum();
+    auto expected = refSrc.sum();
     auto actual = metalSrc.sum();
     device->synchronize();
 
@@ -3350,19 +3350,19 @@ TEST_CASE("DeviceMetal stride sum parity with transposed source")
 
 TEST_CASE("DeviceMetal stride max parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 8.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 8.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalSrc = TensorValue({1.0f, 8.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.max();
+    auto expected = refSrc.max();
     auto actual = metalSrc.max();
     device->synchronize();
 
@@ -3372,19 +3372,19 @@ TEST_CASE("DeviceMetal stride max parity with transposed source")
 
 TEST_CASE("DeviceMetal stride argmax parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 8.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 8.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalSrc = TensorValue({1.0f, 8.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.argmax();
+    auto expected = refSrc.argmax();
     auto actual = metalSrc.argmax();
     device->synchronize();
 
@@ -3394,21 +3394,21 @@ TEST_CASE("DeviceMetal stride argmax parity with transposed source")
 
 TEST_CASE("DeviceMetal stride transpose parity with sliced source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                5.0f, 6.0f, 7.0f, 8.0f,
                                9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, &refDevice).slice(1, 0, 4, 2);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                  5.0f, 6.0f, 7.0f, 8.0f,
                                  9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, device.get()).slice(1, 0, 4, 2);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.transpose(0, 1).contiguous();
+    auto expected = refSrc.transpose(0, 1).contiguous();
     auto actual = metalSrc.transpose(0, 1).contiguous();
     device->synchronize();
 
@@ -3418,21 +3418,21 @@ TEST_CASE("DeviceMetal stride transpose parity with sliced source")
 
 TEST_CASE("DeviceMetal stride sliceSet parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuDst = TensorValue(0.0f, {3, 4}, &refDevice);
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f,
+    auto refDst = TensorValue(0.0f, {3, 4}, &refDevice);
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalDst = TensorValue(0.0f, {3, 4}, device.get());
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuDst.sliceSet(cpuSrc, 1, 1, 3, 1);
+    auto expected = refDst.sliceSet(refSrc, 1, 1, 3, 1);
     auto actual = metalDst.sliceSet(metalSrc, 1, 1, 3, 1);
     device->synchronize();
 
@@ -3442,7 +3442,7 @@ TEST_CASE("DeviceMetal stride sliceSet parity with transposed source")
 
 TEST_CASE("DeviceMetal stride sliceSet parity with destination view")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
@@ -3466,17 +3466,17 @@ TEST_CASE("DeviceMetal stride sliceSet parity with destination view")
 
 TEST_CASE("DeviceMetal stride indexSelect parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                5.0f, 6.0f, 7.0f, 8.0f,
                                9.0f, 10.0f, 11.0f, 12.0f,
                                13.0f, 14.0f, 15.0f, 16.0f,
                                17.0f, 18.0f, 19.0f, 20.0f,
                                21.0f, 22.0f, 23.0f, 24.0f}, {2, 3, 4}, &refDevice).transpose(0, 1);
-    auto cpuIndices = TensorValue({1, 0}, {2}, &refDevice, DataType::kInt32);
+    auto refIndices = TensorValue({1, 0}, {2}, &refDevice, DataType::kInt32);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                  5.0f, 6.0f, 7.0f, 8.0f,
                                  9.0f, 10.0f, 11.0f, 12.0f,
@@ -3485,10 +3485,10 @@ TEST_CASE("DeviceMetal stride indexSelect parity with transposed source")
                                  21.0f, 22.0f, 23.0f, 24.0f}, {2, 3, 4}, device.get()).transpose(0, 1);
     auto metalIndices = TensorValue({1, 0}, {2}, device.get(), DataType::kInt32);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.indexSelect(1, cpuIndices);
+    auto expected = refSrc.indexSelect(1, refIndices);
     auto actual = metalSrc.indexSelect(1, metalIndices);
     device->synchronize();
 
@@ -3498,20 +3498,20 @@ TEST_CASE("DeviceMetal stride indexSelect parity with transposed source")
 
 TEST_CASE("DeviceMetal stride indexSelect parity with strided indices")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                5.0f, 6.0f, 7.0f, 8.0f,
                                9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, &refDevice);
-    auto cpuIndices = TensorValue({1, 9, 0, 7}, {4}, &refDevice, DataType::kInt32).slice(0, 0, 4, 2);
+    auto refIndices = TensorValue({1, 9, 0, 7}, {4}, &refDevice, DataType::kInt32).slice(0, 0, 4, 2);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f, 4.0f,
                                  5.0f, 6.0f, 7.0f, 8.0f,
                                  9.0f, 10.0f, 11.0f, 12.0f}, {3, 4}, device.get());
     auto metalIndices = TensorValue({1, 9, 0, 7}, {4}, device.get(), DataType::kInt32).slice(0, 0, 4, 2);
 
-    CHECK_FALSE(cpuIndices.isContiguous());
+    CHECK_FALSE(refIndices.isContiguous());
     CHECK_FALSE(metalIndices.isContiguous());
 
     auto expected = TensorValue({5.0f, 6.0f, 7.0f, 8.0f,
@@ -3519,20 +3519,20 @@ TEST_CASE("DeviceMetal stride indexSelect parity with strided indices")
     auto actual = metalSrc.indexSelect(0, metalIndices);
     device->synchronize();
 
-    CheckVectorApproxValues(cpuIndices.contiguous(), TensorValue({1, 0}, {2}, &refDevice, DataType::kInt32));
+    CheckVectorApproxValues(refIndices.contiguous(), TensorValue({1, 0}, {2}, &refDevice, DataType::kInt32));
     CheckVectorApproxValues(actual, expected);
 }
 
 
 TEST_CASE("DeviceMetal stride indexAdd parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuDst = TensorValue(0.0f, {3, 4}, &refDevice);
-    auto cpuIndices = TensorValue({2, 0}, {2}, &refDevice, DataType::kInt32);
-    auto cpuSrc = TensorValue({1.0f, 2.0f,
+    auto refDst = TensorValue(0.0f, {3, 4}, &refDevice);
+    auto refIndices = TensorValue({2, 0}, {2}, &refDevice, DataType::kInt32);
+    auto refSrc = TensorValue({1.0f, 2.0f,
                                3.0f, 4.0f,
                                5.0f, 6.0f,
                                7.0f, 8.0f}, {4, 2}, &refDevice).transpose(0, 1);
@@ -3543,10 +3543,10 @@ TEST_CASE("DeviceMetal stride indexAdd parity with transposed source")
                                  5.0f, 6.0f,
                                  7.0f, 8.0f}, {4, 2}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuDst.indexAdd(0, cpuIndices, cpuSrc);
+    auto expected = refDst.indexAdd(0, refIndices, refSrc);
     auto actual = metalDst.indexAdd(0, metalIndices, metalSrc);
     device->synchronize();
 
@@ -3556,20 +3556,20 @@ TEST_CASE("DeviceMetal stride indexAdd parity with transposed source")
 
 TEST_CASE("DeviceMetal stride indexAdd parity with strided indices")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuDst = TensorValue(0.0f, {3, 2}, &refDevice);
-    auto cpuIndices = TensorValue({2, 9, 0, 7}, {4}, &refDevice, DataType::kInt32).slice(0, 0, 4, 2);
-    auto cpuSrc = TensorValue({1.0f, 2.0f,
+    auto refDst = TensorValue(0.0f, {3, 2}, &refDevice);
+    auto refIndices = TensorValue({2, 9, 0, 7}, {4}, &refDevice, DataType::kInt32).slice(0, 0, 4, 2);
+    auto refSrc = TensorValue({1.0f, 2.0f,
                                3.0f, 4.0f}, {2, 2}, &refDevice);
     auto metalDst = TensorValue(0.0f, {3, 2}, device.get());
     auto metalIndices = TensorValue({2, 9, 0, 7}, {4}, device.get(), DataType::kInt32).slice(0, 0, 4, 2);
     auto metalSrc = TensorValue({1.0f, 2.0f,
                                  3.0f, 4.0f}, {2, 2}, device.get());
 
-    CHECK_FALSE(cpuIndices.isContiguous());
+    CHECK_FALSE(refIndices.isContiguous());
     CHECK_FALSE(metalIndices.isContiguous());
 
     auto expected = TensorValue({3.0f, 4.0f,
@@ -3578,27 +3578,27 @@ TEST_CASE("DeviceMetal stride indexAdd parity with strided indices")
     auto actual = metalDst.indexAdd(0, metalIndices, metalSrc);
     device->synchronize();
 
-    CheckVectorApproxValues(cpuIndices.contiguous(), TensorValue({2, 0}, {2}, &refDevice, DataType::kInt32));
+    CheckVectorApproxValues(refIndices.contiguous(), TensorValue({2, 0}, {2}, &refDevice, DataType::kInt32));
     CheckVectorApproxValues(actual, expected);
 }
 
 
 TEST_CASE("DeviceMetal stride tril parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.tril(-1);
-    auto expectedSource = cpuSrc.contiguous();
+    auto expected = refSrc.tril(-1);
+    auto expectedSource = refSrc.contiguous();
     auto actual = metalSrc.tril(-1);
     device->synchronize();
 
@@ -3610,20 +3610,20 @@ TEST_CASE("DeviceMetal stride tril parity with transposed source")
 
 TEST_CASE("DeviceMetal stride triu parity with transposed source")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuSrc = TensorValue({1.0f, 2.0f, 3.0f,
+    auto refSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice).transpose(0, 1);
     auto metalSrc = TensorValue({1.0f, 2.0f, 3.0f,
                                  4.0f, 5.0f, 6.0f}, {2, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuSrc.isContiguous());
+    CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = cpuSrc.triu(1);
-    auto expectedSource = cpuSrc.contiguous();
+    auto expected = refSrc.triu(1);
+    auto expectedSource = refSrc.contiguous();
     auto actual = metalSrc.triu(1);
     device->synchronize();
 
@@ -3635,14 +3635,14 @@ TEST_CASE("DeviceMetal stride triu parity with transposed source")
 
 TEST_CASE("DeviceMetal stride matmul parity with transposed lhs operand")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuLhs = TensorValue({1.0f, 2.0f,
+    auto refLhs = TensorValue({1.0f, 2.0f,
                                3.0f, 4.0f,
                                5.0f, 6.0f}, {3, 2}, &refDevice).transpose(0, 1);
-    auto cpuRhs = TensorValue({7.0f, 8.0f,
+    auto refRhs = TensorValue({7.0f, 8.0f,
                                9.0f, 10.0f,
                                11.0f, 12.0f}, {3, 2}, &refDevice);
     auto metalLhs = TensorValue({1.0f, 2.0f,
@@ -3652,10 +3652,10 @@ TEST_CASE("DeviceMetal stride matmul parity with transposed lhs operand")
                                  9.0f, 10.0f,
                                  11.0f, 12.0f}, {3, 2}, device.get());
 
-    CHECK_FALSE(cpuLhs.isContiguous());
+    CHECK_FALSE(refLhs.isContiguous());
     CHECK_FALSE(metalLhs.isContiguous());
 
-    auto expected = cpuLhs.matmul(cpuRhs);
+    auto expected = refLhs.matmul(refRhs);
     auto actual = metalLhs.matmul(metalRhs);
     device->synchronize();
 
@@ -3665,13 +3665,13 @@ TEST_CASE("DeviceMetal stride matmul parity with transposed lhs operand")
 
 TEST_CASE("DeviceMetal stride matmul parity with transposed rhs operand")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuLhs = TensorValue({1.0f, 2.0f, 3.0f,
+    auto refLhs = TensorValue({1.0f, 2.0f, 3.0f,
                                4.0f, 5.0f, 6.0f}, {2, 3}, &refDevice);
-    auto cpuRhs = TensorValue({7.0f, 8.0f, 9.0f,
+    auto refRhs = TensorValue({7.0f, 8.0f, 9.0f,
                                10.0f, 11.0f, 12.0f,
                                13.0f, 14.0f, 15.0f,
                                16.0f, 17.0f, 18.0f}, {4, 3}, &refDevice).transpose(0, 1);
@@ -3682,10 +3682,10 @@ TEST_CASE("DeviceMetal stride matmul parity with transposed rhs operand")
                                  13.0f, 14.0f, 15.0f,
                                  16.0f, 17.0f, 18.0f}, {4, 3}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuRhs.isContiguous());
+    CHECK_FALSE(refRhs.isContiguous());
     CHECK_FALSE(metalRhs.isContiguous());
 
-    auto expected = cpuLhs.matmul(cpuRhs);
+    auto expected = refLhs.matmul(refRhs);
     auto actual = metalLhs.matmul(metalRhs);
     device->synchronize();
 
@@ -3695,12 +3695,12 @@ TEST_CASE("DeviceMetal stride matmul parity with transposed rhs operand")
 
 TEST_CASE("DeviceMetal stride matmul parity with M=1 transposed rhs operand")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuLhs = TensorValue({1.0f, 2.0f, 3.0f, 4.0f}, {1, 4}, &refDevice);
-    auto cpuRhs = TensorValue({1.0f, 5.0f, 9.0f,
+    auto refLhs = TensorValue({1.0f, 2.0f, 3.0f, 4.0f}, {1, 4}, &refDevice);
+    auto refRhs = TensorValue({1.0f, 5.0f, 9.0f,
                                2.0f, 6.0f, 10.0f,
                                3.0f, 7.0f, 11.0f,
                                4.0f, 8.0f, 12.0f}, {3, 4}, &refDevice).transpose(0, 1);
@@ -3710,10 +3710,10 @@ TEST_CASE("DeviceMetal stride matmul parity with M=1 transposed rhs operand")
                                  3.0f, 7.0f, 11.0f,
                                  4.0f, 8.0f, 12.0f}, {3, 4}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuRhs.isContiguous());
+    CHECK_FALSE(refRhs.isContiguous());
     CHECK_FALSE(metalRhs.isContiguous());
 
-    auto expected = cpuLhs.matmul(cpuRhs);
+    auto expected = refLhs.matmul(refRhs);
     auto actual = metalLhs.matmul(metalRhs);
     device->synchronize();
 
@@ -3723,15 +3723,15 @@ TEST_CASE("DeviceMetal stride matmul parity with M=1 transposed rhs operand")
 
 TEST_CASE("DeviceMetal stride matmul parity with transposed lhs and rhs operands")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
     if (!device) return;
 
-    auto cpuLhs = TensorValue({1.0f, 2.0f,
+    auto refLhs = TensorValue({1.0f, 2.0f,
                                3.0f, 4.0f,
                                5.0f, 6.0f,
                                7.0f, 8.0f}, {4, 2}, &refDevice).transpose(0, 1);
-    auto cpuRhs = TensorValue({9.0f, 10.0f, 11.0f, 12.0f,
+    auto refRhs = TensorValue({9.0f, 10.0f, 11.0f, 12.0f,
                                13.0f, 14.0f, 15.0f, 16.0f,
                                17.0f, 18.0f, 19.0f, 20.0f}, {3, 4}, &refDevice).transpose(0, 1);
     auto metalLhs = TensorValue({1.0f, 2.0f,
@@ -3742,12 +3742,12 @@ TEST_CASE("DeviceMetal stride matmul parity with transposed lhs and rhs operands
                                  13.0f, 14.0f, 15.0f, 16.0f,
                                  17.0f, 18.0f, 19.0f, 20.0f}, {3, 4}, device.get()).transpose(0, 1);
 
-    CHECK_FALSE(cpuLhs.isContiguous());
-    CHECK_FALSE(cpuRhs.isContiguous());
+    CHECK_FALSE(refLhs.isContiguous());
+    CHECK_FALSE(refRhs.isContiguous());
     CHECK_FALSE(metalLhs.isContiguous());
     CHECK_FALSE(metalRhs.isContiguous());
 
-    auto expected = cpuLhs.matmul(cpuRhs);
+    auto expected = refLhs.matmul(refRhs);
     auto actual = metalLhs.matmul(metalRhs);
     device->synchronize();
 
@@ -3755,11 +3755,11 @@ TEST_CASE("DeviceMetal stride matmul parity with transposed lhs and rhs operands
 }
 
 
-TEST_CASE("DeviceCPU Tests - createDevice")
+TEST_CASE("DeviceRef Tests - createDevice")
 {
     std::vector<aix::DeviceType> deviceTypes
     {
-        aix::DeviceType::kCPU,
+        aix::DeviceType::kRef,
         aix::DeviceType::kGPU_METAL
     };
 
@@ -3772,7 +3772,7 @@ TEST_CASE("DeviceCPU Tests - createDevice")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Allocate")
+TEST_CASE("DeviceRef Tests - Allocate")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3791,7 +3791,7 @@ TEST_CASE("DeviceCPU Tests - Allocate")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Add")
+TEST_CASE("DeviceRef Tests - Add")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3810,7 +3810,7 @@ TEST_CASE("DeviceCPU Tests - Add")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Sub")
+TEST_CASE("DeviceRef Tests - Sub")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3829,7 +3829,7 @@ TEST_CASE("DeviceCPU Tests - Sub")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Neg")
+TEST_CASE("DeviceRef Tests - Neg")
 {
     // For each available device, test negation.
     for (auto deviceType : testDeviceTypes)
@@ -3848,7 +3848,7 @@ TEST_CASE("DeviceCPU Tests - Neg")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Sqrt")
+TEST_CASE("DeviceRef Tests - Sqrt")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3867,7 +3867,7 @@ TEST_CASE("DeviceCPU Tests - Sqrt")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Sin")
+TEST_CASE("DeviceRef Tests - Sin")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3886,7 +3886,7 @@ TEST_CASE("DeviceCPU Tests - Sin")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Cos")
+TEST_CASE("DeviceRef Tests - Cos")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3905,7 +3905,7 @@ TEST_CASE("DeviceCPU Tests - Cos")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Tanh")
+TEST_CASE("DeviceRef Tests - Tanh")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3924,7 +3924,7 @@ TEST_CASE("DeviceCPU Tests - Tanh")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Log")
+TEST_CASE("DeviceRef Tests - Log")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3943,7 +3943,7 @@ TEST_CASE("DeviceCPU Tests - Log")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Exp")
+TEST_CASE("DeviceRef Tests - Exp")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3962,7 +3962,7 @@ TEST_CASE("DeviceCPU Tests - Exp")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Max")
+TEST_CASE("DeviceRef Tests - Max")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -3981,7 +3981,7 @@ TEST_CASE("DeviceCPU Tests - Max")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Argmax")
+TEST_CASE("DeviceRef Tests - Argmax")
 {
     for (auto deviceType : testDeviceTypes)
     {
@@ -3997,7 +3997,7 @@ TEST_CASE("DeviceCPU Tests - Argmax")
 }
 
 
-TEST_CASE("DeviceCPU Tests - ArgmaxIndices")
+TEST_CASE("DeviceRef Tests - ArgmaxIndices")
 {
     for (auto deviceType : testDeviceTypes)
     {
@@ -4013,7 +4013,7 @@ TEST_CASE("DeviceCPU Tests - ArgmaxIndices")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Argmax with dim")
+TEST_CASE("DeviceRef Tests - Argmax with dim")
 {
     for (auto deviceType : testDeviceTypes)
     {
@@ -4029,7 +4029,7 @@ TEST_CASE("DeviceCPU Tests - Argmax with dim")
 }
 
 
-TEST_CASE("DeviceCPU Tests - ArgmaxIndices with dim")
+TEST_CASE("DeviceRef Tests - ArgmaxIndices with dim")
 {
     for (auto deviceType : testDeviceTypes)
     {
@@ -4045,7 +4045,7 @@ TEST_CASE("DeviceCPU Tests - ArgmaxIndices with dim")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Max with dim")
+TEST_CASE("DeviceRef Tests - Max with dim")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4064,7 +4064,7 @@ TEST_CASE("DeviceCPU Tests - Max with dim")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Slice")
+TEST_CASE("DeviceRef Tests - Slice")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4083,7 +4083,7 @@ TEST_CASE("DeviceCPU Tests - Slice")
 }
 
 
-TEST_CASE("DeviceCPU Tests - SliceSet")
+TEST_CASE("DeviceRef Tests - SliceSet")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4102,7 +4102,7 @@ TEST_CASE("DeviceCPU Tests - SliceSet")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Tril")
+TEST_CASE("DeviceRef Tests - Tril")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4121,7 +4121,7 @@ TEST_CASE("DeviceCPU Tests - Tril")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Triu")
+TEST_CASE("DeviceRef Tests - Triu")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4140,7 +4140,7 @@ TEST_CASE("DeviceCPU Tests - Triu")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Pow")
+TEST_CASE("DeviceRef Tests - Pow")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4159,7 +4159,7 @@ TEST_CASE("DeviceCPU Tests - Pow")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Mul")
+TEST_CASE("DeviceRef Tests - Mul")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4178,7 +4178,7 @@ TEST_CASE("DeviceCPU Tests - Mul")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Div")
+TEST_CASE("DeviceRef Tests - Div")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4197,7 +4197,7 @@ TEST_CASE("DeviceCPU Tests - Div")
 }
 
 
-TEST_CASE("DeviceCPU Tests - MatMul")
+TEST_CASE("DeviceRef Tests - MatMul")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4269,7 +4269,7 @@ TEST_CASE("DeviceCPU Tests - MatMul")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Transpose2D")
+TEST_CASE("DeviceRef Tests - Transpose2D")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4296,7 +4296,7 @@ TEST_CASE("DeviceCPU Tests - Transpose2D")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Transpose")
+TEST_CASE("DeviceRef Tests - Transpose")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4314,7 +4314,7 @@ TEST_CASE("DeviceCPU Tests - Transpose")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Permute")
+TEST_CASE("DeviceRef Tests - Permute")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4332,7 +4332,7 @@ TEST_CASE("DeviceCPU Tests - Permute")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Copy")
+TEST_CASE("DeviceRef Tests - Copy")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4351,7 +4351,7 @@ TEST_CASE("DeviceCPU Tests - Copy")
 }
 
 
-TEST_CASE("DeviceCPU Tests - Fill")
+TEST_CASE("DeviceRef Tests - Fill")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4370,7 +4370,7 @@ TEST_CASE("DeviceCPU Tests - Fill")
 }
 
 
-TEST_CASE("DeviceCPU Tests - FillMin")
+TEST_CASE("DeviceRef Tests - FillMin")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -4410,9 +4410,9 @@ TEST_CASE("Device Tests - reduceTo")
 
 TEST_CASE("Device reduction API rejects unsupported operations modes and dtypes before mutation")
 {
-    DeviceCPU cpu;
+    DeviceRef ref;
     auto metal = createDevice(DeviceType::kGPU_METAL);
-    for (Device* device : {static_cast<Device*>(&cpu), metal.get()})
+    for (Device* device : {static_cast<Device*>(&ref), metal.get()})
     {
         if (!device) continue;
         auto input = TensorValue({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, {2, 3}, device);
@@ -4457,7 +4457,7 @@ TEST_CASE("Device reduction API rejects unsupported operations modes and dtypes 
 
 TEST_CASE("Device reduction maps offset multi-axis transpose and broadcast coordinates")
 {
-    DeviceCPU device;
+    DeviceRef device;
     float input[64];
     for (size_t i = 0; i < 64; ++i) input[i] = static_cast<float>(i);
     float output[24]{};
@@ -4496,7 +4496,7 @@ TEST_CASE("Device reduction maps offset multi-axis transpose and broadcast coord
 
 TEST_CASE("Device reduction handles no axes singleton scalar and high rank")
 {
-    DeviceCPU device;
+    DeviceRef device;
     float input[] = {1, 2, 3, 4};
     float output[4]{};
     DeviceTensorParams src{.data=input, .shape={2, 1, 2}, .size=4, .strides={2, 2, 1}};
@@ -4530,7 +4530,7 @@ TEST_CASE("DeviceMetal native reduction explicit route and dtype matrix")
 {
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
-    DeviceCPU reference;
+    DeviceRef reference;
     struct Fixture
     {
         Shape shape;
@@ -4596,7 +4596,7 @@ TEST_CASE("DeviceMetal native reduction max preserves integer minimum identities
 {
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
-    DeviceCPU reference;
+    DeviceRef reference;
     struct LimitCase
     {
         DataType dtype;
@@ -4637,7 +4637,7 @@ TEST_CASE("DeviceMetal native reduction global noaxis singleton and layout route
 {
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
-    DeviceCPU reference;
+    DeviceRef reference;
     for (size_t dtypeIndex = 1; dtypeIndex < DataTypeCount; ++dtypeIndex)
     {
         const auto dtype = static_cast<DataType>(dtypeIndex);
@@ -4727,7 +4727,7 @@ TEST_CASE("DeviceMetal native reduction global stage buffers preserve singleton 
 {
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
-    DeviceCPU reference;
+    DeviceRef reference;
     for (size_t dtypeIndex = 1; dtypeIndex < DataTypeCount; ++dtypeIndex)
     {
         const auto dtype = static_cast<DataType>(dtypeIndex);
@@ -4756,7 +4756,7 @@ TEST_CASE("DeviceMetal native reduction global stages include partial threadgrou
 {
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
-    DeviceCPU reference;
+    DeviceRef reference;
     for (size_t dtypeIndex = 1; dtypeIndex < DataTypeCount; ++dtypeIndex)
     {
         const auto dtype = static_cast<DataType>(dtypeIndex);
@@ -4882,7 +4882,7 @@ TEST_CASE("DeviceMetal native reduction logical argmax coordinates")
         device->reduce(broadcast.deviceParams(), sums.deviceParams(), ReduceOp::kSum, axis);
         device->synchronize();
         CHECK(sums.dataType() == dtype);
-        DeviceCPU reference;
+        DeviceRef reference;
         CheckVectorApproxValues(sums, TensorValue({2.0f, 16.0f, 6.0f}, {3, 1}, &reference, dtype));
     }
 }
@@ -4896,7 +4896,7 @@ TEST_CASE("DeviceMetal native reduction stays deferred and falls back with expli
         void synchronize() override { ++synchronizations; DeviceMetal::synchronize(); }
         size_t synchronizations{0};
     } device;
-    DeviceCPU reference;
+    DeviceRef reference;
     const size_t axis[] = {1};
     auto src = TensorValue({1.0f, 8.0f, 3.0f, 4.0f, 5.0f, 6.0f}, {2, 3}, &device).transpose(0, 1);
     auto dst = TensorValue(99, {3, 1}, &device, DataType::kInt32);
@@ -4913,7 +4913,7 @@ TEST_CASE("DeviceMetal native reduction stays deferred and falls back with expli
     device.synchronize();
     for (size_t i = 0; i < 3; ++i) CHECK(dst.data<int32_t>()[i] == 0);
 
-    // Non-device destinations must complete pending GPU producers before native CPU fallback.
+    // Non-device destinations must complete pending GPU producers before native Ref fallback.
     auto hostIndices = TensorValue(99, {3, 1}, &reference, DataType::kInt32);
     auto produced = src + TensorValue(1.0f, {}, &device);
     device.argmax(produced.deviceParams(), hostIndices.deviceParams(), axis);
@@ -5045,7 +5045,7 @@ TEST_CASE("DeviceMetal native reduction preserves accumulator and destination co
 {
     auto device = createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
-    DeviceCPU reference;
+    DeviceRef reference;
     const size_t axis[] = {1};
     for (auto dtype : {DataType::kFloat16, DataType::kBFloat16})
     {
@@ -5142,9 +5142,9 @@ TEST_CASE("DeviceMetal native reduction propagates max special values and retain
     CHECK(index.data<int32_t>()[0] == 1023);
 }
 
-TEST_CASE("DeviceCPU native reduction explicit mixed equal and singleton axes")
+TEST_CASE("DeviceRef native reduction explicit mixed equal and singleton axes")
 {
-    DeviceCPU device;
+    DeviceRef device;
     auto src = TensorValue({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f}, {2, 2, 2}, &device);
     const size_t mixed[] = {2, 0};
     auto dst = TensorValue(100.0f, {1, 2, 1}, &device);
@@ -5172,9 +5172,9 @@ TEST_CASE("DeviceCPU native reduction explicit mixed equal and singleton axes")
     }
 }
 
-TEST_CASE("DeviceCPU native reduction all dtypes overwrite combine and no axes")
+TEST_CASE("DeviceRef native reduction all dtypes overwrite combine and no axes")
 {
-    DeviceCPU device;
+    DeviceRef device;
     const size_t axis[] = {1};
     for (size_t i = 0; i < DataTypeCount; ++i)
     {
@@ -5223,9 +5223,9 @@ TEST_CASE("DeviceCPU native reduction all dtypes overwrite combine and no axes")
     }
 }
 
-TEST_CASE("DeviceCPU native reduction retains input precision and destination first order")
+TEST_CASE("DeviceRef native reduction retains input precision and destination first order")
 {
-    DeviceCPU device;
+    DeviceRef device;
     const size_t axis[] = {0};
     const std::pair<DataType, double> cases[] = {
         {DataType::kFloat16, 0x1p11}, {DataType::kBFloat16, 0x1p8},
@@ -5250,9 +5250,9 @@ TEST_CASE("DeviceCPU native reduction retains input precision and destination fi
     }
 }
 
-TEST_CASE("DeviceCPU native reduction layout and logical argmax coordinates")
+TEST_CASE("DeviceRef native reduction layout and logical argmax coordinates")
 {
-    DeviceCPU device;
+    DeviceRef device;
     const size_t axis[] = {1};
     auto src = TensorValue({1.0f, 8.0f, 3.0f, 4.0f, 5.0f, 6.0f}, {2, 3}, &device).transpose(0, 1);
     auto indices = TensorValue(99, {3, 1}, &device, DataType::kInt32);
@@ -5292,9 +5292,9 @@ TEST_CASE("DeviceCPU native reduction layout and logical argmax coordinates")
     }
 }
 
-TEST_CASE("DeviceCPU native reduction global axis and noaxis special value seeds")
+TEST_CASE("DeviceRef native reduction global axis and noaxis special value seeds")
 {
-    DeviceCPU device;
+    DeviceRef device;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float infinity = std::numeric_limits<float>::infinity();
     const size_t axis[] = {0};
@@ -5326,7 +5326,7 @@ TEST_CASE("DeviceCPU native reduction global axis and noaxis special value seeds
 
 TEST_CASE("Device reduction max special values agree across backends and routes")
 {
-    DeviceCPU reference;
+    DeviceRef reference;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float infinity = std::numeric_limits<float>::infinity();
     struct MaxCase
@@ -5340,7 +5340,7 @@ TEST_CASE("Device reduction max special values agree across backends and routes"
         {{-infinity, -infinity, -infinity}, -infinity}, {{-infinity, infinity, 3}, infinity},
         {{-0.0f, -0.0f, -0.0f}, -0.0f}, {{-0.0f, 0.0f, -0.0f}, 0.0f}, {{0.0f, -0.0f, -0.0f}, 0.0f}
     };
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -5405,8 +5405,8 @@ TEST_CASE("Device reduction max special values agree across backends and routes"
 
 TEST_CASE("Device reduction API executes backend layout and scalar routes")
 {
-    DeviceCPU reference;
-    for (auto type : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    DeviceRef reference;
+    for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(type);
         if (!device) continue;
@@ -5434,8 +5434,8 @@ TEST_CASE("Device reduction API executes backend layout and scalar routes")
 
 TEST_CASE("Device reductions overwrite scalars and combine destinations")
 {
-    aix::DeviceCPU refDevice;
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    aix::DeviceRef refDevice;
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = aix::createDevice(deviceType);
         if (!device) continue;
@@ -5480,7 +5480,7 @@ TEST_CASE("Device reductions overwrite scalars and combine destinations")
 
 TEST_CASE("Device reduction shape lowering preserves source layouts")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = aix::createDevice(deviceType);
         if (!device) continue;
@@ -5568,7 +5568,7 @@ TEST_CASE("DeviceMetal empty storage retains zero logical size with valid alloca
 
 TEST_CASE("Device reduction empty axes are global and accumulation is opt in")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = createDevice(deviceType);
         if (!device) continue;
@@ -5598,7 +5598,7 @@ TEST_CASE("Device reduction empty axes are global and accumulation is opt in")
 
 TEST_CASE("Device argmax and argmaxMask overwrite indices and complete masks")
 {
-    for (auto deviceType : {DeviceType::kCPU, DeviceType::kGPU_METAL})
+    for (auto deviceType : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto device = aix::createDevice(deviceType);
         if (!device) continue;
@@ -5682,9 +5682,9 @@ TEST_CASE("Device argmax and argmaxMask overwrite indices and complete masks")
 }
 
 
-TEST_CASE("Device Float64 shape reductions and argmax use CPU fallback")
+TEST_CASE("Device Float64 shape reductions and argmax use Ref fallback")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto device = aix::createDevice(DeviceType::kGPU_METAL);
     if (!device) return;
     auto src = TensorValue({1.0, 5.0, 5.0, 4.0, 4.0, 3.0}, {2, 3}, &refDevice, DataType::kFloat64);
@@ -5718,9 +5718,9 @@ TEST_CASE("Device Float64 shape reductions and argmax use CPU fallback")
 
 TEST_CASE("Device reduceTo exact sums across backends")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
     auto deviceTypes = testDeviceTypes;
-    deviceTypes.insert(deviceTypes.begin(), DeviceType::kCPU);
+    deviceTypes.insert(deviceTypes.begin(), DeviceType::kRef);
     const std::array<float, 6> values = {1, 2, 3, 4, 5, 6};
     // Include the initial destination value of one in each independently known sum.
     const std::pair<Shape, std::vector<float>> cases[] = {
@@ -5764,7 +5764,7 @@ TEST_CASE("Device reduceTo exact sums across backends")
 
 TEST_CASE("Device reduceTo low-precision accumulation regression")
 {
-    aix::DeviceCPU refDevice;
+    aix::DeviceRef refDevice;
 
     // Minimized from seed 0, trial 92 of the old randomized test. For column 0,
     // sequential Float16 accumulation gave -0.66015625; Metal gave -0.65966796875.
@@ -5816,7 +5816,7 @@ TEST_CASE("Device reduceTo error bound remains sensitive to incorrect sums")
 }
 
 
-TEST_CASE("DeviceCPU Tests - maxTo")
+TEST_CASE("DeviceRef Tests - maxTo")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -5835,7 +5835,7 @@ TEST_CASE("DeviceCPU Tests - maxTo")
 }
 
 
-TEST_CASE("DeviceCPU Tests - indexSelect")
+TEST_CASE("DeviceRef Tests - indexSelect")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -5854,7 +5854,7 @@ TEST_CASE("DeviceCPU Tests - indexSelect")
 }
 
 
-TEST_CASE("DeviceCPU Tests - indexAdd")
+TEST_CASE("DeviceRef Tests - indexAdd")
 {
     // For each available devices, tests add operation.
     for (auto deviceType : testDeviceTypes)
@@ -5873,7 +5873,7 @@ TEST_CASE("DeviceCPU Tests - indexAdd")
 }
 
 
-TEST_CASE("DeviceCPU Tests - batch compute")
+TEST_CASE("DeviceRef Tests - batch compute")
 {
     // If a device uses an advanced command queuing method, subsequent commands should be executed properly once the
     // synchronize method is called.
@@ -6277,7 +6277,7 @@ TEST_CASE("DeviceCPU Tests - batch compute")
 }
 
 
-TEST_CASE("DeviceCPU Tests - long command batch queue")
+TEST_CASE("DeviceRef Tests - long command batch queue")
 {
     for (auto deviceType : testDeviceTypes)
     {
@@ -6302,7 +6302,7 @@ TEST_CASE("DeviceCPU Tests - long command batch queue")
 }
 
 
-TEST_CASE("DeviceCPU Tests - loop without sync")
+TEST_CASE("DeviceRef Tests - loop without sync")
 {
     constexpr int kNumSamples  = 4;
     constexpr int kNumInputs   = 2;

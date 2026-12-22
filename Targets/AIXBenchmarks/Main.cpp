@@ -348,7 +348,7 @@ int main(int argc, const char* argv[])
         list                List test names.
 
         --file=<name>       YAML file that stores benchmark results.
-        --device=<name>     Device Type: CPU|MCS.  [default: CPU]
+        --device=<name>     Device Type: Ref|MCS.  [default: Ref]
         --testName=<name>   Unique test name to run. (Could be multiple)
                             (i.e. --testName=matmul1 --testName=matmul2)
         --filter=<pattern>  Filter test names with wildcards.
@@ -380,13 +380,13 @@ int main(int argc, const char* argv[])
             return -1;
         }
 
-        auto deviceTypeStr = args["--device"] ? args["--device"].asString() : "CPU";
-        if (deviceTypeStr != "CPU" && deviceTypeStr != "MCS")
+        auto deviceTypeStr = args["--device"] ? args["--device"].asString() : "Ref";
+        if (deviceTypeStr != "Ref" && deviceTypeStr != "MCS")
         {
             std::cerr << "Unknown device type: " << deviceTypeStr << std::endl;
             return -1;
         }
-        aix::DeviceType deviceType = aix::DeviceType::kCPU;
+        aix::DeviceType deviceType = aix::DeviceType::kRef;
         if (deviceTypeStr == "MCS")
             deviceType = aix::DeviceType::kGPU_METAL;
 
