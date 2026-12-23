@@ -30,7 +30,8 @@ struct DeviceTensorParams;
 
 enum class ReduceOp
 {
-    kSum, kMax
+    kSum,
+    kMax
 };
 
 class Device
@@ -45,7 +46,7 @@ public:
 
     virtual void* allocate(size_t size) = 0;
     virtual void* allocate(size_t size, DataType dtype) = 0;
-    virtual void deallocate(void * memory) = 0;
+    virtual void deallocate(void* memory) = 0;
 
     virtual void add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result) = 0;
     virtual void sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result) = 0;
@@ -73,8 +74,8 @@ public:
                         std::span<const size_t> axes = {}) = 0;
     virtual void argmaxMask(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                             std::span<const size_t> axes = {}) = 0;
-    virtual void sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                          size_t dim, size_t start, size_t end, size_t step) = 0;
+    virtual void sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim, size_t start,
+                          size_t end, size_t step) = 0;
     virtual void tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal) = 0;
     virtual void triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal) = 0;
     virtual void indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,
@@ -86,4 +87,4 @@ public:
     virtual void synchronize() = 0;
 };
 
-}   // aix namespace
+} // namespace aix

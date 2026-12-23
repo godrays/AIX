@@ -12,19 +12,17 @@
 // External includes
 // System includes
 
-
 // --------------------------------------------------------------------------------
 // FUSE CHAIN CONTIGUOUS
 // --------------------------------------------------------------------------------
 
-template<aix::DataType dataType, size_t elementCount>
-class BenchmarkTensorFuseChainContig : public BenchmarkBase
+template <aix::DataType dataType, size_t elementCount> class BenchmarkTensorFuseChainContig : public BenchmarkBase
 {
 public:
     void setup(const AIXBenchmarkConfigs& configs) final
     {
         m_device = aix::createDevice(configs.deviceType);
-        aix::TensorOptions opt = { .m_dtype=dataType, .m_device=m_device.get() };
+        aix::TensorOptions opt = {.m_dtype = dataType, .m_device = m_device.get()};
         m_t1 = aix::randn({1, elementCount}, opt);
         m_t2 = aix::randn({1, elementCount}, opt);
         m_t3 = aix::randn({1, elementCount}, opt);
@@ -45,22 +43,21 @@ public:
     }
 
 private:
-    aix::Tensor  m_t1, m_t2, m_t3, m_t4;
-    std::unique_ptr<aix::Device>  m_device;
+    aix::Tensor m_t1, m_t2, m_t3, m_t4;
+    std::unique_ptr<aix::Device> m_device;
 };
 
 // --------------------------------------------------------------------------------
 // FUSE DUAL CHAIN CONTIGUOUS
 // --------------------------------------------------------------------------------
 
-template<aix::DataType dataType, size_t elementCount>
-class BenchmarkTensorFuseDualChainContig : public BenchmarkBase
+template <aix::DataType dataType, size_t elementCount> class BenchmarkTensorFuseDualChainContig : public BenchmarkBase
 {
 public:
     void setup(const AIXBenchmarkConfigs& configs) final
     {
         m_device = aix::createDevice(configs.deviceType);
-        aix::TensorOptions opt = { .m_dtype=dataType, .m_device=m_device.get() };
+        aix::TensorOptions opt = {.m_dtype = dataType, .m_device = m_device.get()};
         m_a1 = aix::randn({1, elementCount}, opt);
         m_a2 = aix::randn({1, elementCount}, opt);
         m_a3 = aix::randn({1, elementCount}, opt);
@@ -74,8 +71,10 @@ public:
 
     void run(const AIXBenchmarkConfigs&) final
     {
-        auto t1 = (((((m_a1 + m_a2) - m_a3) * ((m_a1 + m_a2) - m_a3)) + 1.0f) / (m_a4 + 10.0f)).log().exp().sin().tanh();
-        auto t2 = (((((m_b1 + m_b2) - m_b3) * ((m_b1 + m_b2) - m_b3)) + 1.0f) / (m_b4 + 10.0f)).log().exp().sin().tanh();
+        auto
+            t1 = (((((m_a1 + m_a2) - m_a3) * ((m_a1 + m_a2) - m_a3)) + 1.0f) / (m_a4 + 10.0f)).log().exp().sin().tanh();
+        auto
+            t2 = (((((m_b1 + m_b2) - m_b3) * ((m_b1 + m_b2) - m_b3)) + 1.0f) / (m_b4 + 10.0f)).log().exp().sin().tanh();
         m_device->synchronize();
     }
 
@@ -86,23 +85,22 @@ public:
     }
 
 private:
-    aix::Tensor  m_a1, m_a2, m_a3, m_a4;
-    aix::Tensor  m_b1, m_b2, m_b3, m_b4;
-    std::unique_ptr<aix::Device>  m_device;
+    aix::Tensor m_a1, m_a2, m_a3, m_a4;
+    aix::Tensor m_b1, m_b2, m_b3, m_b4;
+    std::unique_ptr<aix::Device> m_device;
 };
 
 // --------------------------------------------------------------------------------
 // FUSE CHAIN STRIDED
 // --------------------------------------------------------------------------------
 
-template<aix::DataType dataType, size_t rows, size_t cols>
-class BenchmarkTensorFuseChainStrided : public BenchmarkBase
+template <aix::DataType dataType, size_t rows, size_t cols> class BenchmarkTensorFuseChainStrided : public BenchmarkBase
 {
 public:
     void setup(const AIXBenchmarkConfigs& configs) final
     {
         m_device = aix::createDevice(configs.deviceType);
-        aix::TensorOptions opt = { .m_dtype=dataType, .m_device=m_device.get() };
+        aix::TensorOptions opt = {.m_dtype = dataType, .m_device = m_device.get()};
         m_transposed = aix::randn({cols, rows}, opt).transpose(0, 1);
         m_sliced = aix::randn({rows, cols * 2}, opt).slice(1, 0, static_cast<ssize_t>(cols * 2), 2);
         m_broadcasted = aix::randn({rows, 1}, opt).broadcastTo({rows, cols});
@@ -112,8 +110,14 @@ public:
 
     void run(const AIXBenchmarkConfigs&) final
     {
-        auto t = (((((m_transposed + m_sliced) - m_broadcasted) * (((m_transposed + m_sliced) - m_broadcasted) + 1.0f)) + 1.0f)
-                  / (m_divisor + 10.0f)).log().exp().sin().tanh();
+        auto t = (((((m_transposed + m_sliced) - m_broadcasted) *
+                    (((m_transposed + m_sliced) - m_broadcasted) + 1.0f)) +
+                   1.0f) /
+                  (m_divisor + 10.0f))
+                     .log()
+                     .exp()
+                     .sin()
+                     .tanh();
         m_device->synchronize();
     }
 
@@ -124,22 +128,21 @@ public:
     }
 
 private:
-    aix::Tensor  m_transposed, m_sliced, m_broadcasted, m_divisor;
-    std::unique_ptr<aix::Device>  m_device;
+    aix::Tensor m_transposed, m_sliced, m_broadcasted, m_divisor;
+    std::unique_ptr<aix::Device> m_device;
 };
 
 // --------------------------------------------------------------------------------
 // FUSE ADAM OPTIMIZER STEP (4 PARAMETERS)
 // --------------------------------------------------------------------------------
 
-template<aix::DataType dataType, size_t elementCount>
-class BenchmarkTensorFuseAdamF324P : public BenchmarkBase
+template <aix::DataType dataType, size_t elementCount> class BenchmarkTensorFuseAdamF324P : public BenchmarkBase
 {
 public:
     void setup(const AIXBenchmarkConfigs& configs) final
     {
         m_device = aix::createDevice(configs.deviceType);
-        aix::TensorOptions opt = { .m_dtype=dataType, .m_device=m_device.get() };
+        aix::TensorOptions opt = {.m_dtype = dataType, .m_device = m_device.get()};
 
         constexpr size_t kNumParams = 4;
         m_params.resize(kNumParams);
@@ -168,9 +171,9 @@ public:
     {
         for (size_t i = 0; i < m_params.size(); ++i)
         {
-            aix::TensorValue & grad = m_grads[i].value();
-            aix::TensorValue & m = m_m[i];
-            aix::TensorValue & v = m_v[i];
+            aix::TensorValue& grad = m_grads[i].value();
+            aix::TensorValue& m = m_m[i];
+            aix::TensorValue& v = m_v[i];
 
             m = m_beta1 * m + float(1.0 - m_beta1) * grad;
             v = m_beta2 * v + float(1.0 - m_beta2) * grad * grad;
@@ -191,16 +194,16 @@ public:
     }
 
 private:
-    std::vector<aix::Tensor>             m_params;
-    std::vector<aix::Tensor>             m_grads;
-    std::vector<aix::TensorValue>        m_m;
-    std::vector<aix::TensorValue>        m_v;
-    float                           m_beta1{};
-    float                           m_beta2{};
-    float                           m_lr{};
-    float                           m_epsilon{};
-    size_t                          m_timestep{};
-    std::unique_ptr<aix::Device>    m_device;
+    std::vector<aix::Tensor> m_params;
+    std::vector<aix::Tensor> m_grads;
+    std::vector<aix::TensorValue> m_m;
+    std::vector<aix::TensorValue> m_v;
+    float m_beta1{};
+    float m_beta2{};
+    float m_lr{};
+    float m_epsilon{};
+    size_t m_timestep{};
+    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkTensorFuseChainContigF3210M = BenchmarkTensorFuseChainContig<aix::DataType::kFloat32, 10000000>;

@@ -16,10 +16,9 @@
 #include <cstddef>
 #include <memory>
 
-
 namespace aix
 {
 
 std::unique_ptr<aix::Device> createDevice(aix::DeviceType type, size_t deviceIndex = 0);
 
-}   // aix namespace
+} // namespace aix

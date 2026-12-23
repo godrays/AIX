@@ -15,6 +15,7 @@
 
 // This application shows how to use sequential module to build a neural network with other modules easily.
 
+// clang-format off
 int main()
 {
     constexpr int kNumSamples  = 4;
@@ -49,7 +50,7 @@ int main()
                                 1.0,
                                 0.0}, {kNumSamples, kNumTargets}).to(refDevice);
 
-     // Define a loss function and an optimizer.
+    // Define a loss function and an optimizer.
     aix::optim::Adam optimizer(model.parameters(), kLearningRate);
 
     auto lossFunc = aix::nn::MSELoss();
@@ -73,7 +74,7 @@ int main()
 
         // Log loss value.
         if (epoch % kLogInterval == 0 || loss.value().item<float>() <= kLossThreshold)
-            std::cout << "Epoch: " << epoch << " Loss = " << loss.value().item<float>()<< std::endl << std::flush;
+            std::cout << "Epoch: " << epoch << " Loss = " << loss.value().item<float>() << std::endl << std::flush;
 
         // Stop training process when loss is lower than the threshold.
         if (loss.value().item<float>() <= kLossThreshold)
@@ -83,7 +84,7 @@ int main()
 
     auto timeEnd = std::chrono::steady_clock::now();
     auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
-    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration/double(epoch) << " ms\n";
+    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration / double(epoch) << " ms\n";
 
     // Final predictions after training the neural network model.
     // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
@@ -95,3 +96,4 @@ int main()
 
     return 0;
 }
+// clang-format on

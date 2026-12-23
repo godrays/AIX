@@ -16,7 +16,6 @@
 
 using namespace aix;
 
-
 TEST_CASE("Activation Func - Softmax")
 {
     SUBCASE("Scalar")
@@ -48,7 +47,7 @@ TEST_CASE("Activation Func - Softmax")
 
     SUBCASE("1x1 dimension")
     {
-        auto input = tensor({0.5}, Shape{1,1});
+        auto input = tensor({0.5}, Shape{1, 1});
         auto result = nn::Softmax().forward(input);
         CHECK(result.shape() == input.shape());
         CHECK(result.sum().value().item<float>() == doctest::Approx(1.0));
@@ -57,7 +56,7 @@ TEST_CASE("Activation Func - Softmax")
 
     SUBCASE("2x2 dimension")
     {
-        auto input = tensor({1.0, 2.0, 3.0, 4.0}, Shape{2,2});
+        auto input = tensor({1.0, 2.0, 3.0, 4.0}, Shape{2, 2});
         auto result = nn::Softmax().forward(input);
         CHECK(result.shape() == input.shape());
         CHECK(result.sum().value().item<float>() == doctest::Approx(2.0));
@@ -66,7 +65,6 @@ TEST_CASE("Activation Func - Softmax")
 
     // Note: Results are consistent with those from PyTorch.
 }
-
 
 TEST_CASE("Activation Func - LogSoftmax")
 {

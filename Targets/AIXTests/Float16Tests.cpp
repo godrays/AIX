@@ -14,9 +14,7 @@
 // System includes
 #include <sstream>
 
-
 using namespace aix;
-
 
 TEST_CASE("float16_t Tests")
 {
@@ -113,10 +111,10 @@ TEST_CASE("float16_t Tests")
     SUBCASE("Increment and Decrement Operators")
     {
         float16_t f1(1.0f);
-        
+
         f1++;
         CHECK(f1.toFloat32() == doctest::Approx(2.0f));
-        
+
         ++f1;
         CHECK(f1.toFloat32() == doctest::Approx(3.0f));
 
@@ -155,7 +153,7 @@ TEST_CASE("float16_t Tests")
 
         CHECK(inf.raw() == 0x7C00);
         CHECK(ninf.raw() == 0xFC00);
-        CHECK(inf.toFloat32()  == std::numeric_limits<float>::infinity());
+        CHECK(inf.toFloat32() == std::numeric_limits<float>::infinity());
         CHECK(ninf.toFloat32() == -std::numeric_limits<float>::infinity());
         CHECK(std::isnan(nan.toFloat32()));
         CHECK(std::isnan(posNan.toFloat32()));
@@ -193,7 +191,6 @@ TEST_CASE("float16_t Tests")
         CHECK(std::numeric_limits<float16_t>::lowest().raw() == 0xFBFF);
     }
 }
-
 
 TEST_CASE("bfloat16_t Tests")
 {
@@ -319,7 +316,7 @@ TEST_CASE("bfloat16_t Tests")
         auto trickyNaN = std::bit_cast<float>(uint32_t{0x7FFF8001u});
         bfloat16_t roundedNaN(trickyNaN);
 
-        CHECK(inf.toFloat32()  == std::numeric_limits<float>::infinity());
+        CHECK(inf.toFloat32() == std::numeric_limits<float>::infinity());
         CHECK(ninf.toFloat32() == -std::numeric_limits<float>::infinity());
         CHECK(std::isnan(nan.toFloat32()));
         CHECK(std::isnan(roundedNaN.toFloat32()));

@@ -32,7 +32,6 @@
 
 using namespace aix;
 
-
 namespace
 {
 
@@ -65,8 +64,8 @@ constexpr auto kSquareSource = R"metal(
 
 bool canDispatchSquare(const Tensor& x)
 {
-    return x.device()->type() == DeviceType::kGPU_METAL && x.value().isContiguous() &&
-           x.value().size() > 0 && (x.dataType() == DataType::kFloat32 || x.dataType() == DataType::kFloat16);
+    return x.device()->type() == DeviceType::kGPU_METAL && x.value().isContiguous() && x.value().size() > 0 &&
+           (x.dataType() == DataType::kFloat32 || x.dataType() == DataType::kFloat16);
 }
 
 Tensor dispatchSquare(std::span<const Tensor> inputs, const metal::Kernel& f32, const metal::Kernel& f16)
@@ -128,11 +127,17 @@ struct CustomGradFixture
     {
         switch (value.dataType())
         {
-            case DataType::kFloat64: return value.data<double>()[i];
-            case DataType::kFloat32: return value.data<float>()[i];
-            case DataType::kFloat16: return value.data<float16_t>()[i].toFloat32();
-            case DataType::kBFloat16: return value.data<bfloat16_t>()[i].toFloat32();
-            default: FAIL("Unexpected custom gradient dtype"); return 0.;
+            case DataType::kFloat64:
+                return value.data<double>()[i];
+            case DataType::kFloat32:
+                return value.data<float>()[i];
+            case DataType::kFloat16:
+                return value.data<float16_t>()[i].toFloat32();
+            case DataType::kBFloat16:
+                return value.data<bfloat16_t>()[i].toFloat32();
+            default:
+                FAIL("Unexpected custom gradient dtype");
+                return 0.;
         }
     }
 
@@ -172,19 +177,28 @@ void forCustomGradTypes(auto test)
         REQUIRE(backend->type() == type);
         CAPTURE(backend->name());
         constexpr std::pair<DataType, double> types[]{
-            {DataType::kFloat64, 1e-9}, {DataType::kFloat32, 1e-5},
-            {DataType::kFloat16, 1e-2}, {DataType::kBFloat16, 3e-2},
+            {DataType::kFloat64, 1e-9},
+            {DataType::kFloat32, 1e-5},
+            {DataType::kFloat16, 1e-2},
+            {DataType::kBFloat16, 3e-2},
         };
         for (const auto [dtype, tolerance] : types)
         {
-            if (type == DeviceType::kGPU_METAL && dtype == DataType::kFloat64) continue;
+            if (type == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
+                continue;
             CAPTURE(static_cast<int>(dtype));
             test(CustomGradFixture{device(backend).dtype(dtype), tolerance});
         }
     };
-    SUBCASE("Ref") { run(DeviceType::kRef); }
+    SUBCASE("Ref")
+    {
+        run(DeviceType::kRef);
+    }
 #if defined(__APPLE__) && defined(__arm64__)
-    SUBCASE("Metal") { run(DeviceType::kGPU_METAL); }
+    SUBCASE("Metal")
+    {
+        run(DeviceType::kGPU_METAL);
+    }
 #endif
 }
 
@@ -205,7 +219,8 @@ void checkSavedView(const Tensor& handle, const Tensor& original, bool recorded,
     CHECK(handle.shape() == original.shape());
     CHECK(handle.dataType() == original.dataType());
     CHECK(handle.device() == original.device());
-    if (!recorded) CHECK(detail::GradAccess::node(handle)->m_inputs.empty());
+    if (!recorded)
+        CHECK(detail::GradAccess::node(handle)->m_inputs.empty());
 }
 
 TensorList freshSplit(Tensors a, ssize_t first)
@@ -220,8 +235,7 @@ struct CallbackError : std::runtime_error
     using std::runtime_error::runtime_error;
 };
 
-}  // namespace
-
+} // namespace
 
 TEST_CASE("Extension - custom operation rejects undefined inputs and non-fresh outputs")
 {
@@ -234,7 +248,6 @@ TEST_CASE("Extension - custom operation rejects undefined inputs and non-fresh o
     CHECK_THROWS_AS(customOp({x}, [](auto) { return ones({2}, requireGrad(true)); }, backward), std::invalid_argument);
 }
 
-
 TEST_CASE("Extension - custom operation square matches built-in multiplication")
 {
     auto x = tensor({-2.f, 0.f, 0.5f, 3.f}, requireGrad(true));
@@ -244,13 +257,13 @@ TEST_CASE("Extension - custom operation square matches built-in multiplication")
     CheckVectorApproxValues(x.grad(), tensor({-2.f, 0.f, -1.f, -12.f}).value());
 }
 
-
 TEST_CASE("Extension - custom operation square receives a Float16 gradient from mixed-precision cat")
 {
     for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
-        if (!backend) continue;
+        if (!backend)
+            continue;
         auto x = tensor({1.f, 2.f, 3.f}, device(backend).dtype(DataType::kFloat16).requireGrad(true));
         auto y = cat({ones({1}, device(backend)), square(x)}, 0);
         REQUIRE(y.dataType() == DataType::kFloat32);
@@ -259,13 +272,13 @@ TEST_CASE("Extension - custom operation square receives a Float16 gradient from 
     }
 }
 
-
 TEST_CASE("Extension - custom operation trains with SGD against a built-in operation on Ref")
 {
     for (auto type : {DeviceType::kRef, DeviceType::kGPU_METAL})
     {
         auto backend = createDevice(type);
-        if (!backend) continue;
+        if (!backend)
+            continue;
         auto weight = tensor(1.f, device(backend).requireGrad(true));
         auto reference = tensor(1.f, requireGrad(true));
         optim::SGD optimizer(std::vector<Tensor>{weight, reference}, 0.02f);
@@ -289,12 +302,12 @@ TEST_CASE("Extension - custom operation trains with SGD against a built-in opera
     }
 }
 
-
 #if defined(__APPLE__) && defined(__arm64__)
 TEST_CASE("DeviceMetal custom operation specializes square shaders and reuses pipelines")
 {
     auto gpu = createDevice(DeviceType::kGPU_METAL);
-    if (!gpu) return;
+    if (!gpu)
+        return;
     auto& backend = dynamic_cast<metal::DeviceMetal&>(*gpu);
     CHECK(backend.customPipelineCount() == 0);
     size_t pipelines = 0;
@@ -326,11 +339,11 @@ TEST_CASE("DeviceMetal custom operation specializes square shaders and reuses pi
     }
 }
 
-
 TEST_CASE("DeviceMetal custom operation handles strided inputs and broadcast or strided seeds")
 {
     auto gpu = createDevice(DeviceType::kGPU_METAL);
-    if (!gpu) return;
+    if (!gpu)
+        return;
     auto& backend = dynamic_cast<metal::DeviceMetal&>(*gpu);
     auto x = tensor({1.f, 2.f, 3.f, 4.f, 5.f, 6.f}, {2, 3}, device(gpu).requireGrad(true));
     auto transposed = square(x.transpose(0, 1));
@@ -351,7 +364,6 @@ TEST_CASE("DeviceMetal custom operation handles strided inputs and broadcast or 
 }
 #endif
 
-
 TEST_CASE("Autograd custom - square records connected input and seed VJPs")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -366,25 +378,27 @@ TEST_CASE("Autograd custom - square records connected input and seed VJPs")
         const auto y = square(x);
         f.check(y, {}, {9});
 #if defined(__APPLE__) && defined(__arm64__)
-        if (gpu) CHECK(gpu->customPipelineCount() == before + kernels);
+        if (gpu)
+            CHECK(gpu->customPipelineCount() == before + kernels);
 #endif
         f.check(grad(y, x, d), {}, {12});
 #if defined(__APPLE__) && defined(__arm64__)
-        if (gpu) CHECK(gpu->customPipelineCount() == before + 2 * kernels);
+        if (gpu)
+            CHECK(gpu->customPipelineCount() == before + 2 * kernels);
 #endif
         const auto g = grad(y, x, d, createGraph(true));
         REQUIRE(g.isRequireGrad());
         f.check(g, {}, {12});
         const auto vjp = grad(g, {x, d}, h);
         REQUIRE(vjp.size() == 2);
-        f.check(vjp[0], {}, {20});  // 2*d*h
-        f.check(vjp[1], {}, {30});  // 2*x*h
+        f.check(vjp[0], {}, {20}); // 2*d*h
+        f.check(vjp[1], {}, {30}); // 2*x*h
 #if defined(__APPLE__) && defined(__arm64__)
-        if (gpu) CHECK(gpu->customPipelineCount() == before + 2 * kernels);
+        if (gpu)
+            CHECK(gpu->customPipelineCount() == before + 2 * kernels);
 #endif
     });
 }
-
 
 TEST_CASE("Autograd custom - composed square differentiates through fourth order")
 {
@@ -405,7 +419,6 @@ TEST_CASE("Autograd custom - composed square differentiates through fourth order
     });
 }
 
-
 TEST_CASE("Autograd custom - callback gets detached views and retained optional inputs")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -418,7 +431,8 @@ TEST_CASE("Autograd custom - callback gets detached views and retained optional 
         weight.retainGrad();
         int forwards = 0, backwards = 0;
         Tensor y;
-        y = Tensor::customOp({view, weight, ignored}, [&](Tensors a)
+        y = Tensor::customOp({view, weight, ignored},
+                             [&](Tensors a)
         {
             ++forwards;
             checkCustomMode(false, false);
@@ -460,7 +474,6 @@ TEST_CASE("Autograd custom - callback gets detached views and retained optional 
     });
 }
 
-
 TEST_CASE("Autograd custom - input vectors and subspans can expire before backward")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -476,8 +489,8 @@ TEST_CASE("Autograd custom - input vectors and subspans can expire before backwa
         TensorList outputs;
         {
             const TensorList inputs{Tensor{}, w, x};
-            outputs = Tensor::customOp(Tensors{inputs}.subspan(1),
-                [&](Tensors a) { return TensorList{multiply(a)}; }, gradfuncs::mul);
+            outputs = Tensor::customOp(Tensors{inputs}.subspan(1), [&](Tensors a) { return TensorList{multiply(a)}; },
+                                       gradfuncs::mul);
         }
         REQUIRE(outputs.size() == 1);
         outputs[0].backward();
@@ -485,7 +498,6 @@ TEST_CASE("Autograd custom - input vectors and subspans can expire before backwa
         f.check(w.grad(), {}, {2});
     });
 }
-
 
 TEST_CASE("Autograd custom - single Tensor and singleton list share the same backward callback")
 {
@@ -545,7 +557,6 @@ TEST_CASE("Autograd custom - single Tensor and singleton list share the same bac
     });
 }
 
-
 TEST_CASE("Autograd custom - unequal split keeps ordered slots and survives dropping sibling zero")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -556,7 +567,8 @@ TEST_CASE("Autograd custom - unequal split keeps ordered slots and survives drop
         int forwards = 0, backwards = 0;
         const auto split = [&](const Tensor& input)
         {
-            return customOp({input}, [&](Tensors a)
+            return customOp({input},
+                            [&](Tensors a)
             {
                 ++forwards;
                 checkCustomMode(false, false);
@@ -585,10 +597,14 @@ TEST_CASE("Autograd custom - unequal split keeps ordered slots and survives drop
                     CHECK_FALSE(g.outputs[i].isRequireGrad());
                     CHECK_FALSE(g.gradOutputs[i].isRequireGrad());
                 }
-                if (backwards == 1) f.check(g.gradOutputs[1], {3}, {0, 0, 0}, true);
-                if (backwards == 2) f.check(g.gradOutputs[0], {1}, {5}, true);
-                if (backwards == 3) f.check(g.gradOutputs[0], {1}, {10}, true);
-                if (backwards == 4) f.check(g.gradOutputs[0], {1}, {0}, true);
+                if (backwards == 1)
+                    f.check(g.gradOutputs[1], {3}, {0, 0, 0}, true);
+                if (backwards == 2)
+                    f.check(g.gradOutputs[0], {1}, {5}, true);
+                if (backwards == 3)
+                    f.check(g.gradOutputs[0], {1}, {10}, true);
+                if (backwards == 4)
+                    f.check(g.gradOutputs[0], {1}, {0}, true);
                 return {cat({g.gradOutputs[0], g.gradOutputs[1]}, 0)};
             });
         };
@@ -620,7 +636,7 @@ TEST_CASE("Autograd custom - unequal split keeps ordered slots and survives drop
         f.check(targets[0], {1}, {0}, true);
         f.check(targets[1], {3}, {6, 7, 8}, true);
         CHECK(&targets[1].value() == &targets[2].value());
-        CHECK(backwards == 2);  // No call for target-only paths.
+        CHECK(backwards == 2); // No call for target-only paths.
         const auto combined = grad({s[0], s[1], s[0]}, {s[1], x, s[0]}, {d0, d1, d0});
         REQUIRE(combined.size() == 3);
         f.check(combined[0], {3}, {6, 7, 8}, true);
@@ -647,7 +663,6 @@ TEST_CASE("Autograd custom - unequal split keeps ordered slots and survives drop
     });
 }
 
-
 TEST_CASE("Autograd custom - shared square and split run once in either branch order")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -661,16 +676,17 @@ TEST_CASE("Autograd custom - shared square and split run once in either branch o
                 const auto x = tensor({1.f, 2.f, 3.f, 4.f}, f.tracked());
                 int squareCalls = 0, splitCalls = 0;
                 const auto u = customSquare ? customOp({x, x}, [](Tensors a) { return a[0] * a[1]; },
-                    [&](const GradInputs& g)
-                    {
-                        ++squareCalls;
-                        REQUIRE(g.inputs.size() == 2);
-                        REQUIRE(g.needsGrad.size() == 2);
-                        CHECK(g.needsGrad[0] == 1);
-                        CHECK(g.needsGrad[1] == 1);
-                        CHECK(g.inputs[0].value().storage() == g.inputs[1].value().storage());
-                        return gradfuncs::mul(g);
-                    }) : x * x;
+                                                       [&](const GradInputs& g)
+                {
+                    ++squareCalls;
+                    REQUIRE(g.inputs.size() == 2);
+                    REQUIRE(g.needsGrad.size() == 2);
+                    CHECK(g.needsGrad[0] == 1);
+                    CHECK(g.needsGrad[1] == 1);
+                    CHECK(g.inputs[0].value().storage() == g.inputs[1].value().storage());
+                    return gradfuncs::mul(g);
+                })
+                                            : x * x;
                 auto s = customOp({u}, [](Tensors a) { return freshSplit(a, 2); }, [&](const GradInputs& g)
                 {
                     ++splitCalls;
@@ -713,7 +729,6 @@ TEST_CASE("Autograd custom - shared square and split run once in either branch o
     });
 }
 
-
 TEST_CASE("Autograd custom - recorded split and unequal cat retain higher derivative paths")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -738,40 +753,39 @@ TEST_CASE("Autograd custom - recorded split and unequal cat retain higher deriva
         CHECK(splitCalls == 1);
         f.check(dx, {4}, {2, 4, 6, 8});
         const auto v = tensor({5.f, 6.f, 7.f, 8.f}, f.options);
-        f.check(grad(dx, x, v), {4}, {10, 12, 14, 16});  // 2*v
+        f.check(grad(dx, x, v), {4}, {10, 12, 14, 16}); // 2*v
         CHECK(splitCalls == 2);
 
         const auto a = tensor({1.f}, tracked), b = tensor({2.f, 3.f}, tracked);
         const auto c = tensor({4.f, 5.f, 6.f}, tracked);
         const auto y = customOp({a, b, c}, [](Tensors in) { return cat(TensorList(in.begin(), in.end()), 0); },
-            [&](const GradInputs& g)
+                                [&](const GradInputs& g)
+        {
+            ++catCalls;
+            REQUIRE(g.needsGrad.size() == 3);
+            CHECK(g.needsGrad[0] == 1);
+            CHECK(g.needsGrad[1] == (catCalls == 1 ? 0 : 1));
+            CHECK(g.needsGrad[2] == (catCalls == 1 ? 0 : 1));
+            if (catCalls == 1)
             {
-                ++catCalls;
-                REQUIRE(g.needsGrad.size() == 3);
-                CHECK(g.needsGrad[0] == 1);
-                CHECK(g.needsGrad[1] == (catCalls == 1 ? 0 : 1));
-                CHECK(g.needsGrad[2] == (catCalls == 1 ? 0 : 1));
-                if (catCalls == 1)
-                {
-                    checkSavedView(g.inputs[0], a, true, true);
-                    checkSavedView(g.inputs[1], b, true, true);
-                    checkSavedView(g.inputs[2], c, true, true);
-                }
-                return gradfuncs::cat(g, 0);
-            });
+                checkSavedView(g.inputs[0], a, true, true);
+                checkSavedView(g.inputs[1], b, true, true);
+                checkSavedView(g.inputs[2], c, true, true);
+            }
+            return gradfuncs::cat(g, 0);
+        });
         f.check(y, {6}, {1, 2, 3, 4, 5, 6});
         const auto da = grad((y * y).sum(), a, createGraph(true));
         CHECK(catCalls == 1);
         f.check(da, {1}, {2});
         const auto next = grad(da, {a, b, c}, tensor({7.f}, f.options));
         REQUIRE(next.size() == 3);
-        f.check(next[0], {1}, {14});  // 2*v
+        f.check(next[0], {1}, {14}); // 2*v
         f.check(next[1], {2}, {0, 0}, true);
         f.check(next[2], {3}, {0, 0, 0}, true);
         CHECK(catCalls == 2);
     });
 }
-
 
 TEST_CASE("Autograd custom - a dropped sibling stays connected without an ownership cycle")
 {
@@ -789,10 +803,8 @@ TEST_CASE("Autograd custom - a dropped sibling stays connected without an owners
             const auto d = onesLike(x, true);
             input = x.value().storage();
             seed = d.value().storage();
-            auto s = customOp({x}, [](Tensors a)
-            {
-                return TensorList{a[0] * a[0], a[0] + zerosLike(a[0])};
-            }, [&, token](const GradInputs& g) -> TensorList
+            auto s = customOp({x}, [](Tensors a) { return TensorList{a[0] * a[0], a[0] + zerosLike(a[0])}; },
+                              [&, token](const GradInputs& g) -> TensorList
             {
                 ++calls;
                 CHECK(*token == 42);
@@ -841,7 +853,6 @@ TEST_CASE("Autograd custom - a dropped sibling stays connected without an owners
     });
 }
 
-
 TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixed sibling metadata")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -851,9 +862,7 @@ TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixe
         const auto x = tensor({1.f, 2.f, 3.f, 4.f}, f.tracked());
         const auto plain = tensor({1.f, 2.f, 3.f, 4.f}, f.options);
         const auto ignored = [](const GradInputs&) -> TensorList
-        {
-            throw std::logic_error("A graphless result must not run its custom callback");
-        };
+        { throw std::logic_error("A graphless result must not run its custom callback"); };
         const auto forward = [](Tensors a) { return freshSplit(a, 1); };
         auto live = customOp({x}, forward, ignored);
         REQUIRE(live.size() == 2);
@@ -861,13 +870,14 @@ TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixe
 
         const auto rejects = [&](auto invalidForward, const char* message)
         {
-            CHECK_THROWS_WITH_AS(customOp({x}, invalidForward, ignored), doctest::Contains(message), std::invalid_argument);
+            CHECK_THROWS_WITH_AS(customOp({x}, invalidForward, ignored), doctest::Contains(message),
+                                 std::invalid_argument);
             checkCustomMode(true, false);
         };
         rejects([](Tensors) { return TensorList{}; }, "nonempty");
         rejects([](Tensors a) { return TensorList{a[0] * a[0], {}}; }, "defined, fresh non-trainable");
-        rejects([](Tensors a) { return TensorList{a[0] * a[0], onesLike(a[0], true)}; },
-                "defined, fresh non-trainable");
+        rejects([](Tensors a) { return TensorList{a[0] * a[0], onesLike(a[0], true)}; }, "defined, fresh "
+                                                                                         "non-trainable");
         rejects([](Tensors a) { return TensorList{a[0] * a[0], a[0].slice(0, 1, 4)}; }, "aliases input 0");
         rejects([](Tensors a)
         {
@@ -880,7 +890,12 @@ TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixe
         rejects([&](Tensors) { return live[1]; }, "defined, fresh non-trainable");
         CHECK_FALSE(live[1].isRequireGrad());
         int invalidForwards = 0;
-        CHECK_THROWS_WITH_AS(customOp({x, {}}, [&](Tensors) { ++invalidForwards; return Tensor{}; }, ignored),
+        CHECK_THROWS_WITH_AS(customOp({x, {}},
+                                      [&](Tensors)
+        {
+            ++invalidForwards;
+            return Tensor{};
+        }, ignored),
                              doctest::Contains("undefined input 1"), std::invalid_argument);
         CHECK(invalidForwards == 0);
         checkCustomMode(true, false);
@@ -888,7 +903,8 @@ TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixe
         const auto altType = x.dataType() == DataType::kFloat32 ? DataType::kFloat16 : DataType::kFloat32;
         const CustomGradFixture mixed{device(other).dtype(altType), f.tolerance};
         std::weak_ptr<TensorStorage> saved;
-        const auto distinct = customOp({x}, [&](Tensors a)
+        const auto distinct = customOp({x},
+                                       [&](Tensors a)
         {
             const auto strided = tensor({9.f, 2.f, 9.f, 4.f}, mixed.options).slice(0, 1, 4, 2);
             saved = strided.value().storage();
@@ -933,7 +949,6 @@ TEST_CASE("Autograd custom - forward enforces freshness and preserves fresh mixe
     });
 }
 
-
 TEST_CASE("Autograd custom - malformed results validate every slot before propagation")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -955,10 +970,8 @@ TEST_CASE("Autograd custom - malformed results validate every slot before propag
         const auto validation = [&](const TensorList& gradient, const char* message, bool failsMasked)
         {
             int calls = 0;
-            auto y = customOp({u, z}, [](Tensors a)
-            {
-                return TensorList{a[0] + a[1], a[0] - a[1]};
-            }, [&](const GradInputs& g)
+            auto y = customOp({u, z}, [](Tensors a) { return TensorList{a[0] + a[1], a[0] - a[1]}; },
+                              [&](const GradInputs& g)
             {
                 ++calls;
                 REQUIRE(g.needsGrad.size() == 2);
@@ -977,7 +990,8 @@ TEST_CASE("Autograd custom - malformed results validate every slot before propag
             if (failsMasked)
             {
                 NoGradGuard outer;
-                CHECK_THROWS_WITH_AS(grad(y[1], x, createGraph(true)), doctest::Contains(message), std::invalid_argument);
+                CHECK_THROWS_WITH_AS(grad(y[1], x, createGraph(true)), doctest::Contains(message),
+                                     std::invalid_argument);
                 checkCustomMode(false, false);
                 CHECK(calls == 3);
             }
@@ -992,11 +1006,11 @@ TEST_CASE("Autograd custom - malformed results validate every slot before propag
         validation({good}, "one gradient per input", true);
         validation({good, {}}, "missing gradient for input 1", false);
         validation({good, ones({1}, f.options)}, "shape mismatch for input 1", true);
-        validation({good, tensor(1.f, device(f.options.m_device).dtype(altType))}, "data type mismatch for input 1", true);
+        validation({good, tensor(1.f, device(f.options.m_device).dtype(altType))}, "data type mismatch for input 1",
+                   true);
         validation({good, tensor(1.f, device(other).dtype(f.options.m_dtype))}, "device mismatch for input 1", true);
     });
 }
-
 
 TEST_CASE("Autograd custom - malformed backward does not roll back an earlier retained gradient")
 {
@@ -1004,7 +1018,7 @@ TEST_CASE("Autograd custom - malformed backward does not roll back an earlier re
     {
         const auto x = tensor(2.f, f.tracked());
         const auto y = customOp({x}, [](Tensors a) { return a[0] + a[0]; },
-            [](const GradInputs&) { return TensorList{}; });
+                                [](const GradInputs&) { return TensorList{}; });
         const auto retained = y + y;
         retained.retainGrad();
         retained.grad().fill(3.f);
@@ -1015,7 +1029,6 @@ TEST_CASE("Autograd custom - malformed backward does not roll back an earlier re
         f.check(x.grad(), {}, {0}, true);
     });
 }
-
 
 TEST_CASE("Autograd custom - nested defaults are local to each callback and inner guards win")
 {
@@ -1058,8 +1071,9 @@ TEST_CASE("Autograd custom - nested defaults are local to each callback and inne
             checkCustomMode(recorded, recorded);
             const auto formalOnly = unary(x);
             CHECK(formalOnly.isRequireGrad() == recorded);
-            f.check(formalOnly, {}, {3});  // The capture is not the formal differentiation target.
-            if (recorded) f.check(grad(formalOnly, x), {}, {1});
+            f.check(formalOnly, {}, {3}); // The capture is not the formal differentiation target.
+            if (recorded)
+                f.check(grad(formalOnly, x), {}, {1});
             checkCustomMode(recorded, recorded);
             {
                 NoGradGuard inner;
@@ -1093,7 +1107,6 @@ TEST_CASE("Autograd custom - nested defaults are local to each callback and inne
     });
 }
 
-
 TEST_CASE("Autograd custom - callback exceptions restore both flags and release failed graphs")
 {
     forCustomGradTypes([](const CustomGradFixture& f)
@@ -1110,14 +1123,14 @@ TEST_CASE("Autograd custom - callback exceptions restore both flags and release 
             auto token = std::make_shared<int>(17);
             capture = token;
             auto y = customOp({x}, [](Tensors a) { return freshSplit(a, 1); },
-                [&, token](const GradInputs&) -> TensorList
-                {
-                    ++calls;
-                    checkCustomMode(calls == 2, calls == 2);
-                    CHECK(*token == 17);
-                    NoGradGuard inner;
-                    throw CallbackError("backward sentinel 17");
-                });
+                              [&, token](const GradInputs&) -> TensorList
+            {
+                ++calls;
+                checkCustomMode(calls == 2, calls == 2);
+                CHECK(*token == 17);
+                NoGradGuard inner;
+                throw CallbackError("backward sentinel 17");
+            });
             token.reset();
             REQUIRE(y.size() == 2);
             outputs[0] = y[0].value().storage();
@@ -1129,11 +1142,13 @@ TEST_CASE("Autograd custom - callback exceptions restore both flags and release 
                 checkCustomMode(false, false);
                 CHECK_THROWS_WITH_AS(grad(y[1], x, d, createGraph(true)), "backward sentinel 17", CallbackError);
                 checkCustomMode(false, false);
-                CHECK_THROWS_WITH_AS(customOp({x}, [](Tensors) -> TensorList
+                CHECK_THROWS_WITH_AS(customOp({x},
+                                              [](Tensors) -> TensorList
                 {
                     checkCustomMode(false, false);
                     throw CallbackError("forward sentinel 19");
-                }, gradfuncs::mul), "forward sentinel 19", CallbackError);
+                }, gradfuncs::mul),
+                                     "forward sentinel 19", CallbackError);
                 checkCustomMode(false, false);
             }
             checkCustomMode(true, false);
@@ -1159,7 +1174,6 @@ TEST_CASE("Autograd custom - callback exceptions restore both flags and release 
         CHECK(capture.expired());
     });
 }
-
 
 TEST_CASE("Autograd custom - callback mode and nested defaults are isolated between threads")
 {
@@ -1188,9 +1202,12 @@ TEST_CASE("Autograd custom - callback mode and nested defaults are isolated betw
                 });
                 const auto result = grad(output, local);
                 backend->synchronize();
-                return std::tuple{initialMode, numerical, invocations,
+                return std::tuple{initialMode,
+                                  numerical,
+                                  invocations,
                                   isGradEnabled() && !detail::currentGradState().recordNested,
-                                  !result.isRequireGrad(), CustomGradFixture::read(result.value(), 0)};
+                                  !result.isRequireGrad(),
+                                  CustomGradFixture::read(result.value(), 0)};
             });
             const auto [initial, numerical, invocations, restored, detached, value] = worker.get();
             CHECK(initial);
@@ -1211,15 +1228,14 @@ TEST_CASE("Autograd custom - callback mode and nested defaults are isolated betw
     });
 }
 
-
 #if defined(__APPLE__) && defined(__arm64__)
 TEST_CASE("Autograd custom - Metal Float64 is rejected, not counted as a native kernel row")
 {
     auto gpu = createDevice(DeviceType::kGPU_METAL);
     REQUIRE(gpu);
     REQUIRE(gpu->type() == DeviceType::kGPU_METAL);
-    CHECK_THROWS_WITH_AS(tensor({3.f}, device(gpu).dtype(DataType::kFloat64)), doctest::Contains("does not support Float64"),
-                         std::invalid_argument);
+    CHECK_THROWS_WITH_AS(tensor({3.f}, device(gpu).dtype(DataType::kFloat64)),
+                         doctest::Contains("does not support Float64"), std::invalid_argument);
     checkCustomMode(true, false);
 }
 #endif

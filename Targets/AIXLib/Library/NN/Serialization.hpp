@@ -18,11 +18,10 @@
 #include <stdexcept>
 #include <string>
 
-
 namespace aix::nn
 {
 
-inline void save(const nn::Module & module, const std::string & filename)
+inline void save(const nn::Module& module, const std::string& filename)
 {
     std::ofstream ofs(filename, std::ios::binary);
     if (!ofs)
@@ -33,17 +32,17 @@ inline void save(const nn::Module & module, const std::string & filename)
     const auto params = module.parameters();
     for (const auto& [paramName, param] : params)
     {
-        const auto & value = param.value();
+        const auto& value = param.value();
         uint64_t size = value.size();
-        ofs.write(reinterpret_cast<const char*>(&size), sizeof(size));                       // Save parameter size
+        ofs.write(reinterpret_cast<const char*>(&size), sizeof(size)); // Save parameter size
         size_t paramDTypeSize = Device::dataTypeSize(param.dataType());
-        ofs.write(reinterpret_cast<const char*>(value.data()), size * paramDTypeSize);       // Save parameter data
+        ofs.write(reinterpret_cast<const char*>(value.data()), size * paramDTypeSize); // Save parameter data
     }
 
     ofs.close();
 }
 
-inline void load(nn::Module & module, const std::string & filename)
+inline void load(nn::Module& module, const std::string& filename)
 {
     std::ifstream ifs(filename, std::ios::binary);
     if (!ifs)
@@ -51,11 +50,11 @@ inline void load(nn::Module & module, const std::string & filename)
         throw std::ios_base::failure("Failed to open model parameter file for reading.");
     }
 
-    auto params = module.parameters();    // Get model parameters.
+    auto params = module.parameters(); // Get model parameters.
     for (auto& [paramName, param] : params)
     {
         uint64_t size;
-        ifs.read(reinterpret_cast<char*>(&size), sizeof(size));         // Read size of parameter
+        ifs.read(reinterpret_cast<char*>(&size), sizeof(size)); // Read size of parameter
         if (size != param.value().size())
         {
             throw std::runtime_error("Invalid parameter size found when loading the model.");
@@ -67,4 +66,4 @@ inline void load(nn::Module & module, const std::string & filename)
     ifs.close();
 }
 
-}   // aix::nn namespace
+} // namespace aix::nn

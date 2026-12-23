@@ -18,7 +18,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace aix::optim
 {
 
@@ -29,12 +28,12 @@ public:
     Optimizer() = default;
 
     // Constructor
-    explicit Optimizer(const std::vector<std::pair<std::string, Tensor>> & parameters) : m_parameters(parameters) { }
+    explicit Optimizer(const std::vector<std::pair<std::string, Tensor>>& parameters) : m_parameters(parameters) {}
 
     // Constructor
-    explicit Optimizer(const std::vector<Tensor> & parameters)
+    explicit Optimizer(const std::vector<Tensor>& parameters)
     {
-        for (auto & param : parameters)
+        for (auto& param : parameters)
         {
             m_parameters.emplace_back("", param);
         }
@@ -47,7 +46,7 @@ public:
 
     virtual void zeroGrad()
     {
-        for (auto & [name, param] : m_parameters)
+        for (auto& [name, param] : m_parameters)
         {
             param.zeroGrad();
         }
@@ -55,8 +54,8 @@ public:
 
     inline void setDataType(DataType dtype)
     {
-        if (dtype != DataType::kFloat64 && dtype != DataType::kFloat32 &&
-            dtype != DataType::kFloat16 && dtype != DataType::kBFloat16)
+        if (dtype != DataType::kFloat64 && dtype != DataType::kFloat32 && dtype != DataType::kFloat16 &&
+            dtype != DataType::kBFloat16)
         {
             throw std::invalid_argument("Optimization has to perform in Float data type to be effective.");
         }
@@ -68,4 +67,4 @@ protected:
     DataType m_calculationDType{DataType::kFloat32};
 };
 
-}   // aix::optim namespace
+} // namespace aix::optim

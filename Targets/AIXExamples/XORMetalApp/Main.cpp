@@ -16,6 +16,7 @@
 // This application demonstrates how to use the Sequential module to build a neural network with other modules easily
 // by using Metal Device for Apple Silicon.
 
+// clang-format off
 int main()
 {
     auto modelDType = aix::DataType::kFloat32;      // A float type. i.e. kFloat32, kFloat16, kBFloat16.
@@ -69,9 +70,7 @@ int main()
         auto loss = lossFunc(predictions, targets);         // Loss calculations are still part of computation graph.
 
         optimizer.zeroGrad();       // Zero the gradients before backward pass.
-
         loss.backward();            // Compute all gradients in the graph.
-
         optimizer.step();           // Update neural net's learnable parameters.
 
         loss = loss.to(aix::DataType::kFloat32);
@@ -90,7 +89,7 @@ int main()
 
     auto timeEnd = std::chrono::steady_clock::now();
     auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
-    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration/double(epoch + 1) << " ms\n";
+    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration / double(epoch + 1) << " ms\n";
 
     // Final predictions after training the neural network model.
     // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
@@ -103,3 +102,4 @@ int main()
 
     return 0;
 }
+// clang-format on

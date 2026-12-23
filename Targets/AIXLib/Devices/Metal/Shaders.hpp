@@ -3532,5 +3532,4 @@ ImplementSpecializedIndexAdd("ui8",  uchar , int, size_t);
 
 )";
 
-
-}   // namespace
+} // namespace aix::metal::shaders

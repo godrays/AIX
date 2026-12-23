@@ -15,7 +15,8 @@
 #include <doctest/doctest.h>
 // System includes
 
-inline void reduceAll(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst, aix::ReduceOp op)
+inline void reduceAll(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst,
+                      aix::ReduceOp op)
 {
     dst.shape = aix::Shape(src.shape.size(), 1);
     dst.strides = aix::Stride(src.shape.size(), 1);
@@ -31,22 +32,24 @@ inline void argmaxAll(aix::Device& device, const aix::DeviceTensorParams& src, a
     device.argmax(src, dst);
 }
 
-inline void argmaxAxis(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst, size_t axis)
+inline void argmaxAxis(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst,
+                       size_t axis)
 {
     dst.shape = src.shape;
     dst.shape[axis] = 1;
     dst.strides = aix::Stride(dst.shape.size(), 1);
-    for (size_t i = dst.shape.size(); i-- > 1;) dst.strides[i - 1] = dst.strides[i] * dst.shape[i];
+    for (size_t i = dst.shape.size(); i-- > 1;)
+        dst.strides[i - 1] = dst.strides[i] * dst.shape[i];
     const size_t axes[] = {axis};
     device.argmax(src, dst, axes);
 }
 
 inline void reduceAxes(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst,
-                       const aix::Index& axes, aix::ReduceOp op,
-                       bool accumulate = true)
+                       const aix::Index& axes, aix::ReduceOp op, bool accumulate = true)
 {
     dst.shape = src.shape;
-    for (auto axis : axes) dst.shape[axis] = 1;
+    for (auto axis : axes)
+        dst.shape[axis] = 1;
     dst.strides.resize(dst.shape.size());
     size_t stride = 1;
     for (size_t i = dst.shape.size(); i-- > 0;)
@@ -57,8 +60,8 @@ inline void reduceAxes(aix::Device& device, const aix::DeviceTensorParams& src, 
     device.reduce(src, dst, op, axes, accumulate);
 }
 
-inline void reduceAxis(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst, size_t axis,
-                       aix::ReduceOp op)
+inline void reduceAxis(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst,
+                       size_t axis, aix::ReduceOp op)
 {
     reduceAxes(device, src, dst, {axis}, op, false);
 }
@@ -68,7 +71,8 @@ inline auto Approx(auto value, double epsilon = 1e-4)
     return doctest::Approx(value).epsilon(epsilon);
 }
 
-inline void CheckVectorApproxValues(const aix::TensorValue& results, const aix::TensorValue& expected, double epsilon = 1e-4)
+inline void CheckVectorApproxValues(const aix::TensorValue& results, const aix::TensorValue& expected,
+                                    double epsilon = 1e-4)
 {
     auto actual = results.contiguous();
     auto expectedValue = expected.contiguous();
@@ -99,70 +103,70 @@ inline void CheckVectorApproxValues(const aix::TensorValue& results, const aix::
 
     if (actual.dataType() == aix::DataType::kFloat64)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<double>()[i] == Approx(expectedValue.data<double>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kFloat32)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<float>()[i] == Approx(expectedValue.data<float>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kFloat16)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<aix::float16_t>()[i] == Approx(expectedValue.data<aix::float16_t>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kBFloat16)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<aix::bfloat16_t>()[i] == Approx(expectedValue.data<aix::bfloat16_t>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kInt64)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<int64_t>()[i] == Approx(expectedValue.data<int64_t>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kInt32)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<int32_t>()[i] == Approx(expectedValue.data<int32_t>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kInt16)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<int16_t>()[i] == Approx(expectedValue.data<int16_t>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kInt8)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<int8_t>()[i] == Approx(expectedValue.data<int8_t>()[i], epsilon));
         }
     }
     else if (actual.dataType() == aix::DataType::kUInt8)
     {
-        for (size_t i=0; i<expectedValue.size(); ++i)
+        for (size_t i = 0; i < expectedValue.size(); ++i)
         {
             CHECK(actual.data<uint8_t>()[i] == Approx(expectedValue.data<uint8_t>()[i], epsilon));
         }
     }
 }
 
-inline void CheckVectorApproxValues(const aix::Tensor & results, const aix::Tensor & expected, double epsilon = 1e-4)
+inline void CheckVectorApproxValues(const aix::Tensor& results, const aix::Tensor& expected, double epsilon = 1e-4)
 {
     CheckVectorApproxValues(results.value().contiguous(), expected.value().contiguous(), epsilon);
 }

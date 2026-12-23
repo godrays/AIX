@@ -12,7 +12,7 @@ set(TARGET_NAME AIXLib)
 set(AIX_LIB_TYPE SHARED)
 if (AIX_BUILD_STATIC)
     set(AIX_LIB_TYPE STATIC)
-endif()
+endif ()
 
 add_library(${TARGET_NAME} ${AIX_LIB_TYPE}
         Core/Autograd.cpp
@@ -60,19 +60,19 @@ if (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
             "-framework Foundation"
             "-framework Metal"
     )
-endif()
+endif ()
 
 # Forward <AIX/...> in the build tree and install the original headers at the same paths.
 set(AIX_INCLUDE_DIR "${PROJECT_BINARY_DIR}/include")
 set(AIX_FORWARD_HEADERS)
-foreach(header IN LISTS AIX_PUBLIC_HEADERS)
+foreach (header IN LISTS AIX_PUBLIC_HEADERS)
     set(forward_header "${AIX_INCLUDE_DIR}/AIX/${header}")
     file(GENERATE OUTPUT "${forward_header}" CONTENT "#include \"${CMAKE_CURRENT_SOURCE_DIR}/${header}\"\n")
     list(APPEND AIX_FORWARD_HEADERS "${forward_header}")
 
     cmake_path(GET header PARENT_PATH header_dir)
     install(FILES "${header}" DESTINATION "include/AIX/${header_dir}")
-endforeach()
+endforeach ()
 
 target_sources(${TARGET_NAME}
         PRIVATE FILE_SET source_headers TYPE HEADERS FILES ${AIX_PUBLIC_HEADERS}

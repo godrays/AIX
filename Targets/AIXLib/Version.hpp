@@ -14,24 +14,24 @@
 
 namespace aix
 {
-    // Version information.
-    constexpr int kVersionMajor = 0;
-    constexpr int kVersionMinor = 1;
-    constexpr int kVersionPatch = 0;
-    
-    // Version as a string (e.g., "0.1.0").
-    inline std::string getVersionString()
-    {
-        return std::to_string(kVersionMajor) + "." + 
-               std::to_string(kVersionMinor) + "." + 
-               std::to_string(kVersionPatch);
-    }
-    
-    // Get version components.
-    inline void getVersion(int& major, int& minor, int& patch)
-    {
-        major = kVersionMajor;
-        minor = kVersionMinor;
-        patch = kVersionPatch;
-    }
-}   // aix
+
+// Version information.
+constexpr int kVersionMajor = 0;
+constexpr int kVersionMinor = 1;
+constexpr int kVersionPatch = 0;
+
+// Version as a string (e.g., "0.1.0").
+inline std::string getVersionString()
+{
+    return std::to_string(kVersionMajor) + "." + std::to_string(kVersionMinor) + "." + std::to_string(kVersionPatch);
+}
+
+// Get version components.
+inline void getVersion(int& major, int& minor, int& patch)
+{
+    major = kVersionMajor;
+    minor = kVersionMinor;
+    patch = kVersionPatch;
+}
+
+} // namespace aix

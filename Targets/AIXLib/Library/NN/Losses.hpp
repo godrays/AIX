@@ -20,7 +20,7 @@ namespace aix::nn
 class MSELoss
 {
 public:
-    Tensor operator()(const Tensor & predictions, const Tensor & targets)
+    Tensor operator()(const Tensor& predictions, const Tensor& targets)
     {
         auto diff = predictions - targets;
         auto loss = mean(diff * diff);
@@ -28,26 +28,24 @@ public:
     }
 };
 
-
 class BinaryCrossEntropyLoss
 {
 public:
     // Prediction values must be in [0..1] range.
-    Tensor operator()(const Tensor & predictions, const Tensor & targets)
+    Tensor operator()(const Tensor& predictions, const Tensor& targets)
     {
         return -mean(targets * log(predictions) + (1 - targets) * log(1 - predictions));
     }
 };
 
-
 class CrossEntropyLoss
 {
 public:
     // Prediction values must be in [0..1] range. Targets must be (one-shot).
-    Tensor operator()(const Tensor & predictions, const Tensor & targets)
+    Tensor operator()(const Tensor& predictions, const Tensor& targets)
     {
         return -mean(targets * log(predictions));
     }
 };
 
-}   // aix::nn namespace
+} // namespace aix::nn

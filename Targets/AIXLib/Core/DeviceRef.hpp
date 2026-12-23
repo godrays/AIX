@@ -28,7 +28,7 @@ public:
 
     void* allocate(size_t size) override;
     void* allocate(size_t size, DataType dtype) override;
-    void deallocate(void * memory) override;
+    void deallocate(void* memory) override;
 
     void add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result) override;
     void sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result) override;
@@ -60,17 +60,17 @@ public:
     void argmaxMask(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                     std::span<const size_t> axes = {}) override;
 
-    void sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                  size_t dim, size_t start, size_t end, size_t step) override;
+    void sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim, size_t start, size_t end,
+                  size_t step) override;
     void tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal) override;
     void triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal) override;
-    void indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                     const DeviceTensorParams& indices, size_t dim) override;
-    void indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                  const DeviceTensorParams& indices, size_t dim) override;
+    void indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst, const DeviceTensorParams& indices,
+                     size_t dim) override;
+    void indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst, const DeviceTensorParams& indices,
+                  size_t dim) override;
 
     void emptyCache() override;
     void synchronize() override;
 };
 
-}   // aix namespace
+} // namespace aix

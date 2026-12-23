@@ -19,7 +19,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace aix::optim
 {
 
@@ -28,15 +27,15 @@ class Adam : public Optimizer
 public:
     Adam() = default;
 
-    explicit Adam(const std::vector<std::pair<std::string, Tensor>> & parameters, float lr = 0.001f, float beta1 = 0.9f,
+    explicit Adam(const std::vector<std::pair<std::string, Tensor>>& parameters, float lr = 0.001f, float beta1 = 0.9f,
                   float beta2 = 0.999f, float epsilon = 1e-8f)
         : Optimizer(parameters), m_lr(lr), m_beta1(beta1), m_beta2(beta2), m_epsilon(epsilon)
     {
         initializeParameters();
     }
 
-    explicit Adam(const std::vector<Tensor> & parameters, float lr = 0.001f, float beta1 = 0.9f,
-                  float beta2 = 0.999f, float epsilon = 1e-8f)
+    explicit Adam(const std::vector<Tensor>& parameters, float lr = 0.001f, float beta1 = 0.9f, float beta2 = 0.999f,
+                  float epsilon = 1e-8f)
         : Optimizer(parameters), m_lr(lr), m_beta1(beta1), m_beta2(beta2), m_epsilon(epsilon)
     {
         initializeParameters();
@@ -47,7 +46,7 @@ public:
         ++m_timestep;
         for (size_t i = 0; i < m_parameters.size(); ++i)
         {
-            auto & [name, parameter] = m_parameters[i];
+            auto& [name, parameter] = m_parameters[i];
 
             if (parameter.isRequireGrad())
             {
@@ -75,20 +74,20 @@ public:
 private:
     void initializeParameters()
     {
-        for (const auto & [name, param] : m_parameters)
+        for (const auto& [name, param] : m_parameters)
         {
             m_m.emplace_back(0.0f, param.shape(), param.value().device(), m_calculationDType);
             m_v.emplace_back(0.0f, param.shape(), param.value().device(), m_calculationDType);
         }
     }
 
-    float m_lr{0.001f};         // Learning rate.
-    float m_beta1{0.9f};        // Exponential decay rate for the first moment estimates.
-    float m_beta2{0.999f};      // Exponential decay rate for the second moment estimates.
-    float m_epsilon{1e-8f};     // Small constant for numerical stability.
-    size_t m_timestep{0};       // Time step.
-    std::vector<TensorValue> m_m;   // First moment vector.
-    std::vector<TensorValue> m_v;   // Second moment vector.
+    float m_lr{0.001f};           // Learning rate.
+    float m_beta1{0.9f};          // Exponential decay rate for the first moment estimates.
+    float m_beta2{0.999f};        // Exponential decay rate for the second moment estimates.
+    float m_epsilon{1e-8f};       // Small constant for numerical stability.
+    size_t m_timestep{0};         // Time step.
+    std::vector<TensorValue> m_m; // First moment vector.
+    std::vector<TensorValue> m_v; // Second moment vector.
 };
 
-}   // aix::optim namespace
+} // namespace aix::optim

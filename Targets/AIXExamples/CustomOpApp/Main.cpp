@@ -21,7 +21,7 @@
 // the framework. It's especially useful when you want to write your own device kernels
 // as this example does with Metal.
 
-
+// clang-format off
 // Forward: y = x².
 aix::Tensor squareForward(const std::span<const aix::Tensor> inputs)
 {
@@ -62,7 +62,6 @@ public:
     }
 };
 
-
 int main()
 {
     constexpr int kHiddenSize     = 8;
@@ -82,7 +81,11 @@ int main()
                                      0.f, 1.f,
                                      1.f, 0.f,
                                      1.f, 1.f}, {4, 2}, aix::device(device));
-    const auto targets = aix::tensor({0.f, 1.f, 1.f, 0.f}, {4, 1}, aix::device(device));
+
+    const auto targets = aix::tensor({0.f,
+                                      1.f,
+                                      1.f,
+                                      0.f}, {4, 1}, aix::device(device));
 
     // For binary inputs, XOR(a, b) = (a - b)². Let the network learn the weights.
     aix::nn::Sequential model;
@@ -121,3 +124,4 @@ int main()
 
     return 0;
 }
+// clang-format on

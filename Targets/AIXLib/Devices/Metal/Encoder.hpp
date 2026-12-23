@@ -45,8 +45,10 @@ public:
             for (NS::UInteger i = 0; i < arguments->count(); ++i)
             {
                 auto argument = arguments->object<MTL::Argument>(i);
-                if (!argument->active()) continue;
-                if (!custom && argument->type() == MTL::ArgumentTypeThreadgroupMemory) continue;
+                if (!argument->active())
+                    continue;
+                if (!custom && argument->type() == MTL::ArgumentTypeThreadgroupMemory)
+                    continue;
                 if (argument->type() != MTL::ArgumentTypeBuffer || argument->index() >= m_bindings.size())
                 {
                     pipeline.known = false;
@@ -55,7 +57,8 @@ public:
                 BufferAccess access{argument->index(), argument->access() != MTL::BindingAccessReadOnly};
                 if (custom)
                 {
-                    if (argument->arrayLength() > 1) pipeline.known = false;
+                    if (argument->arrayLength() > 1)
+                        pipeline.known = false;
                     access.alignment = argument->bufferAlignment();
                     access.size = argument->bufferDataSize();
                 }
@@ -180,9 +183,20 @@ public:
         record(grid, group, true);
     }
 
-    void waitForFence(const MTL::Fence* fence) { m_encoder->waitForFence(fence); }
-    void updateFence(const MTL::Fence* fence) { flush(); m_encoder->updateFence(fence); }
-    void endEncoding() { flush(); m_encoder->endEncoding(); }
+    void waitForFence(const MTL::Fence* fence)
+    {
+        m_encoder->waitForFence(fence);
+    }
+    void updateFence(const MTL::Fence* fence)
+    {
+        flush();
+        m_encoder->updateFence(fence);
+    }
+    void endEncoding()
+    {
+        flush();
+        m_encoder->endEncoding();
+    }
 
 private:
     struct BufferAccess
@@ -227,19 +241,22 @@ private:
     {
         // CPU address ranges also catch distinct shared-buffer wrappers. Heap ranges
         // cover different resource objects aliasing the same heap allocation.
-        return (a.begin < b.end && b.begin < a.end)
-            || (a.heap && a.heap == b.heap && a.heapBegin < b.heapEnd && b.heapBegin < a.heapEnd);
+        return (a.begin < b.end && b.begin < a.end) ||
+               (a.heap && a.heap == b.heap && a.heapBegin < b.heapEnd && b.heapBegin < a.heapEnd);
     }
 
     static bool dependsOn(const Dispatch& current, const Dispatch& previous)
     {
-        if (current.serial || previous.serial) return true;
+        if (current.serial || previous.serial)
+            return true;
         for (const auto& a : current.bindings)
         {
-            if (!a.range.bound) continue;
+            if (!a.range.bound)
+                continue;
             for (const auto& b : previous.bindings)
             {
-                if (b.range.bound && (a.range.write || b.range.write) && overlaps(a.range, b.range)) return true;
+                if (b.range.bound && (a.range.write || b.range.write) && overlaps(a.range, b.range))
+                    return true;
             }
         }
         return false;
@@ -247,7 +264,8 @@ private:
 
     void record(MTL::Size grid, MTL::Size group, bool threadgroups)
     {
-        if (m_nodeCount == m_nodes.size()) m_nodes.emplace_back();
+        if (m_nodeCount == m_nodes.size())
+            m_nodes.emplace_back();
         auto& node = m_nodes[m_nodeCount];
         node.bindings.clear();
         node.pso = m_pso;
@@ -261,16 +279,19 @@ private:
             for (const auto& access : m_pipeline->buffers)
             {
                 auto binding = m_bindings[access.index];
-                if (binding.range.bound && !binding.range.known) node.serial = true;
+                if (binding.range.bound && !binding.range.known)
+                    node.serial = true;
                 binding.range.write = access.write;
-                if (binding.valid) node.bindings.push_back(binding);
+                if (binding.valid)
+                    node.bindings.push_back(binding);
             }
         }
         else
         {
             for (const auto& binding : m_bindings)
             {
-                if (binding.valid) node.bindings.push_back(binding);
+                if (binding.valid)
+                    node.bindings.push_back(binding);
             }
         }
         // Reorder only within the existing command buffer, never across a commit
@@ -280,22 +301,26 @@ private:
         for (size_t i = m_nodeCount; i > 0; --i)
         {
             const auto& prior = m_nodes[i - 1];
-            if (prior.level >= node.level && dependsOn(node, prior)) node.level = prior.level + 1;
+            if (prior.level >= node.level && dependsOn(node, prior))
+                node.level = prior.level + 1;
         }
         ++m_nodeCount;
     }
 
     void flush()
     {
-        if (!m_nodeCount) return;
+        if (!m_nodeCount)
+            return;
         size_t remaining = m_nodeCount;
         for (size_t level = 0; remaining; ++level)
         {
-            if (level) m_encoder->memoryBarrier(MTL::BarrierScopeBuffers);
+            if (level)
+                m_encoder->memoryBarrier(MTL::BarrierScopeBuffers);
             for (size_t i = 0; i < m_nodeCount; ++i)
             {
                 const auto& node = m_nodes[i];
-                if (node.level != level) continue;
+                if (node.level != level)
+                    continue;
                 m_encoder->setComputePipelineState(node.pso);
                 for (const auto& binding : node.bindings)
                 {
@@ -304,8 +329,10 @@ private:
                     else
                         m_encoder->setBuffer(binding.buffer, binding.offset, binding.index);
                 }
-                if (node.threadgroups) m_encoder->dispatchThreadgroups(node.grid, node.group);
-                else m_encoder->dispatchThreads(node.grid, node.group);
+                if (node.threadgroups)
+                    m_encoder->dispatchThreadgroups(node.grid, node.group);
+                else
+                    m_encoder->dispatchThreads(node.grid, node.group);
                 --remaining;
             }
         }
@@ -322,4 +349,4 @@ private:
     std::vector<std::byte> m_bytes;
 };
 
-}  // namespace aix::metal
+} // namespace aix::metal

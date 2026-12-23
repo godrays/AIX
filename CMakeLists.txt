@@ -57,9 +57,6 @@ set(EXTERNAL_METAL_CPP_URL "https://developer.apple.com/metal/cpp/files/metal-cp
 # Build external libraries.
 include(Externals/Externals.cmake)
 
-# Include folders.
-include_directories(Targets/AIXLib)
-
 # Target folders.
 add_subdirectory(Targets/AIXLib)
 
@@ -69,6 +66,10 @@ if (AIX_BUILD_TESTS)
 endif ()
 
 if (AIX_BUILD_EXAMPLES)
+    # Temporary projects begin ----------------------------
+    add_subdirectory(Targets/AIXExamples/GPT2App)
+    add_subdirectory(Targets/AIXExamples/TinyLLM)
+    # Temporary projects end ------------------------------
     add_subdirectory(Targets/AIXExamples/XORApp)
     add_subdirectory(Targets/AIXExamples/XORLayerApp)
     add_subdirectory(Targets/AIXExamples/XORSequentialApp)

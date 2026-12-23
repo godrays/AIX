@@ -17,7 +17,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace aix::optim
 {
 
@@ -26,24 +25,26 @@ class SGD : public Optimizer
 public:
     SGD() = default;
 
-    explicit SGD(const std::vector<std::pair<std::string, Tensor>> & parameters, float lr = 0.01f)
-        : Optimizer(parameters), m_lr(lr) { }
+    explicit SGD(const std::vector<std::pair<std::string, Tensor>>& parameters, float lr = 0.01f)
+        : Optimizer(parameters), m_lr(lr)
+    {
+    }
 
-    explicit SGD(const std::vector<Tensor> & parameters, float lr = 0.01f) : Optimizer(parameters), m_lr(lr) { }
+    explicit SGD(const std::vector<Tensor>& parameters, float lr = 0.01f) : Optimizer(parameters), m_lr(lr) {}
 
     void step() final
     {
-        for (auto & [name, param] : m_parameters)
+        for (auto& [name, param] : m_parameters)
         {
             if (param.isRequireGrad())
             {
-                param.value() -= param.grad() * m_lr;   // w' = w - lr * w_gradient.
+                param.value() -= param.grad() * m_lr; // w' = w - lr * w_gradient.
             }
         }
     }
 
 private:
-    float m_lr{0.01f};      // Learning rate
+    float m_lr{0.01f}; // Learning rate
 };
 
-}   // aix::optim namespace
+} // namespace aix::optim

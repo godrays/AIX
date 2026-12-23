@@ -16,7 +16,6 @@
 #include <cmath>
 #include <numbers>
 
-
 namespace aix::nn
 {
 
@@ -30,7 +29,6 @@ public:
     }
 };
 
-
 class Sigmoid : public Module
 {
 public:
@@ -41,12 +39,11 @@ public:
     }
 };
 
-
 class Softmax : public Module
 {
 public:
     // Constructor.
-    explicit Softmax(ssize_t dim=0, bool keepDim=false) : m_dim{dim}, m_keepDim{keepDim} { }
+    explicit Softmax(ssize_t dim = 0, bool keepDim = false) : m_dim{dim}, m_keepDim{keepDim} {}
 
     Tensor forward(Tensor x) const override
     {
@@ -59,7 +56,6 @@ private:
     bool m_keepDim{false};
 };
 
-
 class LogSoftmax : public Module
 {
 public:
@@ -71,7 +67,6 @@ public:
     }
 };
 
-
 class GeLU : public Module
 {
 public:
@@ -82,4 +77,4 @@ public:
     }
 };
 
-}   // aix::nn namespace
+} // namespace aix::nn

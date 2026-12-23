@@ -15,7 +15,6 @@
 // System includes
 #include <cstddef>
 
-
 namespace aix::nn
 {
 
@@ -28,8 +27,8 @@ public:
     // Constructor
     Linear(size_t numInputs, size_t numOutputs)
     {
-        m_w = randn({numInputs, numOutputs}, { .m_requireGrad=true });
-        m_b = randn({1, numOutputs}, { .m_requireGrad=true });
+        m_w = randn({numInputs, numOutputs}, {.m_requireGrad = true});
+        m_b = randn({1, numOutputs}, {.m_requireGrad = true});
 
         // Register learnable parameters.
         registerParameter("w", m_w);
@@ -46,4 +45,4 @@ public:
     Tensor m_b;
 };
 
-}   // aix::nn namespace
+} // namespace aix::nn

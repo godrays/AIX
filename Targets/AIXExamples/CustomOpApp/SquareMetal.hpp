@@ -18,7 +18,6 @@
 #include <cstdint>
 #include <span>
 
-
 namespace myops::metal
 {
 
@@ -70,12 +69,12 @@ inline bool canDispatch(const aix::Tensor& x)
 inline bool canDispatch(const aix::Tensor& x, const aix::Tensor& gradOutput)
 {
     // sum() can broadcast the gradient, and cat() can promote its dtype.
-    return canDispatch(x) && gradOutput.value().isContiguous() &&
-           gradOutput.dataType() == x.dataType() && gradOutput.shape() == x.shape();
+    return canDispatch(x) && gradOutput.value().isContiguous() && gradOutput.dataType() == x.dataType() &&
+           gradOutput.shape() == x.shape();
 }
 
-inline aix::Tensor dispatch(std::span<const aix::Tensor> inputs,
-                            const aix::metal::Kernel& f32, const aix::metal::Kernel& f16)
+inline aix::Tensor dispatch(std::span<const aix::Tensor> inputs, const aix::metal::Kernel& f32,
+                            const aix::metal::Kernel& f16)
 {
     const auto& x = inputs[0];
     const auto& kernel = x.dataType() == aix::DataType::kFloat32 ? f32 : f16;
@@ -101,4 +100,4 @@ inline aix::Tensor squareBackward(const aix::Tensor& x, const aix::Tensor& gradO
     return dispatch(std::array{x, gradOutput}, f32, f16);
 }
 
-}  // namespace myops::metal
+} // namespace myops::metal

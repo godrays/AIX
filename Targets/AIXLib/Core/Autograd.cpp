@@ -23,7 +23,7 @@ void Tensor::backward()
     detail::reverse({this, 1}, {}, {&seed, 1}, detail::GradDestination::kPersistent, false);
 }
 
-void Tensor::backward(const Tensor & grad)
+void Tensor::backward(const Tensor& grad)
 {
     validateExplicitBackwardSeed(grad);
     validateBackwardHistory();

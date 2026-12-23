@@ -29,7 +29,7 @@ add_dependencies(${TARGET_NAME} AIXLib doctest_cpp)
 # The Metal tests also exercise private backend headers.
 if (APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     target_include_directories(${TARGET_NAME} PRIVATE ../AIXLib)
-endif()
+endif ()
 
 target_link_libraries(${TARGET_NAME} PRIVATE
         AIXLib

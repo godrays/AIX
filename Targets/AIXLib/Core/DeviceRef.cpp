@@ -24,7 +24,8 @@ static size_t physicalIndex(size_t flatIndex, size_t offset, const Shape& shape,
 
 static size_t physicalIndex(size_t flatIndex, const DeviceTensorParams& tensor)
 {
-    if (tensor.isContiguous) return tensor.offset + flatIndex;
+    if (tensor.isContiguous)
+        return tensor.offset + flatIndex;
     return physicalIndex(flatIndex, tensor.offset, tensor.shape, tensor.strides);
 }
 
@@ -33,8 +34,8 @@ Device::~Device() = default;
 template <typename T>
 static void addGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a1.data);
-    auto t2  = static_cast<const T*>(a2.data);
+    auto t1 = static_cast<const T*>(a1.data);
+    auto t2 = static_cast<const T*>(a2.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < result.size; ++i)
@@ -46,8 +47,8 @@ static void addGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 template <typename T>
 static void subGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a1.data);
-    auto t2  = static_cast<const T*>(a2.data);
+    auto t1 = static_cast<const T*>(a1.data);
+    auto t2 = static_cast<const T*>(a2.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < result.size; ++i)
@@ -59,8 +60,8 @@ static void subGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 template <typename T>
 static void mulGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a1.data);
-    auto t2  = static_cast<const T*>(a2.data);
+    auto t1 = static_cast<const T*>(a1.data);
+    auto t2 = static_cast<const T*>(a2.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < result.size; ++i)
@@ -72,8 +73,8 @@ static void mulGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
 template <typename T>
 static void divGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a1.data);
-    auto t2  = static_cast<const T*>(a2.data);
+    auto t1 = static_cast<const T*>(a1.data);
+    auto t2 = static_cast<const T*>(a2.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < result.size; ++i)
@@ -82,10 +83,9 @@ static void divGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a
     }
 }
 
-template <typename T>
-static void unaryGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& result)
+template <typename T> static void unaryGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a1.data);
+    auto t1 = static_cast<const T*>(a1.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a1.size; ++i)
@@ -94,11 +94,9 @@ static void unaryGeneric(const DeviceTensorParams& a1, const DeviceTensorParams&
     }
 }
 
-template <typename SrcType, typename DstType>
-static DstType convertGenericValue(SrcType value)
+template <typename SrcType, typename DstType> static DstType convertGenericValue(SrcType value)
 {
-    constexpr bool isFloatLikeSrc = std::is_floating_point_v<SrcType>  ||
-                                    std::is_same_v<SrcType, float16_t> ||
+    constexpr bool isFloatLikeSrc = std::is_floating_point_v<SrcType> || std::is_same_v<SrcType, float16_t> ||
                                     std::is_same_v<SrcType, bfloat16_t>;
 
     if constexpr (isFloatLikeSrc && std::is_integral_v<DstType>)
@@ -110,7 +108,7 @@ static DstType convertGenericValue(SrcType value)
         }
 
         converted = std::clamp(converted, static_cast<long double>(std::numeric_limits<DstType>::lowest()),
-                                          static_cast<long double>(std::numeric_limits<DstType>::max()));
+                               static_cast<long double>(std::numeric_limits<DstType>::max()));
         return static_cast<DstType>(converted);
     }
 
@@ -122,17 +120,16 @@ static void fillGeneric(const void* scalar, const DeviceTensorParams& result)
 {
     auto tSrc = static_cast<const SrcType*>(scalar);
     auto tDst = static_cast<DstType*>(result.data);
-    for (size_t i=0; i<result.size; ++i)
+    for (size_t i = 0; i < result.size; ++i)
     {
         tDst[physicalIndex(i, result)] = convertGenericValue<SrcType, DstType>(tSrc[0]);
     }
 }
 
-template <typename T>
-static void fillMinGeneric(const DeviceTensorParams& result)
+template <typename T> static void fillMinGeneric(const DeviceTensorParams& result)
 {
     auto tDst = static_cast<T*>(result.data);
-    for (size_t i=0; i<result.size; ++i)
+    for (size_t i = 0; i < result.size; ++i)
     {
         tDst[physicalIndex(i, result)] = std::numeric_limits<T>::lowest();
     }
@@ -141,19 +138,21 @@ static void fillMinGeneric(const DeviceTensorParams& result)
 namespace
 {
 
-template <typename T, ReduceOp Op, bool IsArgmax = false>
-struct ReductionPolicy
+template <typename T, ReduceOp Op, bool IsArgmax = false> struct ReductionPolicy
 {
     T value;
 
     void consume(T candidate, size_t)
     {
-        if constexpr (Op == ReduceOp::kSum) value += candidate;
-        else if constexpr (std::is_integral_v<T>) value = std::max<T>(value, candidate);
+        if constexpr (Op == ReduceOp::kSum)
+            value += candidate;
+        else if constexpr (std::is_integral_v<T>)
+            value = std::max<T>(value, candidate);
         else
         {
             // Propagate NaNs and prefer +0 over -0, independently of traversal order.
-            if (value != value) return;
+            if (value != value)
+                return;
             if (candidate != candidate || candidate > value ||
                 (candidate == value && candidate == T(0) && std::signbit(static_cast<double>(value))))
             {
@@ -163,8 +162,7 @@ struct ReductionPolicy
     }
 };
 
-template <typename T>
-struct ReductionPolicy<T, ReduceOp::kMax, true>
+template <typename T> struct ReductionPolicy<T, ReduceOp::kMax, true>
 {
     T value;
     int32_t index{0};
@@ -179,12 +177,11 @@ struct ReductionPolicy<T, ReduceOp::kMax, true>
     }
 };
 
-}   // namespace
+} // namespace
 
-template <typename T>
-static void sqrtGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
+template <typename T> static void sqrtGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -194,10 +191,9 @@ static void sqrtGeneric(const DeviceTensorParams& a, const DeviceTensorParams& r
     }
 }
 
-template <typename T>
-static void sinGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
+template <typename T> static void sinGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -206,10 +202,9 @@ static void sinGeneric(const DeviceTensorParams& a, const DeviceTensorParams& re
     }
 }
 
-template <typename T>
-static void cosGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
+template <typename T> static void cosGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -218,10 +213,9 @@ static void cosGeneric(const DeviceTensorParams& a, const DeviceTensorParams& re
     }
 }
 
-template <typename T>
-static void tanhGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
+template <typename T> static void tanhGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -230,10 +224,9 @@ static void tanhGeneric(const DeviceTensorParams& a, const DeviceTensorParams& r
     }
 }
 
-template <typename T>
-static void logGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
+template <typename T> static void logGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -243,10 +236,9 @@ static void logGeneric(const DeviceTensorParams& a, const DeviceTensorParams& re
     }
 }
 
-template <typename T>
-static void expGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
+template <typename T> static void expGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -259,8 +251,8 @@ static void expGeneric(const DeviceTensorParams& a, const DeviceTensorParams& re
 template <typename T>
 static void powGeneric(const DeviceTensorParams& a, const DeviceTensorParams& exp, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
-    auto t2  = static_cast<const T*>(exp.data);
+    auto t1 = static_cast<const T*>(a.data);
+    auto t2 = static_cast<const T*>(exp.data);
     auto res = static_cast<T*>(result.data);
 
     for (size_t i = 0; i < a.size; ++i)
@@ -274,7 +266,7 @@ static void powGeneric(const DeviceTensorParams& a, const DeviceTensorParams& ex
 template <typename T, typename T2>
 static void argmaxIndicesGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    auto t  = static_cast<const T*>(a.data);
+    auto t = static_cast<const T*>(a.data);
     auto res = static_cast<T2*>(result.data);
 
     T max = t[physicalIndex(0, a.offset, a.shape, a.strides)];
@@ -304,20 +296,22 @@ static void argmaxIndicesToGeneric(const DeviceTensorParams& src, const DeviceTe
         maxElementCount *= i;
     }
 
-    auto tmaxTemp = new T[maxElementCount];     // Temporary helper buffer to store max values for comparison.
+    auto tmaxTemp = new T[maxElementCount]; // Temporary helper buffer to store max values for comparison.
     auto tInitialized = new bool[maxElementCount]{};
 
     // Initialize the temp buffer with the lowest value of the data type, T.
-    fillMinGeneric<T>({ .data=tmaxTemp, .size=maxElementCount });
+    fillMinGeneric<T>({.data = tmaxTemp, .size = maxElementCount});
 
-    auto tDstTemp = new T2[maxElementCount];   // Temporary helper buffer to store index of max elements.
+    auto tDstTemp = new T2[maxElementCount]; // Temporary helper buffer to store index of max elements.
     size_t innerSize = 1;
-    for (size_t i = dim + 1; i < src.shape.size(); ++i) innerSize *= src.shape[i];
+    for (size_t i = dim + 1; i < src.shape.size(); ++i)
+        innerSize *= src.shape[i];
 
     for (size_t index = 0; index < src.size; ++index)
     {
         auto transIndex = (index / innerSize / src.shape[dim]) * innerSize + index % innerSize;
-        if (!tInitialized[transIndex] || tSrc[physicalIndex(index, src.offset, src.shape, src.strides)] > tmaxTemp[transIndex])
+        if (!tInitialized[transIndex] ||
+            tSrc[physicalIndex(index, src.offset, src.shape, src.strides)] > tmaxTemp[transIndex])
         {
             tInitialized[transIndex] = true;
             tmaxTemp[transIndex] = tSrc[physicalIndex(index, src.offset, src.shape, src.strides)];
@@ -330,24 +324,19 @@ static void argmaxIndicesToGeneric(const DeviceTensorParams& src, const DeviceTe
         tDst[tDstTemp[i]] = 1;
     }
 
-    delete [] tmaxTemp;
-    delete [] tInitialized;
-    delete [] tDstTemp;
+    delete[] tmaxTemp;
+    delete[] tInitialized;
+    delete[] tDstTemp;
 }
 
 static void executeAxisArgmaxMask(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim)
 {
-    static const auto funcTable = std::array
-    {
-        argmaxIndicesToGeneric<double    , int32_t>,
-        argmaxIndicesToGeneric<float     , int32_t>,
-        argmaxIndicesToGeneric<float16_t , int32_t>,
-        argmaxIndicesToGeneric<bfloat16_t, int32_t>,
-        argmaxIndicesToGeneric<int64_t   , int32_t>,
-        argmaxIndicesToGeneric<int32_t   , int32_t>,
-        argmaxIndicesToGeneric<int16_t   , int32_t>,
-        argmaxIndicesToGeneric<int8_t    , int32_t>,
-        argmaxIndicesToGeneric<uint8_t   , int32_t>,
+    static const auto funcTable = std::array{
+        argmaxIndicesToGeneric<double, int32_t>,    argmaxIndicesToGeneric<float, int32_t>,
+        argmaxIndicesToGeneric<float16_t, int32_t>, argmaxIndicesToGeneric<bfloat16_t, int32_t>,
+        argmaxIndicesToGeneric<int64_t, int32_t>,   argmaxIndicesToGeneric<int32_t, int32_t>,
+        argmaxIndicesToGeneric<int16_t, int32_t>,   argmaxIndicesToGeneric<int8_t, int32_t>,
+        argmaxIndicesToGeneric<uint8_t, int32_t>,
     };
     funcTable[static_cast<size_t>(src.dtype)](src, dst, dim);
 }
@@ -355,14 +344,14 @@ static void executeAxisArgmaxMask(const DeviceTensorParams& src, const DeviceTen
 template <typename T>
 static void matmulGeneric(const DeviceTensorParams& a, const DeviceTensorParams& b, const DeviceTensorParams& result)
 {
-    auto t1  = static_cast<const T*>(a.data);
-    auto t2  = static_cast<const T*>(b.data);
+    auto t1 = static_cast<const T*>(a.data);
+    auto t2 = static_cast<const T*>(b.data);
     auto res = static_cast<T*>(result.data);
 
     // NOTE: Since TensorValue validated the parameters, device method do not validate again.
-    size_t m = a.shape[0];      // Rows of the first matrix
-    size_t n = b.shape[1];      // Columns of the second matrix
-    size_t inner = a.shape[1];  // Inner dimension
+    size_t m = a.shape[0];     // Rows of the first matrix
+    size_t n = b.shape[1];     // Columns of the second matrix
+    size_t inner = a.shape[1]; // Inner dimension
 
     // Perform matrix multiplication
     for (size_t i = 0; i < m; ++i)
@@ -384,11 +373,11 @@ static void matmulGeneric(const DeviceTensorParams& a, const DeviceTensorParams&
 template <typename T>
 static void transposeGeneric(const DeviceTensorParams& a, const DeviceTensorParams& result, size_t dim0, size_t dim1)
 {
-    auto t1  = static_cast<const T*>(a.data);
+    auto t1 = static_cast<const T*>(a.data);
     auto res = static_cast<T*>(result.data);
 
     // Perform the generalized transpose operation.
-    for (size_t i=0; i<a.size; ++i)
+    for (size_t i = 0; i < a.size; ++i)
     {
         auto oldIndices = unflattenIndex(i, a.strides);
         std::swap(oldIndices[dim0], oldIndices[dim1]);
@@ -397,8 +386,7 @@ static void transposeGeneric(const DeviceTensorParams& a, const DeviceTensorPara
     }
 }
 
-template <typename SrcType, typename DstType>
-static void copyGeneric(const void* src, void* dst, size_t size)
+template <typename SrcType, typename DstType> static void copyGeneric(const void* src, void* dst, size_t size)
 {
     if constexpr (std::is_same_v<SrcType, DstType>)
     {
@@ -408,20 +396,19 @@ static void copyGeneric(const void* src, void* dst, size_t size)
     {
         auto tSrc = static_cast<const SrcType*>(src);
         auto tDst = static_cast<DstType*>(dst);
-        for (size_t i=0; i<size; ++i)
+        for (size_t i = 0; i < size; ++i)
         {
             tDst[i] = convertGenericValue<SrcType, DstType>(tSrc[i]);
         }
     }
 }
 
-template <typename T>
-static void contiguousGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst)
+template <typename T> static void contiguousGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst)
 {
     auto tSrc = static_cast<const T*>(src.data);
     auto tDst = static_cast<T*>(dst.data);
 
-    for (size_t i=0; i<dst.size; ++i)
+    for (size_t i = 0; i < dst.size; ++i)
     {
         size_t ofs = physicalIndex(i, src.offset, src.shape, src.strides);
 
@@ -443,10 +430,7 @@ static void reductionGeneric(const DeviceTensorParams& src, const DeviceTensorPa
     for (size_t output = 0; output < dst.size; ++output)
     {
         const auto base = physicalIndex(output, src.offset, dst.shape, src.strides);
-        auto sourceIndex = [&](size_t index)
-        {
-            return physicalIndex(index, base, reductionShape, src.strides);
-        };
+        auto sourceIndex = [&](size_t index) { return physicalIndex(index, base, reductionShape, src.strides); };
         size_t first = 0;
         T seed = 0;
         if constexpr (IsArgmax)
@@ -467,27 +451,31 @@ static void reductionGeneric(const DeviceTensorParams& src, const DeviceTensorPa
         {
             state.consume(tSrc[sourceIndex(index)], index);
         }
-        if constexpr (IsArgmax) tDst[output] = state.index;
-        else tDst[output] = state.value;
+        if constexpr (IsArgmax)
+            tDst[output] = state.index;
+        else
+            tDst[output] = state.value;
     }
 }
 
 template <typename T>
-static void dispatchReductionGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                                     ReduceOp op, bool accumulate, const Shape& reductionShape)
+static void dispatchReductionGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst, ReduceOp op,
+                                     bool accumulate, const Shape& reductionShape)
 {
-    if (op == ReduceOp::kSum) reductionGeneric<T, ReduceOp::kSum>(src, dst, accumulate, reductionShape);
-    else reductionGeneric<T, ReduceOp::kMax>(src, dst, accumulate, reductionShape);
+    if (op == ReduceOp::kSum)
+        reductionGeneric<T, ReduceOp::kSum>(src, dst, accumulate, reductionShape);
+    else
+        reductionGeneric<T, ReduceOp::kMax>(src, dst, accumulate, reductionShape);
 }
 
 template <typename T>
-static void sliceSetGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                            size_t dim, size_t start, size_t end, size_t step)
+static void sliceSetGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim, size_t start,
+                            size_t end, size_t step)
 {
     auto tSrc = static_cast<T*>(src.data);
     auto tDst = static_cast<T*>(dst.data);
     auto newShape = dst.shape;
-    newShape[dim] = (end - start + step - 1) / step;    // This computes the size along the slicing dimension.
+    newShape[dim] = (end - start + step - 1) / step; // This computes the size along the slicing dimension.
 
     for (size_t index = 0; index < src.size; ++index)
     {
@@ -500,7 +488,7 @@ static void sliceSetGeneric(const DeviceTensorParams& src, const DeviceTensorPar
             size_t coordinate = logicalIndex % newShape[i];
             logicalIndex /= newShape[i];
 
-            if (i == static_cast<ssize_t>(dim))   // Handle the slicing dimension.
+            if (i == static_cast<ssize_t>(dim)) // Handle the slicing dimension.
                 dstIndex += (start + coordinate * step) * dst.strides[i];
             else
                 dstIndex += coordinate * dst.strides[i];
@@ -528,7 +516,7 @@ static void indexSelectGeneric(const DeviceTensorParams& src, const DeviceTensor
     // Calculate the size of one entire slice for the dimension in question.
     size_t dimSize = !src.shape.empty() ? src.shape[dim] * sliceSize : 0;
 
-    for (size_t index=0; index<dst.size; ++index)
+    for (size_t index = 0; index < dst.size; ++index)
     {
         // Calculate the outer loop index, index position, and element within the slice.
         size_t elementWithinSlice = index % sliceSize;
@@ -585,8 +573,8 @@ static void trilGeneric(const DeviceTensorParams& src, const DeviceTensorParams&
     auto tDst = static_cast<T*>(dst.data);
 
     size_t shapeSize = src.shape.size();
-    size_t rows = src.shape[shapeSize - 2];      // Rows in the last 2-dim tensor.
-    size_t cols = src.shape[shapeSize - 1];      // Columns in the last 2-dim tensor.
+    size_t rows = src.shape[shapeSize - 2]; // Rows in the last 2-dim tensor.
+    size_t cols = src.shape[shapeSize - 1]; // Columns in the last 2-dim tensor.
 
     for (size_t i = 0; i < dst.size; ++i)
     {
@@ -614,8 +602,8 @@ static void triuGeneric(const DeviceTensorParams& src, const DeviceTensorParams&
     auto tDst = static_cast<T*>(dst.data);
 
     size_t shapeSize = src.shape.size();
-    size_t rows = src.shape[shapeSize - 2];      // Rows in the last 2-dim tensor.
-    size_t cols = src.shape[shapeSize - 1];      // Columns in the last 2-dim tensor.
+    size_t rows = src.shape[shapeSize - 2]; // Rows in the last 2-dim tensor.
+    size_t cols = src.shape[shapeSize - 1]; // Columns in the last 2-dim tensor.
 
     for (size_t i = 0; i < dst.size; ++i)
     {
@@ -674,25 +662,21 @@ static size_t physicalIndex(size_t flatIndex, size_t offset, const Shape& shape,
 
 size_t Device::dataTypeSize(DataType dtype)
 {
-    static const size_t dTypeSizeTable[DataTypeCount]
-    {
-        sizeof(double    ),   // kFloat64
-        sizeof(float     ),   // kFloat32
-        sizeof(float16_t ),   // kFloat16
-        sizeof(bfloat16_t),   // kBFloat16
-        sizeof(int64_t   ),   // kInt64
-        sizeof(int32_t   ),   // kInt32
-        sizeof(int16_t   ),   // kInt16
-        sizeof(int8_t    ),   // kInt8
-        sizeof(uint8_t   ),   // kUInt8
+    static const size_t dTypeSizeTable[DataTypeCount]{
+        sizeof(double),     // kFloat64
+        sizeof(float),      // kFloat32
+        sizeof(float16_t),  // kFloat16
+        sizeof(bfloat16_t), // kBFloat16
+        sizeof(int64_t),    // kInt64
+        sizeof(int32_t),    // kInt32
+        sizeof(int16_t),    // kInt16
+        sizeof(int8_t),     // kInt8
+        sizeof(uint8_t),    // kUInt8
     };
     return dTypeSizeTable[static_cast<size_t>(dtype)];
 }
 
-
-DeviceRef::DeviceRef([[maybe_unused]] size_t deviceIndex)
-{
-}
+DeviceRef::DeviceRef([[maybe_unused]] size_t deviceIndex) {}
 
 DeviceType DeviceRef::type() const
 {
@@ -714,24 +698,16 @@ void* DeviceRef::allocate(size_t size, DataType dtype)
     return allocate(size * dataTypeSize(dtype));
 }
 
-void DeviceRef::deallocate(void * memory)
+void DeviceRef::deallocate(void* memory)
 {
     return std::free(memory);
 }
 
 void DeviceRef::add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        addGeneric<double    >,
-        addGeneric<float     >,
-        addGeneric<float16_t >,
-        addGeneric<bfloat16_t>,
-        addGeneric<int64_t   >,
-        addGeneric<int32_t   >,
-        addGeneric<int16_t   >,
-        addGeneric<int8_t    >,
-        addGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        addGeneric<double>,  addGeneric<float>,   addGeneric<float16_t>, addGeneric<bfloat16_t>, addGeneric<int64_t>,
+        addGeneric<int32_t>, addGeneric<int16_t>, addGeneric<int8_t>,    addGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
@@ -739,17 +715,9 @@ void DeviceRef::add(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
 
 void DeviceRef::sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        subGeneric<double    >,
-        subGeneric<float     >,
-        subGeneric<float16_t >,
-        subGeneric<bfloat16_t>,
-        subGeneric<int64_t   >,
-        subGeneric<int32_t   >,
-        subGeneric<int16_t   >,
-        subGeneric<int8_t    >,
-        subGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        subGeneric<double>,  subGeneric<float>,   subGeneric<float16_t>, subGeneric<bfloat16_t>, subGeneric<int64_t>,
+        subGeneric<int32_t>, subGeneric<int16_t>, subGeneric<int8_t>,    subGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
@@ -757,17 +725,9 @@ void DeviceRef::sub(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
 
 void DeviceRef::mul(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        mulGeneric<double    >,
-        mulGeneric<float     >,
-        mulGeneric<float16_t >,
-        mulGeneric<bfloat16_t>,
-        mulGeneric<int64_t   >,
-        mulGeneric<int32_t   >,
-        mulGeneric<int16_t   >,
-        mulGeneric<int8_t    >,
-        mulGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        mulGeneric<double>,  mulGeneric<float>,   mulGeneric<float16_t>, mulGeneric<bfloat16_t>, mulGeneric<int64_t>,
+        mulGeneric<int32_t>, mulGeneric<int16_t>, mulGeneric<int8_t>,    mulGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
@@ -775,17 +735,9 @@ void DeviceRef::mul(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
 
 void DeviceRef::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        divGeneric<double    >,
-        divGeneric<float     >,
-        divGeneric<float16_t >,
-        divGeneric<bfloat16_t>,
-        divGeneric<int64_t   >,
-        divGeneric<int32_t   >,
-        divGeneric<int16_t   >,
-        divGeneric<int8_t    >,
-        divGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        divGeneric<double>,  divGeneric<float>,   divGeneric<float16_t>, divGeneric<bfloat16_t>, divGeneric<int64_t>,
+        divGeneric<int32_t>, divGeneric<int16_t>, divGeneric<int8_t>,    divGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a1, a2, result);
@@ -793,17 +745,10 @@ void DeviceRef::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2, 
 
 void DeviceRef::neg(const DeviceTensorParams& a1, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        unaryGeneric<double    >,
-        unaryGeneric<float     >,
-        unaryGeneric<float16_t >,
-        unaryGeneric<bfloat16_t>,
-        unaryGeneric<int64_t   >,
-        unaryGeneric<int32_t   >,
-        unaryGeneric<int16_t   >,
-        unaryGeneric<int8_t    >,
-        unaryGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        unaryGeneric<double>,     unaryGeneric<float>,   unaryGeneric<float16_t>,
+        unaryGeneric<bfloat16_t>, unaryGeneric<int64_t>, unaryGeneric<int32_t>,
+        unaryGeneric<int16_t>,    unaryGeneric<int8_t>,  unaryGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a1, result);
@@ -815,17 +760,34 @@ void DeviceRef::fill(const void* scalar, DataType scalarDType, const DeviceTenso
     using fillFunc = void (*)(const void*, const DeviceTensorParams&);
 
     // Create a lookup table of the functions.
-    static const fillFunc funcTable[DataTypeCount][DataTypeCount] =
-    {
-        { fillGeneric<double, double>,     fillGeneric<double, float>,     fillGeneric<double, float16_t>,     fillGeneric<double, bfloat16_t>,     fillGeneric<double, int64_t>,     fillGeneric<double, int32_t>,     fillGeneric<double, int16_t>,     fillGeneric<double, int8_t>,     fillGeneric<double, uint8_t>     },
-        { fillGeneric<float, double>,      fillGeneric<float, float>,      fillGeneric<float, float16_t>,      fillGeneric<float, bfloat16_t>,      fillGeneric<float, int64_t>,      fillGeneric<float, int32_t>,      fillGeneric<float, int16_t>,      fillGeneric<float, int8_t>,      fillGeneric<float, uint8_t>      },
-        { fillGeneric<float16_t, double>,  fillGeneric<float16_t, float>,  fillGeneric<float16_t, float16_t>,  fillGeneric<float16_t, bfloat16_t>,  fillGeneric<float16_t, int64_t>,  fillGeneric<float16_t, int32_t>,  fillGeneric<float16_t, int16_t>,  fillGeneric<float16_t, int8_t>,  fillGeneric<float16_t, uint8_t>  },
-        { fillGeneric<bfloat16_t, double>, fillGeneric<bfloat16_t, float>, fillGeneric<bfloat16_t, float16_t>, fillGeneric<bfloat16_t, bfloat16_t>, fillGeneric<bfloat16_t, int64_t>, fillGeneric<bfloat16_t, int32_t>, fillGeneric<bfloat16_t, int16_t>, fillGeneric<bfloat16_t, int8_t>, fillGeneric<bfloat16_t, uint8_t> },
-        { fillGeneric<int64_t, double>,    fillGeneric<int64_t, float>,    fillGeneric<int64_t, float16_t>,    fillGeneric<int64_t, bfloat16_t>,    fillGeneric<int64_t, int64_t>,    fillGeneric<int64_t, int32_t>,    fillGeneric<int64_t, int16_t>,    fillGeneric<int64_t, int8_t>,    fillGeneric<int64_t, uint8_t>    },
-        { fillGeneric<int32_t, double>,    fillGeneric<int32_t, float>,    fillGeneric<int32_t, float16_t>,    fillGeneric<int32_t, bfloat16_t>,    fillGeneric<int32_t, int64_t>,    fillGeneric<int32_t, int32_t>,    fillGeneric<int32_t, int16_t>,    fillGeneric<int32_t, int8_t>,    fillGeneric<int32_t, uint8_t>    },
-        { fillGeneric<int16_t, double>,    fillGeneric<int16_t, float>,    fillGeneric<int16_t, float16_t>,    fillGeneric<int16_t, bfloat16_t>,    fillGeneric<int16_t, int64_t>,    fillGeneric<int16_t, int32_t>,    fillGeneric<int16_t, int16_t>,    fillGeneric<int16_t, int8_t>,    fillGeneric<int16_t, uint8_t>    },
-        { fillGeneric<int8_t, double>,     fillGeneric<int8_t, float>,     fillGeneric<int8_t,  float16_t>,    fillGeneric<int8_t,  bfloat16_t>,    fillGeneric<int8_t, int64_t>,     fillGeneric<int8_t, int32_t>,     fillGeneric<int8_t, int16_t>,     fillGeneric<int8_t, int8_t>,     fillGeneric<int8_t, uint8_t>     },
-        { fillGeneric<uint8_t, double>,    fillGeneric<uint8_t, float>,    fillGeneric<uint8_t, float16_t>,    fillGeneric<uint8_t, bfloat16_t>,    fillGeneric<uint8_t, int64_t>,    fillGeneric<uint8_t, int32_t>,    fillGeneric<uint8_t, int16_t>,    fillGeneric<uint8_t, int8_t>,    fillGeneric<uint8_t, uint8_t>    },
+    static const fillFunc funcTable[DataTypeCount][DataTypeCount] = {
+        {fillGeneric<double, double>, fillGeneric<double, float>, fillGeneric<double, float16_t>,
+         fillGeneric<double, bfloat16_t>, fillGeneric<double, int64_t>, fillGeneric<double, int32_t>,
+         fillGeneric<double, int16_t>, fillGeneric<double, int8_t>, fillGeneric<double, uint8_t>},
+        {fillGeneric<float, double>, fillGeneric<float, float>, fillGeneric<float, float16_t>,
+         fillGeneric<float, bfloat16_t>, fillGeneric<float, int64_t>, fillGeneric<float, int32_t>,
+         fillGeneric<float, int16_t>, fillGeneric<float, int8_t>, fillGeneric<float, uint8_t>},
+        {fillGeneric<float16_t, double>, fillGeneric<float16_t, float>, fillGeneric<float16_t, float16_t>,
+         fillGeneric<float16_t, bfloat16_t>, fillGeneric<float16_t, int64_t>, fillGeneric<float16_t, int32_t>,
+         fillGeneric<float16_t, int16_t>, fillGeneric<float16_t, int8_t>, fillGeneric<float16_t, uint8_t>},
+        {fillGeneric<bfloat16_t, double>, fillGeneric<bfloat16_t, float>, fillGeneric<bfloat16_t, float16_t>,
+         fillGeneric<bfloat16_t, bfloat16_t>, fillGeneric<bfloat16_t, int64_t>, fillGeneric<bfloat16_t, int32_t>,
+         fillGeneric<bfloat16_t, int16_t>, fillGeneric<bfloat16_t, int8_t>, fillGeneric<bfloat16_t, uint8_t>},
+        {fillGeneric<int64_t, double>, fillGeneric<int64_t, float>, fillGeneric<int64_t, float16_t>,
+         fillGeneric<int64_t, bfloat16_t>, fillGeneric<int64_t, int64_t>, fillGeneric<int64_t, int32_t>,
+         fillGeneric<int64_t, int16_t>, fillGeneric<int64_t, int8_t>, fillGeneric<int64_t, uint8_t>},
+        {fillGeneric<int32_t, double>, fillGeneric<int32_t, float>, fillGeneric<int32_t, float16_t>,
+         fillGeneric<int32_t, bfloat16_t>, fillGeneric<int32_t, int64_t>, fillGeneric<int32_t, int32_t>,
+         fillGeneric<int32_t, int16_t>, fillGeneric<int32_t, int8_t>, fillGeneric<int32_t, uint8_t>},
+        {fillGeneric<int16_t, double>, fillGeneric<int16_t, float>, fillGeneric<int16_t, float16_t>,
+         fillGeneric<int16_t, bfloat16_t>, fillGeneric<int16_t, int64_t>, fillGeneric<int16_t, int32_t>,
+         fillGeneric<int16_t, int16_t>, fillGeneric<int16_t, int8_t>, fillGeneric<int16_t, uint8_t>},
+        {fillGeneric<int8_t, double>, fillGeneric<int8_t, float>, fillGeneric<int8_t, float16_t>,
+         fillGeneric<int8_t, bfloat16_t>, fillGeneric<int8_t, int64_t>, fillGeneric<int8_t, int32_t>,
+         fillGeneric<int8_t, int16_t>, fillGeneric<int8_t, int8_t>, fillGeneric<int8_t, uint8_t>},
+        {fillGeneric<uint8_t, double>, fillGeneric<uint8_t, float>, fillGeneric<uint8_t, float16_t>,
+         fillGeneric<uint8_t, bfloat16_t>, fillGeneric<uint8_t, int64_t>, fillGeneric<uint8_t, int32_t>,
+         fillGeneric<uint8_t, int16_t>, fillGeneric<uint8_t, int8_t>, fillGeneric<uint8_t, uint8_t>},
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(scalarDType)][static_cast<size_t>(result.dtype)](scalar, result);
@@ -834,17 +796,10 @@ void DeviceRef::fill(const void* scalar, DataType scalarDType, const DeviceTenso
 void DeviceRef::fillMin(const DeviceTensorParams& result)
 {
     // Create a lookup table of the functions.
-    static const auto funcTable = std::array
-    {
-        fillMinGeneric<double    >,
-        fillMinGeneric<float     >,
-        fillMinGeneric<float16_t >,
-        fillMinGeneric<bfloat16_t>,
-        fillMinGeneric<int64_t   >,
-        fillMinGeneric<int32_t   >,
-        fillMinGeneric<int16_t   >,
-        fillMinGeneric<int8_t    >,
-        fillMinGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        fillMinGeneric<double>,     fillMinGeneric<float>,   fillMinGeneric<float16_t>,
+        fillMinGeneric<bfloat16_t>, fillMinGeneric<int64_t>, fillMinGeneric<int32_t>,
+        fillMinGeneric<int16_t>,    fillMinGeneric<int8_t>,  fillMinGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](result);
@@ -852,17 +807,10 @@ void DeviceRef::fillMin(const DeviceTensorParams& result)
 
 void DeviceRef::sqrt(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        sqrtGeneric<double    >,
-        sqrtGeneric<float     >,
-        sqrtGeneric<float16_t >,
-        sqrtGeneric<bfloat16_t>,
-        sqrtGeneric<int64_t   >,
-        sqrtGeneric<int32_t   >,
-        sqrtGeneric<int16_t   >,
-        sqrtGeneric<int8_t    >,
-        sqrtGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        sqrtGeneric<double>,     sqrtGeneric<float>,   sqrtGeneric<float16_t>,
+        sqrtGeneric<bfloat16_t>, sqrtGeneric<int64_t>, sqrtGeneric<int32_t>,
+        sqrtGeneric<int16_t>,    sqrtGeneric<int8_t>,  sqrtGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result);
@@ -870,17 +818,9 @@ void DeviceRef::sqrt(const DeviceTensorParams& a, const DeviceTensorParams& resu
 
 void DeviceRef::sin(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        sinGeneric<double    >,
-        sinGeneric<float     >,
-        sinGeneric<float16_t >,
-        sinGeneric<bfloat16_t>,
-        sinGeneric<int64_t   >,
-        sinGeneric<int32_t   >,
-        sinGeneric<int16_t   >,
-        sinGeneric<int8_t    >,
-        sinGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        sinGeneric<double>,  sinGeneric<float>,   sinGeneric<float16_t>, sinGeneric<bfloat16_t>, sinGeneric<int64_t>,
+        sinGeneric<int32_t>, sinGeneric<int16_t>, sinGeneric<int8_t>,    sinGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result);
@@ -888,17 +828,9 @@ void DeviceRef::sin(const DeviceTensorParams& a, const DeviceTensorParams& resul
 
 void DeviceRef::cos(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        cosGeneric<double    >,
-        cosGeneric<float     >,
-        cosGeneric<float16_t >,
-        cosGeneric<bfloat16_t>,
-        cosGeneric<int64_t   >,
-        cosGeneric<int32_t   >,
-        cosGeneric<int16_t   >,
-        cosGeneric<int8_t    >,
-        cosGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        cosGeneric<double>,  cosGeneric<float>,   cosGeneric<float16_t>, cosGeneric<bfloat16_t>, cosGeneric<int64_t>,
+        cosGeneric<int32_t>, cosGeneric<int16_t>, cosGeneric<int8_t>,    cosGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result);
@@ -906,17 +838,10 @@ void DeviceRef::cos(const DeviceTensorParams& a, const DeviceTensorParams& resul
 
 void DeviceRef::tanh(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        tanhGeneric<double    >,
-        tanhGeneric<float     >,
-        tanhGeneric<float16_t >,
-        tanhGeneric<bfloat16_t>,
-        tanhGeneric<int64_t   >,
-        tanhGeneric<int32_t   >,
-        tanhGeneric<int16_t   >,
-        tanhGeneric<int8_t    >,
-        tanhGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        tanhGeneric<double>,     tanhGeneric<float>,   tanhGeneric<float16_t>,
+        tanhGeneric<bfloat16_t>, tanhGeneric<int64_t>, tanhGeneric<int32_t>,
+        tanhGeneric<int16_t>,    tanhGeneric<int8_t>,  tanhGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result);
@@ -924,17 +849,9 @@ void DeviceRef::tanh(const DeviceTensorParams& a, const DeviceTensorParams& resu
 
 void DeviceRef::log(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        logGeneric<double    >,
-        logGeneric<float     >,
-        logGeneric<float16_t >,
-        logGeneric<bfloat16_t>,
-        logGeneric<int64_t   >,
-        logGeneric<int32_t   >,
-        logGeneric<int16_t   >,
-        logGeneric<int8_t    >,
-        logGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        logGeneric<double>,  logGeneric<float>,   logGeneric<float16_t>, logGeneric<bfloat16_t>, logGeneric<int64_t>,
+        logGeneric<int32_t>, logGeneric<int16_t>, logGeneric<int8_t>,    logGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result);
@@ -942,17 +859,9 @@ void DeviceRef::log(const DeviceTensorParams& a, const DeviceTensorParams& resul
 
 void DeviceRef::exp(const DeviceTensorParams& a, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        expGeneric<double    >,
-        expGeneric<float     >,
-        expGeneric<float16_t >,
-        expGeneric<bfloat16_t>,
-        expGeneric<int64_t   >,
-        expGeneric<int32_t   >,
-        expGeneric<int16_t   >,
-        expGeneric<int8_t    >,
-        expGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        expGeneric<double>,  expGeneric<float>,   expGeneric<float16_t>, expGeneric<bfloat16_t>, expGeneric<int64_t>,
+        expGeneric<int32_t>, expGeneric<int16_t>, expGeneric<int8_t>,    expGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result);
@@ -960,17 +869,9 @@ void DeviceRef::exp(const DeviceTensorParams& a, const DeviceTensorParams& resul
 
 void DeviceRef::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        powGeneric<double    >,
-        powGeneric<float     >,
-        powGeneric<float16_t >,
-        powGeneric<bfloat16_t>,
-        powGeneric<int64_t   >,
-        powGeneric<int32_t   >,
-        powGeneric<int16_t   >,
-        powGeneric<int8_t    >,
-        powGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        powGeneric<double>,  powGeneric<float>,   powGeneric<float16_t>, powGeneric<bfloat16_t>, powGeneric<int64_t>,
+        powGeneric<int32_t>, powGeneric<int16_t>, powGeneric<int8_t>,    powGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, exp, result);
@@ -978,17 +879,10 @@ void DeviceRef::pow(const DeviceTensorParams& a, const DeviceTensorParams& exp, 
 
 void DeviceRef::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b, const DeviceTensorParams& result)
 {
-    static const auto funcTable = std::array
-    {
-        matmulGeneric<double    >,
-        matmulGeneric<float     >,
-        matmulGeneric<float16_t >,
-        matmulGeneric<bfloat16_t>,
-        matmulGeneric<int64_t   >,
-        matmulGeneric<int32_t   >,
-        matmulGeneric<int16_t   >,
-        matmulGeneric<int8_t    >,
-        matmulGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        matmulGeneric<double>,     matmulGeneric<float>,   matmulGeneric<float16_t>,
+        matmulGeneric<bfloat16_t>, matmulGeneric<int64_t>, matmulGeneric<int32_t>,
+        matmulGeneric<int16_t>,    matmulGeneric<int8_t>,  matmulGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, b, result);
@@ -996,17 +890,10 @@ void DeviceRef::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b,
 
 void DeviceRef::transpose(const DeviceTensorParams& a, const DeviceTensorParams& result, size_t dim0, size_t dim1)
 {
-    static const auto funcTable = std::array
-    {
-        transposeGeneric<double    >,
-        transposeGeneric<float     >,
-        transposeGeneric<float16_t >,
-        transposeGeneric<bfloat16_t>,
-        transposeGeneric<int64_t   >,
-        transposeGeneric<int32_t   >,
-        transposeGeneric<int16_t   >,
-        transposeGeneric<int8_t    >,
-        transposeGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        transposeGeneric<double>,     transposeGeneric<float>,   transposeGeneric<float16_t>,
+        transposeGeneric<bfloat16_t>, transposeGeneric<int64_t>, transposeGeneric<int32_t>,
+        transposeGeneric<int16_t>,    transposeGeneric<int8_t>,  transposeGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a, result, dim0, dim1);
@@ -1018,17 +905,34 @@ void DeviceRef::copy(const void* src, DataType srcDType, void* dst, DataType dst
     using copyFunc = void (*)(const void*, void*, size_t);
 
     // Create a lookup table of the functions.
-    static const copyFunc funcTable[DataTypeCount][DataTypeCount] =
-    {
-        { copyGeneric<double, double>,     copyGeneric<double, float>,     copyGeneric<double, float16_t>,     copyGeneric<double, bfloat16_t>,     copyGeneric<double, int64_t>,     copyGeneric<double, int32_t>,     copyGeneric<double, int16_t>,     copyGeneric<double, int8_t>,     copyGeneric<double, uint8_t>     },
-        { copyGeneric<float, double>,      copyGeneric<float, float>,      copyGeneric<float, float16_t>,      copyGeneric<float, bfloat16_t>,      copyGeneric<float, int64_t>,      copyGeneric<float, int32_t>,      copyGeneric<float, int16_t>,      copyGeneric<float, int8_t>,      copyGeneric<float, uint8_t>      },
-        { copyGeneric<float16_t, double>,  copyGeneric<float16_t, float>,  copyGeneric<float16_t, float16_t>,  copyGeneric<float16_t, bfloat16_t>,  copyGeneric<float16_t, int64_t>,  copyGeneric<float16_t, int32_t>,  copyGeneric<float16_t, int16_t>,  copyGeneric<float16_t, int8_t>,  copyGeneric<float16_t, uint8_t>  },
-        { copyGeneric<bfloat16_t, double>, copyGeneric<bfloat16_t, float>, copyGeneric<bfloat16_t, float16_t>, copyGeneric<bfloat16_t, bfloat16_t>, copyGeneric<bfloat16_t, int64_t>, copyGeneric<bfloat16_t, int32_t>, copyGeneric<bfloat16_t, int16_t>, copyGeneric<bfloat16_t, int8_t>, copyGeneric<bfloat16_t, uint8_t> },
-        { copyGeneric<int64_t, double>,    copyGeneric<int64_t, float>,    copyGeneric<int64_t, float16_t>,    copyGeneric<int64_t, bfloat16_t>,    copyGeneric<int64_t, int64_t>,    copyGeneric<int64_t, int32_t>,    copyGeneric<int64_t, int16_t>,    copyGeneric<int64_t, int8_t>,    copyGeneric<int64_t, uint8_t>    },
-        { copyGeneric<int32_t, double>,    copyGeneric<int32_t, float>,    copyGeneric<int32_t, float16_t>,    copyGeneric<int32_t, bfloat16_t>,    copyGeneric<int32_t, int64_t>,    copyGeneric<int32_t, int32_t>,    copyGeneric<int32_t, int16_t>,    copyGeneric<int32_t, int8_t>,    copyGeneric<int32_t, uint8_t>    },
-        { copyGeneric<int16_t, double>,    copyGeneric<int16_t, float>,    copyGeneric<int16_t, float16_t>,    copyGeneric<int16_t, bfloat16_t>,    copyGeneric<int16_t, int64_t>,    copyGeneric<int16_t, int32_t>,    copyGeneric<int16_t, int16_t>,    copyGeneric<int16_t, int8_t>,    copyGeneric<int16_t, uint8_t>    },
-        { copyGeneric<int8_t, double>,     copyGeneric<int8_t, float>,     copyGeneric<int8_t,  float16_t>,    copyGeneric<int8_t,  bfloat16_t>,    copyGeneric<int8_t, int64_t>,     copyGeneric<int8_t, int32_t>,     copyGeneric<int8_t, int16_t>,     copyGeneric<int8_t, int8_t>,     copyGeneric<int8_t, uint8_t>     },
-        { copyGeneric<uint8_t, double>,    copyGeneric<uint8_t, float>,    copyGeneric<uint8_t, float16_t>,    copyGeneric<uint8_t, bfloat16_t>,    copyGeneric<uint8_t, int64_t>,    copyGeneric<uint8_t, int32_t>,    copyGeneric<uint8_t, int16_t>,    copyGeneric<uint8_t, int8_t>,    copyGeneric<uint8_t, uint8_t>    },
+    static const copyFunc funcTable[DataTypeCount][DataTypeCount] = {
+        {copyGeneric<double, double>, copyGeneric<double, float>, copyGeneric<double, float16_t>,
+         copyGeneric<double, bfloat16_t>, copyGeneric<double, int64_t>, copyGeneric<double, int32_t>,
+         copyGeneric<double, int16_t>, copyGeneric<double, int8_t>, copyGeneric<double, uint8_t>},
+        {copyGeneric<float, double>, copyGeneric<float, float>, copyGeneric<float, float16_t>,
+         copyGeneric<float, bfloat16_t>, copyGeneric<float, int64_t>, copyGeneric<float, int32_t>,
+         copyGeneric<float, int16_t>, copyGeneric<float, int8_t>, copyGeneric<float, uint8_t>},
+        {copyGeneric<float16_t, double>, copyGeneric<float16_t, float>, copyGeneric<float16_t, float16_t>,
+         copyGeneric<float16_t, bfloat16_t>, copyGeneric<float16_t, int64_t>, copyGeneric<float16_t, int32_t>,
+         copyGeneric<float16_t, int16_t>, copyGeneric<float16_t, int8_t>, copyGeneric<float16_t, uint8_t>},
+        {copyGeneric<bfloat16_t, double>, copyGeneric<bfloat16_t, float>, copyGeneric<bfloat16_t, float16_t>,
+         copyGeneric<bfloat16_t, bfloat16_t>, copyGeneric<bfloat16_t, int64_t>, copyGeneric<bfloat16_t, int32_t>,
+         copyGeneric<bfloat16_t, int16_t>, copyGeneric<bfloat16_t, int8_t>, copyGeneric<bfloat16_t, uint8_t>},
+        {copyGeneric<int64_t, double>, copyGeneric<int64_t, float>, copyGeneric<int64_t, float16_t>,
+         copyGeneric<int64_t, bfloat16_t>, copyGeneric<int64_t, int64_t>, copyGeneric<int64_t, int32_t>,
+         copyGeneric<int64_t, int16_t>, copyGeneric<int64_t, int8_t>, copyGeneric<int64_t, uint8_t>},
+        {copyGeneric<int32_t, double>, copyGeneric<int32_t, float>, copyGeneric<int32_t, float16_t>,
+         copyGeneric<int32_t, bfloat16_t>, copyGeneric<int32_t, int64_t>, copyGeneric<int32_t, int32_t>,
+         copyGeneric<int32_t, int16_t>, copyGeneric<int32_t, int8_t>, copyGeneric<int32_t, uint8_t>},
+        {copyGeneric<int16_t, double>, copyGeneric<int16_t, float>, copyGeneric<int16_t, float16_t>,
+         copyGeneric<int16_t, bfloat16_t>, copyGeneric<int16_t, int64_t>, copyGeneric<int16_t, int32_t>,
+         copyGeneric<int16_t, int16_t>, copyGeneric<int16_t, int8_t>, copyGeneric<int16_t, uint8_t>},
+        {copyGeneric<int8_t, double>, copyGeneric<int8_t, float>, copyGeneric<int8_t, float16_t>,
+         copyGeneric<int8_t, bfloat16_t>, copyGeneric<int8_t, int64_t>, copyGeneric<int8_t, int32_t>,
+         copyGeneric<int8_t, int16_t>, copyGeneric<int8_t, int8_t>, copyGeneric<int8_t, uint8_t>},
+        {copyGeneric<uint8_t, double>, copyGeneric<uint8_t, float>, copyGeneric<uint8_t, float16_t>,
+         copyGeneric<uint8_t, bfloat16_t>, copyGeneric<uint8_t, int64_t>, copyGeneric<uint8_t, int32_t>,
+         copyGeneric<uint8_t, int16_t>, copyGeneric<uint8_t, int8_t>, copyGeneric<uint8_t, uint8_t>},
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(srcDType)][static_cast<size_t>(dstDType)](src, dst, size);
@@ -1037,22 +941,15 @@ void DeviceRef::copy(const void* src, DataType srcDType, void* dst, DataType dst
 void DeviceRef::copyImmediate(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
 {
     copy(src, srcDType, dst, dstDType, size);
-    synchronize();    // This call has no effect, but it shows the difference between copy and copyImmediate.
+    synchronize(); // This call has no effect, but it shows the difference between copy and copyImmediate.
 }
 
 void DeviceRef::contiguous(const DeviceTensorParams& src, const DeviceTensorParams& dst)
 {
-    static const auto funcTable = std::array
-    {
-        contiguousGeneric<double    >,
-        contiguousGeneric<float     >,
-        contiguousGeneric<float16_t >,
-        contiguousGeneric<bfloat16_t>,
-        contiguousGeneric<int64_t   >,
-        contiguousGeneric<int32_t   >,
-        contiguousGeneric<int16_t   >,
-        contiguousGeneric<int8_t    >,
-        contiguousGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        contiguousGeneric<double>,     contiguousGeneric<float>,   contiguousGeneric<float16_t>,
+        contiguousGeneric<bfloat16_t>, contiguousGeneric<int64_t>, contiguousGeneric<int32_t>,
+        contiguousGeneric<int16_t>,    contiguousGeneric<int8_t>,  contiguousGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst);
@@ -1061,17 +958,10 @@ void DeviceRef::contiguous(const DeviceTensorParams& src, const DeviceTensorPara
 void DeviceRef::reduce(const DeviceTensorParams& src, const DeviceTensorParams& dst, ReduceOp op,
                        std::span<const size_t> axes, bool accumulate)
 {
-    static const auto funcTable = std::array
-    {
-        dispatchReductionGeneric<double    >,
-        dispatchReductionGeneric<float     >,
-        dispatchReductionGeneric<float16_t >,
-        dispatchReductionGeneric<bfloat16_t>,
-        dispatchReductionGeneric<int64_t   >,
-        dispatchReductionGeneric<int32_t   >,
-        dispatchReductionGeneric<int16_t   >,
-        dispatchReductionGeneric<int8_t    >,
-        dispatchReductionGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        dispatchReductionGeneric<double>,     dispatchReductionGeneric<float>,   dispatchReductionGeneric<float16_t>,
+        dispatchReductionGeneric<bfloat16_t>, dispatchReductionGeneric<int64_t>, dispatchReductionGeneric<int32_t>,
+        dispatchReductionGeneric<int16_t>,    dispatchReductionGeneric<int8_t>,  dispatchReductionGeneric<uint8_t>,
     };
 
     assert(src.size > 0 && dst.size > 0);
@@ -1085,14 +975,18 @@ void DeviceRef::reduce(const DeviceTensorParams& src, const DeviceTensorParams& 
     {
         case ReduceOp::kSum:
         case ReduceOp::kMax:
-            if (src.dtype != dst.dtype) throw std::invalid_argument("Sum/max reduction dtypes must match.");
+            if (src.dtype != dst.dtype)
+                throw std::invalid_argument("Sum/max reduction dtypes must match.");
             break;
         default:
             throw std::invalid_argument("Unsupported reduction operation.");
     }
     Shape reductionShape(src.shape.size(), 1);
-    if (axes.empty()) reductionShape = src.shape;
-    else for (auto axis : axes) reductionShape[axis] = src.shape[axis];
+    if (axes.empty())
+        reductionShape = src.shape;
+    else
+        for (auto axis : axes)
+            reductionShape[axis] = src.shape[axis];
     funcTable[static_cast<size_t>(src.dtype)](src, dst, op, accumulate, reductionShape);
 }
 
@@ -1106,26 +1000,22 @@ void DeviceRef::argmax(const DeviceTensorParams& src, const DeviceTensorParams& 
     {
         throw std::invalid_argument("Argmax requires Int32 output with all axes or one normalized axis.");
     }
-    if ((axes.empty() ? src.size : src.shape[axes[0]]) - 1 >
-        static_cast<size_t>(std::numeric_limits<int32_t>::max()))
+    if ((axes.empty() ? src.size : src.shape[axes[0]]) - 1 > static_cast<size_t>(std::numeric_limits<int32_t>::max()))
     {
         throw std::invalid_argument("Argmax indices must be representable in Int32.");
     }
-    static const auto funcTable = std::array
-    {
-        reductionGeneric<double, ReduceOp::kMax, true>,
-        reductionGeneric<float, ReduceOp::kMax, true>,
-        reductionGeneric<float16_t, ReduceOp::kMax, true>,
-        reductionGeneric<bfloat16_t, ReduceOp::kMax, true>,
-        reductionGeneric<int64_t, ReduceOp::kMax, true>,
-        reductionGeneric<int32_t, ReduceOp::kMax, true>,
-        reductionGeneric<int16_t, ReduceOp::kMax, true>,
-        reductionGeneric<int8_t, ReduceOp::kMax, true>,
+    static const auto funcTable = std::array{
+        reductionGeneric<double, ReduceOp::kMax, true>,    reductionGeneric<float, ReduceOp::kMax, true>,
+        reductionGeneric<float16_t, ReduceOp::kMax, true>, reductionGeneric<bfloat16_t, ReduceOp::kMax, true>,
+        reductionGeneric<int64_t, ReduceOp::kMax, true>,   reductionGeneric<int32_t, ReduceOp::kMax, true>,
+        reductionGeneric<int16_t, ReduceOp::kMax, true>,   reductionGeneric<int8_t, ReduceOp::kMax, true>,
         reductionGeneric<uint8_t, ReduceOp::kMax, true>,
     };
     Shape reductionShape(src.shape.size(), 1);
-    if (axes.empty()) reductionShape = src.shape;
-    else reductionShape[axes[0]] = src.shape[axes[0]];
+    if (axes.empty())
+        reductionShape = src.shape;
+    else
+        reductionShape[axes[0]] = src.shape[axes[0]];
     funcTable[static_cast<size_t>(src.dtype)](src, dst, false, reductionShape);
 }
 
@@ -1147,36 +1037,24 @@ void DeviceRef::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams
         throw std::invalid_argument("DeviceRef::argmaxMask supports only int32 data type for its result.");
     }
 
-    static const auto funcTable = std::array
-    {
-        argmaxIndicesGeneric<double    , int32_t>,
-        argmaxIndicesGeneric<float     , int32_t>,
-        argmaxIndicesGeneric<float16_t , int32_t>,
-        argmaxIndicesGeneric<bfloat16_t, int32_t>,
-        argmaxIndicesGeneric<int64_t   , int32_t>,
-        argmaxIndicesGeneric<int32_t   , int32_t>,
-        argmaxIndicesGeneric<int16_t   , int32_t>,
-        argmaxIndicesGeneric<int8_t    , int32_t>,
-        argmaxIndicesGeneric<uint8_t   , int32_t>,
+    static const auto funcTable = std::array{
+        argmaxIndicesGeneric<double, int32_t>,    argmaxIndicesGeneric<float, int32_t>,
+        argmaxIndicesGeneric<float16_t, int32_t>, argmaxIndicesGeneric<bfloat16_t, int32_t>,
+        argmaxIndicesGeneric<int64_t, int32_t>,   argmaxIndicesGeneric<int32_t, int32_t>,
+        argmaxIndicesGeneric<int16_t, int32_t>,   argmaxIndicesGeneric<int8_t, int32_t>,
+        argmaxIndicesGeneric<uint8_t, int32_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(a.dtype)](a, result);
 }
 
-void DeviceRef::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                      size_t dim, size_t start, size_t end, size_t step)
+void DeviceRef::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim, size_t start,
+                         size_t end, size_t step)
 {
-    static const auto funcTable = std::array
-    {
-        sliceSetGeneric<double    >,
-        sliceSetGeneric<float     >,
-        sliceSetGeneric<float16_t >,
-        sliceSetGeneric<bfloat16_t>,
-        sliceSetGeneric<int64_t   >,
-        sliceSetGeneric<int32_t   >,
-        sliceSetGeneric<int16_t   >,
-        sliceSetGeneric<int8_t    >,
-        sliceSetGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        sliceSetGeneric<double>,     sliceSetGeneric<float>,   sliceSetGeneric<float16_t>,
+        sliceSetGeneric<bfloat16_t>, sliceSetGeneric<int64_t>, sliceSetGeneric<int32_t>,
+        sliceSetGeneric<int16_t>,    sliceSetGeneric<int8_t>,  sliceSetGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst, dim, start, end, step);
@@ -1184,17 +1062,10 @@ void DeviceRef::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams
 
 void DeviceRef::tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
 {
-    static const auto funcTable = std::array
-    {
-        trilGeneric<double    >,
-        trilGeneric<float     >,
-        trilGeneric<float16_t >,
-        trilGeneric<bfloat16_t>,
-        trilGeneric<int64_t   >,
-        trilGeneric<int32_t   >,
-        trilGeneric<int16_t   >,
-        trilGeneric<int8_t    >,
-        trilGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        trilGeneric<double>,     trilGeneric<float>,   trilGeneric<float16_t>,
+        trilGeneric<bfloat16_t>, trilGeneric<int64_t>, trilGeneric<int32_t>,
+        trilGeneric<int16_t>,    trilGeneric<int8_t>,  trilGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst, diagonal);
@@ -1202,36 +1073,24 @@ void DeviceRef::tril(const DeviceTensorParams& src, const DeviceTensorParams& ds
 
 void DeviceRef::triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
 {
-    static const auto funcTable = std::array
-    {
-        triuGeneric<double    >,
-        triuGeneric<float     >,
-        triuGeneric<float16_t >,
-        triuGeneric<bfloat16_t>,
-        triuGeneric<int64_t   >,
-        triuGeneric<int32_t   >,
-        triuGeneric<int16_t   >,
-        triuGeneric<int8_t    >,
-        triuGeneric<uint8_t   >,
+    static const auto funcTable = std::array{
+        triuGeneric<double>,     triuGeneric<float>,   triuGeneric<float16_t>,
+        triuGeneric<bfloat16_t>, triuGeneric<int64_t>, triuGeneric<int32_t>,
+        triuGeneric<int16_t>,    triuGeneric<int8_t>,  triuGeneric<uint8_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst, diagonal);
 }
 
 void DeviceRef::indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                         const DeviceTensorParams& indices, size_t dim)
+                            const DeviceTensorParams& indices, size_t dim)
 {
-    static const auto funcTable = std::array
-    {
-        indexSelectGeneric<double    , int32_t>,
-        indexSelectGeneric<float     , int32_t>,
-        indexSelectGeneric<float16_t , int32_t>,
-        indexSelectGeneric<bfloat16_t, int32_t>,
-        indexSelectGeneric<int64_t   , int32_t>,
-        indexSelectGeneric<int32_t   , int32_t>,
-        indexSelectGeneric<int16_t   , int32_t>,
-        indexSelectGeneric<int8_t    , int32_t>,
-        indexSelectGeneric<uint8_t   , int32_t>,
+    static const auto funcTable = std::array{
+        indexSelectGeneric<double, int32_t>,    indexSelectGeneric<float, int32_t>,
+        indexSelectGeneric<float16_t, int32_t>, indexSelectGeneric<bfloat16_t, int32_t>,
+        indexSelectGeneric<int64_t, int32_t>,   indexSelectGeneric<int32_t, int32_t>,
+        indexSelectGeneric<int16_t, int32_t>,   indexSelectGeneric<int8_t, int32_t>,
+        indexSelectGeneric<uint8_t, int32_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst, indices, dim);
@@ -1240,28 +1099,17 @@ void DeviceRef::indexSelect(const DeviceTensorParams& src, const DeviceTensorPar
 void DeviceRef::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                          const DeviceTensorParams& indices, size_t dim)
 {
-    static const auto funcTable = std::array
-    {
-        indexAddGeneric<double    , int32_t>,
-        indexAddGeneric<float     , int32_t>,
-        indexAddGeneric<float16_t , int32_t>,
-        indexAddGeneric<bfloat16_t, int32_t>,
-        indexAddGeneric<int64_t   , int32_t>,
-        indexAddGeneric<int32_t   , int32_t>,
-        indexAddGeneric<int16_t   , int32_t>,
-        indexAddGeneric<int8_t    , int32_t>,
-        indexAddGeneric<uint8_t   , int32_t>,
+    static const auto funcTable = std::array{
+        indexAddGeneric<double, int32_t>,     indexAddGeneric<float, int32_t>,   indexAddGeneric<float16_t, int32_t>,
+        indexAddGeneric<bfloat16_t, int32_t>, indexAddGeneric<int64_t, int32_t>, indexAddGeneric<int32_t, int32_t>,
+        indexAddGeneric<int16_t, int32_t>,    indexAddGeneric<int8_t, int32_t>,  indexAddGeneric<uint8_t, int32_t>,
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst, indices, dim);
 }
 
-void DeviceRef::emptyCache()
-{
-}
+void DeviceRef::emptyCache() {}
 
-void DeviceRef::synchronize()
-{
-}
+void DeviceRef::synchronize() {}
 
-}   // aix namespace
+} // namespace aix

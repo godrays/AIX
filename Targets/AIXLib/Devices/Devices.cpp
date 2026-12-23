@@ -17,7 +17,6 @@
 // System includes
 #include <memory>
 
-
 namespace aix
 {
 
@@ -26,11 +25,11 @@ std::unique_ptr<aix::Device> createDevice(aix::DeviceType type, size_t deviceInd
     switch (type)
     {
         case DeviceType::kGPU_METAL:
-        #if defined(__APPLE__) && defined(__arm64__)
-        return std::make_unique<aix::metal::DeviceMetal>(deviceIndex);
-        #else
+#if defined(__APPLE__) && defined(__arm64__)
+            return std::make_unique<aix::metal::DeviceMetal>(deviceIndex);
+#else
             return nullptr;
-        #endif
+#endif
 
         case DeviceType::kRef:
             return std::make_unique<aix::DeviceRef>(deviceIndex);
@@ -42,4 +41,4 @@ std::unique_ptr<aix::Device> createDevice(aix::DeviceType type, size_t deviceInd
     return nullptr;
 }
 
-}
+} // namespace aix

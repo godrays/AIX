@@ -19,7 +19,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace aix::nn
 {
 
@@ -29,7 +28,7 @@ public:
     // Override the forward function.
     Tensor forward(Tensor x) const override
     {
-        for (const auto & module : m_modules)
+        for (const auto& module : m_modules)
         {
             x = module->forward(x);
         }
@@ -42,14 +41,15 @@ public:
         m_modules.emplace_back(std::move(module));
     }
 
-    template<typename T> requires std::derived_from<std::decay_t<T>, Module>
-    void add(T && module)
+    template <typename T>
+        requires std::derived_from<std::decay_t<T>, Module>
+    void add(T&& module)
     {
         add(std::make_unique<std::decay_t<T>>(std::forward<T>(module)));
     }
 
     // Function to add modules dynamically if needed.
-    void add(Module * module)
+    void add(Module* module)
     {
         add(std::unique_ptr<Module>(module));
     }
@@ -59,4 +59,4 @@ protected:
     std::vector<std::unique_ptr<Module>> m_modules;
 };
 
-}   // aix::nn namespace
+} // namespace aix::nn

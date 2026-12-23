@@ -22,7 +22,6 @@
 #include <locale>
 #include <sstream>
 
-
 namespace aix::metal
 {
 
@@ -30,22 +29,38 @@ static const char* opTypeName(aix::fuse::OpType type)
 {
     switch (type)
     {
-        case aix::fuse::OpType::Add:     return "Add";
-        case aix::fuse::OpType::Sub:     return "Sub";
-        case aix::fuse::OpType::Mul:     return "Mul";
-        case aix::fuse::OpType::Div:     return "Div";
-        case aix::fuse::OpType::Negate:  return "Negate";
-        case aix::fuse::OpType::Sqrt:    return "Sqrt";
-        case aix::fuse::OpType::Sin:     return "Sin";
-        case aix::fuse::OpType::Cos:     return "Cos";
-        case aix::fuse::OpType::Tanh:    return "Tanh";
-        case aix::fuse::OpType::Log:     return "Log";
-        case aix::fuse::OpType::Exp:     return "Exp";
-        case aix::fuse::OpType::Pow:     return "Pow";
-        case aix::fuse::OpType::Fill:    return "Fill";
-        case aix::fuse::OpType::FillMin: return "FillMin";
-        case aix::fuse::OpType::Cast:    return "Cast";
-        default:                         return "Unknown";
+        case aix::fuse::OpType::Add:
+            return "Add";
+        case aix::fuse::OpType::Sub:
+            return "Sub";
+        case aix::fuse::OpType::Mul:
+            return "Mul";
+        case aix::fuse::OpType::Div:
+            return "Div";
+        case aix::fuse::OpType::Negate:
+            return "Negate";
+        case aix::fuse::OpType::Sqrt:
+            return "Sqrt";
+        case aix::fuse::OpType::Sin:
+            return "Sin";
+        case aix::fuse::OpType::Cos:
+            return "Cos";
+        case aix::fuse::OpType::Tanh:
+            return "Tanh";
+        case aix::fuse::OpType::Log:
+            return "Log";
+        case aix::fuse::OpType::Exp:
+            return "Exp";
+        case aix::fuse::OpType::Pow:
+            return "Pow";
+        case aix::fuse::OpType::Fill:
+            return "Fill";
+        case aix::fuse::OpType::FillMin:
+            return "FillMin";
+        case aix::fuse::OpType::Cast:
+            return "Cast";
+        default:
+            return "Unknown";
     }
 }
 
@@ -53,15 +68,24 @@ static const char* metalScalarTypeName(aix::DataType dtype)
 {
     switch (dtype)
     {
-        case aix::DataType::kFloat32:  return "float";
-        case aix::DataType::kFloat16:  return "half";
-        case aix::DataType::kBFloat16: return "bfloat";
-        case aix::DataType::kInt64:    return "long";
-        case aix::DataType::kInt32:    return "int";
-        case aix::DataType::kInt16:    return "short";
-        case aix::DataType::kInt8:     return "char";
-        case aix::DataType::kUInt8:    return "uchar";
-        default:                       return "float";
+        case aix::DataType::kFloat32:
+            return "float";
+        case aix::DataType::kFloat16:
+            return "half";
+        case aix::DataType::kBFloat16:
+            return "bfloat";
+        case aix::DataType::kInt64:
+            return "long";
+        case aix::DataType::kInt32:
+            return "int";
+        case aix::DataType::kInt16:
+            return "short";
+        case aix::DataType::kInt8:
+            return "char";
+        case aix::DataType::kUInt8:
+            return "uchar";
+        default:
+            return "float";
     }
 }
 
@@ -69,15 +93,24 @@ static const char* metalVectorTypeName(aix::DataType dtype)
 {
     switch (dtype)
     {
-        case aix::DataType::kFloat32:  return "float4";
-        case aix::DataType::kFloat16:  return "half4";
-        case aix::DataType::kBFloat16: return "bfloat4";
-        case aix::DataType::kInt64:    return "long4";
-        case aix::DataType::kInt32:    return "int4";
-        case aix::DataType::kInt16:    return "short4";
-        case aix::DataType::kInt8:     return "char4";
-        case aix::DataType::kUInt8:    return "uchar4";
-        default:                       return "float4";
+        case aix::DataType::kFloat32:
+            return "float4";
+        case aix::DataType::kFloat16:
+            return "half4";
+        case aix::DataType::kBFloat16:
+            return "bfloat4";
+        case aix::DataType::kInt64:
+            return "long4";
+        case aix::DataType::kInt32:
+            return "int4";
+        case aix::DataType::kInt16:
+            return "short4";
+        case aix::DataType::kInt8:
+            return "char4";
+        case aix::DataType::kUInt8:
+            return "uchar4";
+        default:
+            return "float4";
     }
 }
 
@@ -85,16 +118,26 @@ static std::string dtypeSuffix(aix::DataType dtype)
 {
     switch (dtype)
     {
-        case aix::DataType::kFloat64:  return "f64";
-        case aix::DataType::kFloat32:  return "f32";
-        case aix::DataType::kFloat16:  return "f16";
-        case aix::DataType::kBFloat16: return "bf16";
-        case aix::DataType::kInt64:    return "i64";
-        case aix::DataType::kInt32:    return "i32";
-        case aix::DataType::kInt16:    return "i16";
-        case aix::DataType::kInt8:     return "i8";
-        case aix::DataType::kUInt8:    return "u8";
-        default:                       return "f32";
+        case aix::DataType::kFloat64:
+            return "f64";
+        case aix::DataType::kFloat32:
+            return "f32";
+        case aix::DataType::kFloat16:
+            return "f16";
+        case aix::DataType::kBFloat16:
+            return "bf16";
+        case aix::DataType::kInt64:
+            return "i64";
+        case aix::DataType::kInt32:
+            return "i32";
+        case aix::DataType::kInt16:
+            return "i16";
+        case aix::DataType::kInt8:
+            return "i8";
+        case aix::DataType::kUInt8:
+            return "u8";
+        default:
+            return "f32";
     }
 }
 
@@ -156,16 +199,26 @@ static std::string fillMinLiteral(aix::DataType dtype)
 {
     switch (dtype)
     {
-        case aix::DataType::kFloat64:  return "-1.7976931348623157e+308";
-        case aix::DataType::kFloat32:  return "-3.402823466e+38f";
-        case aix::DataType::kFloat16:  return "-65504.0f";
-        case aix::DataType::kBFloat16: return "-3.389531389251535e+38f";
-        case aix::DataType::kInt64:    return "(-9223372036854775807LL - 1)";
-        case aix::DataType::kInt32:    return "(-2147483647 - 1)";
-        case aix::DataType::kInt16:    return "-32768";
-        case aix::DataType::kInt8:     return "-128";
-        case aix::DataType::kUInt8:    return "0";
-        default:                       return "-3.402823466e+38f";
+        case aix::DataType::kFloat64:
+            return "-1.7976931348623157e+308";
+        case aix::DataType::kFloat32:
+            return "-3.402823466e+38f";
+        case aix::DataType::kFloat16:
+            return "-65504.0f";
+        case aix::DataType::kBFloat16:
+            return "-3.389531389251535e+38f";
+        case aix::DataType::kInt64:
+            return "(-9223372036854775807LL - 1)";
+        case aix::DataType::kInt32:
+            return "(-2147483647 - 1)";
+        case aix::DataType::kInt16:
+            return "-32768";
+        case aix::DataType::kInt8:
+            return "-128";
+        case aix::DataType::kUInt8:
+            return "0";
+        default:
+            return "-3.402823466e+38f";
     }
 }
 
@@ -178,16 +231,17 @@ enum class ScalarKind
 
 struct DecodedScalar
 {
-    ScalarKind  kind{ScalarKind::kFloat};
+    ScalarKind kind{ScalarKind::kFloat};
     long double floatValue{0.0L};
-    int64_t     signedValue{0};
-    uint64_t    unsignedValue{0};
+    int64_t signedValue{0};
+    uint64_t unsignedValue{0};
 };
 
 static DecodedScalar decodeScalar(const std::vector<uint8_t>& scalarData, aix::DataType dtype)
 {
     DecodedScalar decoded;
-    if (scalarData.empty()) return decoded;
+    if (scalarData.empty())
+        return decoded;
 
     switch (dtype)
     {
@@ -266,30 +320,33 @@ static DecodedScalar decodeScalar(const std::vector<uint8_t>& scalarData, aix::D
     return decoded;
 }
 
-template <typename T>
-static T clampFloatToIntegral(long double value)
+template <typename T> static T clampFloatToIntegral(long double value)
 {
-    if (std::isnan(value)) return 0;
+    if (std::isnan(value))
+        return 0;
 
-    value = std::clamp(value,
-                       static_cast<long double>(std::numeric_limits<T>::lowest()),
+    value = std::clamp(value, static_cast<long double>(std::numeric_limits<T>::lowest()),
                        static_cast<long double>(std::numeric_limits<T>::max()));
     return static_cast<T>(value);
 }
 
-static std::string formatScalarLiteral(const std::vector<uint8_t>& scalarData,
-                                       aix::DataType scalarDType,
+static std::string formatScalarLiteral(const std::vector<uint8_t>& scalarData, aix::DataType scalarDType,
                                        aix::DataType targetDType)
 {
-    if (scalarData.empty()) return "0";
+    if (scalarData.empty())
+        return "0";
 
     auto decoded = decodeScalar(scalarData, scalarDType);
-    auto asFloat = [&]() -> long double {
+    auto asFloat = [&]() -> long double
+    {
         switch (decoded.kind)
         {
-            case ScalarKind::kFloat:    return decoded.floatValue;
-            case ScalarKind::kSigned:   return static_cast<long double>(decoded.signedValue);
-            case ScalarKind::kUnsigned: return static_cast<long double>(decoded.unsignedValue);
+            case ScalarKind::kFloat:
+                return decoded.floatValue;
+            case ScalarKind::kSigned:
+                return static_cast<long double>(decoded.signedValue);
+            case ScalarKind::kUnsigned:
+                return static_cast<long double>(decoded.unsignedValue);
         }
         return 0.0L;
     };
@@ -301,7 +358,8 @@ static std::string formatScalarLiteral(const std::vector<uint8_t>& scalarData,
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%.17g", static_cast<double>(asFloat()));
             std::string s = buf;
-            if (s.find('.') == std::string::npos && s.find('e') == std::string::npos && s.find('E') == std::string::npos)
+            if (s.find('.') == std::string::npos && s.find('e') == std::string::npos &&
+                s.find('E') == std::string::npos)
                 s += ".0";
             return s;
         }
@@ -312,7 +370,8 @@ static std::string formatScalarLiteral(const std::vector<uint8_t>& scalarData,
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%.9g", static_cast<float>(asFloat()));
             std::string s = buf;
-            if (s.find('.') == std::string::npos && s.find('e') == std::string::npos && s.find('E') == std::string::npos)
+            if (s.find('.') == std::string::npos && s.find('e') == std::string::npos &&
+                s.find('E') == std::string::npos)
                 s += ".0";
             s += "f";
             return s;
@@ -330,8 +389,8 @@ static std::string formatScalarLiteral(const std::vector<uint8_t>& scalarData,
                     break;
                 case ScalarKind::kUnsigned:
                     val = decoded.unsignedValue > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())
-                        ? std::numeric_limits<int64_t>::max()
-                        : static_cast<int64_t>(decoded.unsignedValue);
+                              ? std::numeric_limits<int64_t>::max()
+                              : static_cast<int64_t>(decoded.unsignedValue);
                     break;
             }
             return std::to_string(val) + "LL";
@@ -405,8 +464,7 @@ static std::string formatScalarLiteral(const std::vector<uint8_t>& scalarData,
                     val = clampFloatToIntegral<uint8_t>(decoded.floatValue);
                     break;
                 case ScalarKind::kSigned:
-                    val = static_cast<uint8_t>(std::clamp(decoded.signedValue,
-                                                          static_cast<int64_t>(0),
+                    val = static_cast<uint8_t>(std::clamp(decoded.signedValue, static_cast<int64_t>(0),
                                                           static_cast<int64_t>(std::numeric_limits<uint8_t>::max())));
                     break;
                 case ScalarKind::kUnsigned:
@@ -460,7 +518,8 @@ aixDeviceMetalKernelGen::~aixDeviceMetalKernelGen()
 {
     for (auto& [sig, pso] : m_kernelCache)
     {
-        if (pso) pso->release();
+        if (pso)
+            pso->release();
     }
     m_kernelCache.clear();
 }
@@ -470,7 +529,8 @@ std::string aixDeviceMetalKernelGen::computeSignature(const aix::fuse::FusedSubg
     std::string sig;
     for (size_t i = 0; i < subgraph.ops.size(); ++i)
     {
-        if (i > 0) sig += "_";
+        if (i > 0)
+            sig += "_";
         sig += opTypeName(subgraph.ops[i].type);
     }
     sig += "_" + dtypeSuffix(subgraph.dtype);
@@ -491,14 +551,11 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
     const bool hasRuntimeScalars = !subgraph.scalarData.empty();
     const size_t scalarBufferSlot = totalBufferCount + (isContiguous ? 0 : totalBufferCount);
 
-    auto inputSlot = [](size_t inputIndex) -> size_t {
-        return inputIndex;
-    };
-    auto outputSlot = [&](size_t outputIndex) -> size_t {
-        return subgraph.inputBuffers.size() + outputIndex;
-    };
+    auto inputSlot = [](size_t inputIndex) -> size_t { return inputIndex; };
+    auto outputSlot = [&](size_t outputIndex) -> size_t { return subgraph.inputBuffers.size() + outputIndex; };
 
-    auto resolveInput = [&](size_t inputIndex, size_t scalarIndex) -> std::string {
+    auto resolveInput = [&](size_t inputIndex, size_t scalarIndex) -> std::string
+    {
         if (scalarIndex != SIZE_MAX)
         {
             std::string scalarRef = "scalars[" + std::to_string(scalarIndex) + "]";
@@ -521,7 +578,8 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
         return "v" + std::to_string(regIdx);
     };
 
-    auto validateSubgraph = [&]() -> bool {
+    auto validateSubgraph = [&]() -> bool
+    {
         size_t regCount = 0;
         for (const auto& op : subgraph.ops)
         {
@@ -540,9 +598,11 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
         return true;
     };
 
-    if (!validateSubgraph()) return "";
+    if (!validateSubgraph())
+        return "";
 
-    auto castInput = [&](const std::string& input, aix::fuse::OpType type) -> std::string {
+    auto castInput = [&](const std::string& input, aix::fuse::OpType type) -> std::string
+    {
         if (subgraph.dtype != aix::DataType::kFloat32 && isTranscendentalOp(type))
         {
             return std::string(floatType) + "(" + input + ")";
@@ -550,7 +610,8 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
         return input;
     };
 
-    auto wrapResult = [&](const std::string& expr, aix::fuse::OpType type) -> std::string {
+    auto wrapResult = [&](const std::string& expr, aix::fuse::OpType type) -> std::string
+    {
         if (subgraph.dtype != aix::DataType::kFloat32 && isTranscendentalOp(type))
         {
             return std::string(typeStr) + "(" + expr + ")";
@@ -573,22 +634,19 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
     for (size_t i = 0; i < subgraph.inputBuffers.size(); ++i)
     {
         auto slot = inputSlot(i);
-        ss << "    device " << typeStr << "* buf" << slot
-           << " [[buffer(" << slot << ")]],\n";
+        ss << "    device " << typeStr << "* buf" << slot << " [[buffer(" << slot << ")]],\n";
     }
     for (size_t i = 0; i < subgraph.outputBuffers.size(); ++i)
     {
         auto slot = outputSlot(i);
-        ss << "    device " << typeStr << "* buf" << slot
-           << " [[buffer(" << slot << ")]],\n";
+        ss << "    device " << typeStr << "* buf" << slot << " [[buffer(" << slot << ")]],\n";
     }
 
     if (!isContiguous)
     {
         for (size_t i = 0; i < totalBufferCount; ++i)
         {
-            ss << "    const constant size_t* layout" << i
-               << " [[buffer(" << (i + totalBufferCount) << ")]],\n";
+            ss << "    const constant size_t* layout" << i << " [[buffer(" << (i + totalBufferCount) << ")]],\n";
         }
     }
 
@@ -608,8 +666,8 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
         switch (op.type)
         {
             case aix::fuse::OpType::Fill:
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << resolveInput(SIZE_MAX, op.scalarIndex0) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << resolveInput(SIZE_MAX, op.scalarIndex0)
+                   << ";\n";
                 break;
             case aix::fuse::OpType::FillMin:
             {
@@ -619,51 +677,53 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
                 break;
             }
             case aix::fuse::OpType::Cast:
-                ss << "    " << typeStr << " " << resultVar << " = " << resolveInput(op.inputIndex0, op.scalarIndex0) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << resolveInput(op.inputIndex0, op.scalarIndex0)
+                   << ";\n";
                 break;
             case aix::fuse::OpType::Negate:
-                ss << "    " << typeStr << " " << resultVar << " = -" << resolveInput(op.inputIndex0, op.scalarIndex0) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = -" << resolveInput(op.inputIndex0, op.scalarIndex0)
+                   << ";\n";
                 break;
             case aix::fuse::OpType::Sqrt:
             {
                 std::string in = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << wrapResult("metal::sqrt(" + in + ")", op.type) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << wrapResult("metal::sqrt(" + in + ")", op.type)
+                   << ";\n";
                 break;
             }
             case aix::fuse::OpType::Sin:
             {
                 std::string in = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << wrapResult("metal::sin(" + in + ")", op.type) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << wrapResult("metal::sin(" + in + ")", op.type)
+                   << ";\n";
                 break;
             }
             case aix::fuse::OpType::Cos:
             {
                 std::string in = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << wrapResult("metal::cos(" + in + ")", op.type) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << wrapResult("metal::cos(" + in + ")", op.type)
+                   << ";\n";
                 break;
             }
             case aix::fuse::OpType::Tanh:
             {
                 std::string in = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << wrapResult("metal::tanh(" + in + ")", op.type) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << wrapResult("metal::tanh(" + in + ")", op.type)
+                   << ";\n";
                 break;
             }
             case aix::fuse::OpType::Log:
             {
                 std::string in = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << wrapResult("metal::log(" + in + ")", op.type) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << wrapResult("metal::log(" + in + ")", op.type)
+                   << ";\n";
                 break;
             }
             case aix::fuse::OpType::Exp:
             {
                 std::string in = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
-                ss << "    " << typeStr << " " << resultVar << " = "
-                   << wrapResult("metal::exp(" + in + ")", op.type) << ";\n";
+                ss << "    " << typeStr << " " << resultVar << " = " << wrapResult("metal::exp(" + in + ")", op.type)
+                   << ";\n";
                 break;
             }
             case aix::fuse::OpType::Add:
@@ -687,7 +747,7 @@ std::string aixDeviceMetalKernelGen::generateShaderSource(const aix::fuse::Fused
                 std::string in0 = castInput(resolveInput(op.inputIndex0, op.scalarIndex0), op.type);
                 std::string in1 = castInput(resolveInput(op.inputIndex1, op.scalarIndex1), op.type);
                 ss << "    " << typeStr << " " << resultVar << " = "
-                    << wrapResult("metal::pow(" + in0 + ", " + in1 + ")", op.type) << ";\n";
+                   << wrapResult("metal::pow(" + in0 + ", " + in1 + ")", op.type) << ";\n";
                 break;
             }
             default:
@@ -728,7 +788,8 @@ MTL::ComputePipelineState* aixDeviceMetalKernelGen::getOrCreatePSO(const aix::fu
     ++m_cacheMisses;
 
     std::string source = generateShaderSource(subgraph);
-    if (source.empty()) return nullptr;
+    if (source.empty())
+        return nullptr;
 
     auto compileOptions = MTL::CompileOptions::alloc()->init();
     compileOptions->setOptimizationLevel(MTL::LibraryOptimizationLevelDefault);
@@ -742,7 +803,8 @@ MTL::ComputePipelineState* aixDeviceMetalKernelGen::getOrCreatePSO(const aix::fu
     if (!library)
     {
         std::cerr << "DeviceMetalKernelGen: failed to compile fused kernel. ";
-        if (error) std::cerr << error->localizedDescription()->utf8String();
+        if (error)
+            std::cerr << error->localizedDescription()->utf8String();
         std::cerr << "\n";
         return nullptr;
     }
@@ -765,7 +827,8 @@ MTL::ComputePipelineState* aixDeviceMetalKernelGen::getOrCreatePSO(const aix::fu
     if (!pso)
     {
         std::cerr << "DeviceMetalKernelGen: failed to create PSO for '" << kernelName << "'. ";
-        if (error) std::cerr << error->localizedDescription()->utf8String();
+        if (error)
+            std::cerr << error->localizedDescription()->utf8String();
         std::cerr << "\n";
         return nullptr;
     }
@@ -774,11 +837,9 @@ MTL::ComputePipelineState* aixDeviceMetalKernelGen::getOrCreatePSO(const aix::fu
     return pso;
 }
 
-void aixDeviceMetalKernelGen::encodeFusedDispatch(
-    MetalComputeEncoder* encoder,
-    MTL::ComputePipelineState* pso,
-    const aix::fuse::FusedSubgraphDescriptor& subgraph,
-    const std::unordered_map<const void*, MTL::Buffer*>& allocMap)
+void aixDeviceMetalKernelGen::encodeFusedDispatch(MetalComputeEncoder* encoder, MTL::ComputePipelineState* pso,
+                                                  const aix::fuse::FusedSubgraphDescriptor& subgraph,
+                                                  const std::unordered_map<const void*, MTL::Buffer*>& allocMap)
 {
     encoder->setComputePipelineState(pso);
 
@@ -806,7 +867,8 @@ void aixDeviceMetalKernelGen::encodeFusedDispatch(
         std::vector<std::vector<size_t>> layoutStorage;
         layoutStorage.reserve(totalBufferCount);
 
-        auto bindLayout = [&](const aix::DeviceTensorParams& params, size_t slot) {
+        auto bindLayout = [&](const aix::DeviceTensorParams& params, size_t slot)
+        {
             std::vector<size_t> layout;
             layout.push_back(params.offset);
             layout.push_back(params.shape.size());
@@ -848,17 +910,14 @@ void aixDeviceMetalKernelGen::encodeFusedDispatch(
 
     if (!subgraph.scalarData.empty())
     {
-        encoder->setBytes(subgraph.scalarData.data(),
-                          static_cast<NS::UInteger>(subgraph.scalarData.size()),
+        encoder->setBytes(subgraph.scalarData.data(), static_cast<NS::UInteger>(subgraph.scalarData.size()),
                           totalBufferCount + (subgraph.allContiguous ? 0 : totalBufferCount));
     }
 
-    NS::UInteger gridSize = subgraph.allContiguous
-        ? (subgraph.elementCount + 3) / 4
-        : subgraph.elementCount;
+    NS::UInteger gridSize = subgraph.allContiguous ? (subgraph.elementCount + 3) / 4 : subgraph.elementCount;
     NS::UInteger tgSize = std::min(gridSize, pso->maxTotalThreadsPerThreadgroup());
 
     encoder->dispatchThreads({gridSize, 1, 1}, {tgSize, 1, 1});
 }
 
-}  // namespace aix::metal
+} // namespace aix::metal

@@ -41,27 +41,34 @@ public:
     virtual void setup(const AIXBenchmarkConfigs& configs) = 0;
     virtual void run(const AIXBenchmarkConfigs& configs) = 0;
     virtual void cleanUp() = 0;
-    std::string name() { return m_name; }
-    void name(const std::string& name) { m_name = name; }
+    std::string name()
+    {
+        return m_name;
+    }
+    void name(const std::string& name)
+    {
+        m_name = name;
+    }
+
 private:
     std::string m_name;
 };
 
-#define BENCHMARK(className, benchName)                 \
-std::unique_ptr<BenchmarkBase> create##className()      \
-{                                                       \
-    auto benchmark = std::make_unique<className>();     \
-    benchmark->name(benchName);                         \
-    return benchmark;                                   \
-}
+#define BENCHMARK(className, benchName) \
+    std::unique_ptr<BenchmarkBase> create##className() \
+    { \
+        auto benchmark = std::make_unique<className>(); \
+        benchmark->name(benchName); \
+        return benchmark; \
+    }
 
 static std::vector<std::function<std::unique_ptr<BenchmarkBase>()>> registeredBenchmarksList;
 static std::unordered_map<std::string, std::function<std::unique_ptr<BenchmarkBase>()>> registeredBenchmarksMap;
 
-#define REGISTER_BENCHMARK(className)                               \
-{                                                                   \
-    extern std::unique_ptr<BenchmarkBase> create##className();      \
-    auto benchmark = create##className();                           \
-    registeredBenchmarksMap[benchmark->name()] = create##className; \
-    registeredBenchmarksList.emplace_back(create##className);       \
-}
+#define REGISTER_BENCHMARK(className) \
+    { \
+        extern std::unique_ptr<BenchmarkBase> create##className(); \
+        auto benchmark = create##className(); \
+        registeredBenchmarksMap[benchmark->name()] = create##className; \
+        registeredBenchmarksList.emplace_back(create##className); \
+    }

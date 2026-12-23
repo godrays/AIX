@@ -16,6 +16,7 @@
 // This application shows how to use core aix features to build a simple fully connected layer = Linear.
 // Exactly the same model of XORApp is now using a smaller Linear module to build a neural net.
 
+// clang-format off
 class Linear : public aix::nn::Module
 {
 public:
@@ -24,7 +25,7 @@ public:
     // Constructor
     Linear(size_t numInputs, size_t numOutputs)
     {
-        m_w = aix::randn({numInputs, numOutputs}, aix::requireGrad(true));   // A tensor filled with random numbers in [-1, 1].
+        m_w = aix::randn({numInputs, numOutputs}, aix::requireGrad(true));   // Filled with random numbers in [-1, 1].
         m_b = aix::randn({1,         numOutputs}, aix::requireGrad(true));
 
         // Register learnable parameters.
@@ -38,10 +39,9 @@ public:
         return aix::matmul(x, m_w) + m_b;
     }
 
-    aix::Tensor  m_w;
-    aix::Tensor  m_b;
+    aix::Tensor m_w;
+    aix::Tensor m_b;
 };
-
 
 class NeuralNet : public aix::nn::Module
 {
@@ -64,10 +64,9 @@ public:
         return x;
     }
 
-    Linear  m_fc1;     // Fully connected layer.
-    Linear  m_fc2;     // Fully connected layer.
+    Linear m_fc1;   // Fully connected layer.
+    Linear m_fc2;   // Fully connected layer.
 };
-
 
 int main()
 {
@@ -127,7 +126,7 @@ int main()
 
     auto timeEnd = std::chrono::steady_clock::now();
     auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
-    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration/double(epoch) << " ms\n";
+    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration / double(epoch) << " ms\n";
 
     // Final predictions after training the neural network model.
     // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
@@ -139,3 +138,4 @@ int main()
 
     return 0;
 }
+// clang-format on

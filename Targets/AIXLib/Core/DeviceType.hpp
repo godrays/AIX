@@ -18,4 +18,4 @@ enum class DeviceType
     kGPU_METAL,
 };
 
-}   // aix namespace
+} // namespace aix

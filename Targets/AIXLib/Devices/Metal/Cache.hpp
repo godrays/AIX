@@ -21,7 +21,6 @@
 #include <mutex>
 #include <set>
 
-
 namespace aix::metal
 {
 
@@ -34,25 +33,25 @@ public:
     // Destructor
     ~MTLBufferCache()
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         clearCache();
     }
 
     size_t size()
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         return m_cacheSize;
     }
 
     void clear()
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         clearCache();
     }
 
     MTL::Buffer* reuse(size_t size)
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         MTL::Buffer* buffer{nullptr};
 
         // Find the closest buffer in the cached buffers with a similar size.
@@ -84,7 +83,8 @@ public:
 
     void recycle(MTL::Buffer* buffer)
     {
-        if (!buffer) return;
+        if (!buffer)
+            return;
         std::lock_guard<std::mutex> lock(m_syncObj);
 
         // Add to the cache.
@@ -96,7 +96,7 @@ public:
 
     void reduceSize(size_t bytesToFree)
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         if (bytesToFree < static_cast<size_t>(m_cacheSize * 0.9f))
         {
             size_t totalBytesFreed = 0;
@@ -126,8 +126,8 @@ public:
 private:
     struct BufferHolder
     {
-        explicit BufferHolder(MTL::Buffer* buffer) : buffer(buffer) { }
-        MTL::Buffer*  buffer{nullptr};
+        explicit BufferHolder(MTL::Buffer* buffer) : buffer(buffer) {}
+        MTL::Buffer* buffer{nullptr};
         BufferHolder* prev{nullptr};
         BufferHolder* next{nullptr};
         std::multimap<size_t, BufferHolder*>::iterator mapIter;
@@ -150,7 +150,8 @@ private:
 
     void addAtHead(BufferHolder* bufHolder)
     {
-        if (!bufHolder) return;
+        if (!bufHolder)
+            return;
 
         bufHolder->prev = nullptr;
         bufHolder->next = m_bhHead;
@@ -167,7 +168,8 @@ private:
 
     void removeFromList(BufferHolder* bufHolder)
     {
-        if (!bufHolder) return;
+        if (!bufHolder)
+            return;
 
         if (bufHolder->prev)
         {
@@ -197,29 +199,32 @@ private:
     std::mutex m_syncObj;
 };
 
-
 class MetalAllocator
 {
 public:
     // Constructor.
-    explicit MetalAllocator(MTL::Device* device, size_t alignSize=256,
-                            size_t smallHeapSize=2*1024*1024,       // 2mb
-                            size_t largeHeapSize=20*1024*1024)      // 20mb
-        : m_device{device}, m_alignSize{alignSize}, m_smallHeapSize{smallHeapSize}, m_largeHeapSize{largeHeapSize} {}
+    explicit MetalAllocator(MTL::Device* device, size_t alignSize = 256,
+                            size_t smallHeapSize = 2 * 1024 * 1024,  // 2mb
+                            size_t largeHeapSize = 20 * 1024 * 1024) // 20mb
+        : m_device{device}, m_alignSize{alignSize}, m_smallHeapSize{smallHeapSize}, m_largeHeapSize{largeHeapSize}
+    {
+    }
 
     // Destructor.
     virtual ~MetalAllocator()
     {
         std::lock_guard<std::mutex> lock(m_syncObj);
         // Safely release heaps.
-        for (auto heap : m_smallPool) heap->release();
-        for (auto heap : m_largePool) heap->release();
+        for (auto heap : m_smallPool)
+            heap->release();
+        for (auto heap : m_largePool)
+            heap->release();
     }
 
     // Allocate memory.
     MTL::Buffer* alloc(size_t size)
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         size = roundSize(size, m_alignSize);
         std::set<MTL::Heap*>& pool = (size < m_smallHeapSize / 2) ? m_smallPool : m_largePool;
         auto heap = findBestFitHeap(pool, size);
@@ -234,7 +239,7 @@ public:
 
     void dealloc(MTL::Buffer* buffer)
     {
-        std::lock_guard<std::mutex>  lock(m_syncObj);
+        std::lock_guard<std::mutex> lock(m_syncObj);
         assert(buffer);
         buffer->release();
     }
@@ -244,32 +249,32 @@ public:
         std::lock_guard<std::mutex> lock(m_syncObj);
 
         // Safely remove heap from m_smallPool.
-        for (auto it = m_smallPool.begin(); it != m_smallPool.end(); )
+        for (auto it = m_smallPool.begin(); it != m_smallPool.end();)
         {
             auto& heap = *it;
             if (heap->usedSize() == 0)
             {
                 heap->release();
-                it = m_smallPool.erase(it);     // Erase and get the next valid iterator.
+                it = m_smallPool.erase(it); // Erase and get the next valid iterator.
             }
             else
             {
-                ++it;       // Move to the next element if no erase occurs.
+                ++it; // Move to the next element if no erase occurs.
             }
         }
 
         // Safely remove heaps from m_largePool.
-        for (auto it = m_largePool.begin(); it != m_largePool.end(); )
+        for (auto it = m_largePool.begin(); it != m_largePool.end();)
         {
             auto& heap = *it;
             if (heap->usedSize() == 0)
             {
                 heap->release();
-                it = m_largePool.erase(it);     // Erase and get the next valid iterator.
+                it = m_largePool.erase(it); // Erase and get the next valid iterator.
             }
             else
             {
-                ++it;       // Move to the next element if no erase occurs.
+                ++it; // Move to the next element if no erase occurs.
             }
         }
     }
@@ -278,7 +283,7 @@ private:
     // Round the size to avoid fragmentation.
     static size_t roundSize(size_t size, size_t round)
     {
-        return (size < round) ? round : (size + (round-1)) / round * round;
+        return (size < round) ? round : (size + (round - 1)) / round * round;
     }
 
     // Find the best fit heap from the pool.
@@ -286,7 +291,8 @@ private:
     {
         for (auto heap : pool)
         {
-            if (heap->maxAvailableSize(m_alignSize) >= size) return heap;
+            if (heap->maxAvailableSize(m_alignSize) >= size)
+                return heap;
         }
         return nullptr;
     }
@@ -315,19 +321,18 @@ private:
         heapDesc->setStorageMode(MTL::StorageModeShared);
         heapDesc->setHazardTrackingMode(MTL::HazardTrackingModeUntracked);
         heapDesc->setCpuCacheMode(MTL::CPUCacheModeDefaultCache);
-        auto heap = m_device->newHeap(heapDesc);    // Create a heap.
-        heapDesc->release();                        // Release the heap descriptor.
+        auto heap = m_device->newHeap(heapDesc); // Create a heap.
+        heapDesc->release();                     // Release the heap descriptor.
         return heap;
     }
 
     MTL::Device* m_device{nullptr};
     size_t m_alignSize{256};
-    size_t m_smallHeapSize{2*1024*1024};        //  2mb
-    size_t m_largeHeapSize{20*1024*1024};       // 20mb
+    size_t m_smallHeapSize{2 * 1024 * 1024};  //  2mb
+    size_t m_largeHeapSize{20 * 1024 * 1024}; // 20mb
     std::set<MTL::Heap*> m_smallPool;
     std::set<MTL::Heap*> m_largePool;
     std::mutex m_syncObj;
 };
 
-
-}   // namespace aix::metal
+} // namespace aix::metal

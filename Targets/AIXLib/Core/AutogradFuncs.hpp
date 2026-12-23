@@ -31,13 +31,14 @@ struct GradInputs
 namespace detail
 {
 
-inline Tensor sliceScatter(const Tensor& source, const Shape& shape, ssize_t dim,
-                           std::optional<ssize_t> start, std::optional<ssize_t> end, ssize_t step)
+inline Tensor sliceScatter(const Tensor& source, const Shape& shape, ssize_t dim, std::optional<ssize_t> start,
+                           std::optional<ssize_t> end, ssize_t step)
 {
     const TensorValue zeros(0.f, shape, source.device(), source.dataType());
     auto result = GradAccess::makeUnaryResult(source, zeros.sliceSet(source.value(), dim, start, end, step, true),
                                               GradOp::kSliceScatter);
-    if (!result.isRequireGrad()) return result;
+    if (!result.isRequireGrad())
+        return result;
     const auto& node = GradAccess::node(result);
     node->m_dim0 = dim < 0 ? static_cast<ssize_t>(shape.size()) + dim : dim;
     node->m_dim1 = step;
@@ -51,7 +52,8 @@ inline Tensor indexScatter(const Tensor& source, const Shape& shape, ssize_t dim
     const TensorValue zeros(0.f, shape, source.device(), source.dataType());
     auto result = GradAccess::makeUnaryResult(source, zeros.indexAdd(dim, indices, source.value(), true),
                                               GradOp::kIndexScatter);
-    if (!result.isRequireGrad()) return result;
+    if (!result.isRequireGrad())
+        return result;
     const auto& node = GradAccess::node(result);
     node->m_dim0 = dim < 0 ? static_cast<ssize_t>(shape.size()) + dim : dim;
     node->m_indices = indices;
@@ -111,13 +113,13 @@ inline TensorList pow(const GradInputs& g)
     const auto& a = g.inputs[0];
     const auto& b = g.inputs[1];
     const auto& d = g.gradOutputs[0];
-    return {g.needsGrad[0] ? d * b * a.pow(b - 1.f) : Tensor{},
-            g.needsGrad[1] ? d * g.outputs[0] * a.log() : Tensor{}};
+    return {g.needsGrad[0] ? d * b * a.pow(b - 1.f) : Tensor{}, g.needsGrad[1] ? d * g.outputs[0] * a.log() : Tensor{}};
 }
 
 inline TensorList sqrt(const GradInputs& g)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     const auto& y = g.outputs[0];
     return {g.gradOutputs[0] / (y + y)};
 }
@@ -134,7 +136,8 @@ inline TensorList cos(const GradInputs& g)
 
 inline TensorList tanh(const GradInputs& g)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     const auto& y = g.outputs[0];
     return {(onesLike(y) - y * y) * g.gradOutputs[0]};
 }
@@ -151,27 +154,32 @@ inline TensorList exp(const GradInputs& g)
 
 inline TensorList sum(const GradInputs& g, const SIndex& axes, bool keepDim)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     auto d = g.gradOutputs[0];
     if (!keepDim && !d.shape().empty())
     {
-        for (auto axis : axes) d = d.unsqueeze(axis);
+        for (auto axis : axes)
+            d = d.unsqueeze(axis);
     }
     return {d.broadcastTo(g.inputs[0].shape())};
 }
 
 inline TensorList broadcast(const GradInputs& g)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     const auto& d = g.gradOutputs[0];
     const auto& inputShape = g.inputs[0].shape();
-    if (d.shape() == inputShape) return {d};
+    if (d.shape() == inputShape)
+        return {d};
 
     SIndex axes;
     const size_t leading = d.shape().size() - inputShape.size();
     for (size_t i = 0; i < d.shape().size(); ++i)
     {
-        if (i < leading || inputShape[i - leading] != d.shape()[i]) axes.push_back(i);
+        if (i < leading || inputShape[i - leading] != d.shape()[i])
+            axes.push_back(i);
     }
     return {d.sum(axes, true).reshape(inputShape)};
 }
@@ -198,9 +206,13 @@ inline TensorList transpose(const GradInputs& g, ssize_t dim0, ssize_t dim1)
 
 inline TensorList permute(const GradInputs& g, const SIndex& dims)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     SIndex inverse(dims.size());
-    for (size_t i = 0; i < dims.size(); ++i) inverse[dims[i]] = i;
+    for (size_t i = 0; i < dims.size(); ++i)
+    {
+        inverse[dims[i]] = i;
+    }
     return {g.gradOutputs[0].permute(inverse)};
 }
 
@@ -223,10 +235,11 @@ inline TensorList triu(const GradInputs& g, ssize_t diagonal)
     return {g.needsGrad[0] ? g.gradOutputs[0].triu(diagonal) : Tensor{}};
 }
 
-inline TensorList slice(const GradInputs& g, ssize_t dim, std::optional<ssize_t> start,
-                        std::optional<ssize_t> end, ssize_t step)
+inline TensorList slice(const GradInputs& g, ssize_t dim, std::optional<ssize_t> start, std::optional<ssize_t> end,
+                        ssize_t step)
 {
-    return {g.needsGrad[0] ? detail::sliceScatter(g.gradOutputs[0], g.inputs[0].shape(), dim, start, end, step) : Tensor{}};
+    return {g.needsGrad[0] ? detail::sliceScatter(g.gradOutputs[0], g.inputs[0].shape(), dim, start, end, step)
+                           : Tensor{}};
 }
 
 inline TensorList sliceScatter(const GradInputs& g, ssize_t dim, std::optional<ssize_t> start,
@@ -242,7 +255,8 @@ inline TensorList indexSelect(const GradInputs& g, ssize_t dim, const TensorValu
 
 inline TensorList indexScatter(const GradInputs& g, ssize_t dim, const TensorValue& indices)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     auto indicesHandle = detail::GradAccess::wrap(indices.shallowCopy(), false, detail::GradOp::kLeaf);
     return {g.gradOutputs[0].indexSelect(dim, indicesHandle)};
 }
@@ -257,7 +271,8 @@ inline TensorList cat(const GradInputs& g, ssize_t dim)
     {
         const auto& input = g.inputs[i];
         const auto end = offset + static_cast<ssize_t>(input.shape()[dim]);
-        if (g.needsGrad[i]) gradients[i] = d.slice(dim, offset, end).to(input.dataType());
+        if (g.needsGrad[i])
+            gradients[i] = d.slice(dim, offset, end).to(input.dataType());
         offset = end;
     }
     return gradients;
@@ -265,11 +280,14 @@ inline TensorList cat(const GradInputs& g, ssize_t dim)
 
 inline TensorList max(const GradInputs& g, const SIndex& axes, bool keepDim)
 {
-    if (!g.needsGrad[0]) return {Tensor{}};
+    if (!g.needsGrad[0])
+        return {Tensor{}};
     const auto& a = g.inputs[0];
     auto d = g.gradOutputs[0];
-    if (a.value().size() == 0) return {d.reshape(a.shape())};
-    if (!axes.empty() && !keepDim && !a.shape().empty()) d = d.unsqueeze(axes[0]);
+    if (a.value().size() == 0)
+        return {d.reshape(a.shape())};
+    if (!axes.empty() && !keepDim && !a.shape().empty())
+        d = d.unsqueeze(axes[0]);
 
     auto mask = axes.empty() ? a.value().argmaxIndices() : a.value().argmaxIndices(axes[0]);
     return {d * detail::GradAccess::wrap(mask.to(d.dataType()), false, detail::GradOp::kLeaf)};

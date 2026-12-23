@@ -19,7 +19,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace aix::nn
 {
 
@@ -30,14 +29,14 @@ public:
 
     virtual Tensor forward(Tensor x) const = 0;
 
-    void registerParameter(const std::string & paramName, Tensor & tensor)
+    void registerParameter(const std::string& paramName, Tensor& tensor)
     {
         m_parameters.emplace_back(paramName, tensor);
     }
 
-    void registerModule(const Module & module)
+    void registerModule(const Module& module)
     {
-        for (const auto & [paramName, param] : module.parameters())
+        for (const auto& [paramName, param] : module.parameters())
         {
             m_parameters.emplace_back(paramName, param);
         }
@@ -52,7 +51,7 @@ public:
     size_t learnableParameters() const
     {
         size_t totalParams = 0;
-        for (const auto & [paramName, param] : m_parameters)
+        for (const auto& [paramName, param] : m_parameters)
         {
             if (param.isRequireGrad())
             {
@@ -62,11 +61,17 @@ public:
         return totalParams;
     }
 
-    void to(std::unique_ptr<Device> & device) const   { to(*device); }
-    void to(Device * device) const                    { to(*device); }
-    void to(Device & device) const
+    void to(std::unique_ptr<Device>& device) const
     {
-        for (auto & [paramName, param] : parameters())
+        to(*device);
+    }
+    void to(Device* device) const
+    {
+        to(*device);
+    }
+    void to(Device& device) const
+    {
+        for (auto& [paramName, param] : parameters())
         {
             param.value() = param.value().to(&device);
             if (param.isRequireGrad())
@@ -78,7 +83,7 @@ public:
 
     void to(DataType newDtype) const
     {
-        for (auto & [paramName, param] : parameters())
+        for (auto& [paramName, param] : parameters())
         {
             param.value() = param.value().to(newDtype);
             if (param.isRequireGrad())
@@ -92,4 +97,4 @@ private:
     std::vector<std::pair<std::string, Tensor>> m_parameters;
 };
 
-}   // aix::nn namespace
+} // namespace aix::nn

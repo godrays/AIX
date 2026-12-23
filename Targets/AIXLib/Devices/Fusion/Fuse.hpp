@@ -25,7 +25,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace aix::fuse
 {
 
@@ -92,35 +91,40 @@ inline bool isElementwiseOp(OpType t)
 
 struct FuseConfig
 {
-    bool   elementwiseFusion      = true;
-    bool   multiOutputKernels     = true;
-    bool   absorbFills            = true;
-    bool   diagnostics            = false;
-    size_t flushThreshold         = 200;        // Pending ops before fusion planning runs.
-    size_t maxBufferSlots         = 0;          // The backend must supply a positive binding limit.
-    bool   supportsStridedFusion  = true;
+    bool elementwiseFusion = true;
+    bool multiOutputKernels = true;
+    bool absorbFills = true;
+    bool diagnostics = false;
+    size_t flushThreshold = 200; // Pending ops before fusion planning runs.
+    size_t maxBufferSlots = 0;   // The backend must supply a positive binding limit.
+    bool supportsStridedFusion = true;
 };
 
 struct OpRecord
 {
-    OpType  type;
-    DeviceTensorParams   input0;
-    DeviceTensorParams   input1;
-    DeviceTensorParams   output;
+    OpType type;
+    DeviceTensorParams input0;
+    DeviceTensorParams input1;
+    DeviceTensorParams output;
     std::vector<uint8_t> scalarData;
-    DataType  scalarDType = DataType::kFloat32;
-    bool      hasInput1   = false;
+    DataType scalarDType = DataType::kFloat32;
+    bool hasInput1 = false;
 
     OpRecord() = default;
 
-    OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& out)
-        : type(t), input0(in0), output(out) {}
+    OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& out) : type(t), input0(in0), output(out)
+    {
+    }
 
     OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& in1, const DeviceTensorParams& out)
-        : type(t), input0(in0), input1(in1), output(out), hasInput1(true) {}
+        : type(t), input0(in0), input1(in1), output(out), hasInput1(true)
+    {
+    }
 
     OpRecord(OpType t, const std::vector<uint8_t>& scalar, DataType sDType, const DeviceTensorParams& out)
-        : type(t), output(out), scalarData(scalar), scalarDType(sDType) {}
+        : type(t), output(out), scalarData(scalar), scalarDType(sDType)
+    {
+    }
 };
 
 struct FusedSubgraphDescriptor
@@ -131,9 +135,9 @@ struct FusedSubgraphDescriptor
     struct Op
     {
         OpType type;
-        size_t inputIndex0  = SIZE_MAX;
-        size_t inputIndex1  = SIZE_MAX;
-        size_t outputIndex  = SIZE_MAX;
+        size_t inputIndex0 = SIZE_MAX;
+        size_t inputIndex1 = SIZE_MAX;
+        size_t outputIndex = SIZE_MAX;
         size_t scalarIndex0 = SIZE_MAX;
         size_t scalarIndex1 = SIZE_MAX;
     };
@@ -143,8 +147,8 @@ struct FusedSubgraphDescriptor
     std::vector<DeviceTensorParams> outputBuffers;
     std::vector<uint8_t> scalarData;
     DataType dtype;
-    bool     allContiguous;
-    size_t   elementCount;
+    bool allContiguous;
+    size_t elementCount;
 };
 
 struct FlushDiagnostics
@@ -175,8 +179,7 @@ struct FuseCallbacks
 class FuseEngine
 {
 public:
-    FuseEngine(const FuseConfig& config, FuseCallbacks callbacks)
-        : m_config(config), m_callbacks(std::move(callbacks))
+    FuseEngine(const FuseConfig& config, FuseCallbacks callbacks) : m_config(config), m_callbacks(std::move(callbacks))
     {
         if (m_config.maxBufferSlots == 0)
         {
@@ -201,12 +204,16 @@ public:
     // Recording also flushes at flushThreshold. A failed flush discards the pending batch.
     void flush();
 
-    const FuseConfig& config() const { return m_config; }
+    const FuseConfig& config() const
+    {
+        return m_config;
+    }
 
     const FlushDiagnostics& lastFlushDiagnostics() const
     {
         static const FlushDiagnostics empty{};
-        if (m_diagnostics.has_value()) return *m_diagnostics;
+        if (m_diagnostics.has_value())
+            return *m_diagnostics;
         return empty;
     }
 
@@ -217,14 +224,14 @@ public:
     void invalidateBuffer(void* buffer);
 
 private:
-    FuseConfig    m_config;
+    FuseConfig m_config;
     FuseCallbacks m_callbacks;
-    bool          m_flushing{false};
-    std::vector<OpRecord>     m_pendingOps;
+    bool m_flushing{false};
+    std::vector<OpRecord> m_pendingOps;
     std::unordered_set<void*> m_liveBuffers;
     std::unordered_set<void*> m_emittedFillBuffers;
     std::unordered_map<void*, OpRecord> m_deferredFills;
-    std::optional<FlushDiagnostics>     m_diagnostics;
+    std::optional<FlushDiagnostics> m_diagnostics;
 };
 
-}  // namespace aix::fuse
+} // namespace aix::fuse

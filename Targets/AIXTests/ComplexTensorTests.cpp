@@ -22,7 +22,6 @@
 
 using namespace aix;
 
-
 namespace
 {
 
@@ -70,14 +69,19 @@ void forComplexDevices(auto test)
         REQUIRE(backend->type() == type);
         test(ComplexTensorFixture{device(backend).dtype(DataType::kFloat32)});
     };
-    SUBCASE("Ref") { run(DeviceType::kRef); }
+    SUBCASE("Ref")
+    {
+        run(DeviceType::kRef);
+    }
 #if defined(__APPLE__) && defined(__arm64__)
-    SUBCASE("Metal") { run(DeviceType::kGPU_METAL); }
+    SUBCASE("Metal")
+    {
+        run(DeviceType::kGPU_METAL);
+    }
 #endif
 }
 
-}  // namespace
-
+} // namespace
 
 TEST_CASE("ComplexTensor arithmetic and reductions honor broadcasting and signed axes")
 {
@@ -116,7 +120,6 @@ TEST_CASE("ComplexTensor arithmetic and reductions honor broadcasting and signed
     });
 }
 
-
 TEST_CASE("ComplexTensor scalar construction and rotation")
 {
     const ComplexTensor i{0.f, 1.f};
@@ -125,7 +128,6 @@ TEST_CASE("ComplexTensor scalar construction and rotation")
     CHECK(i.shape().empty());
     ComplexTensorFixture{}.check((ComplexTensor{x, y} * i).toInterleaved(), {2, 2}, {-2, 1, -4, 3});
 }
-
 
 TEST_CASE("ComplexTensor device transfers preserve values and gradients")
 {
@@ -149,7 +151,6 @@ TEST_CASE("ComplexTensor device transfers preserve values and gradients")
         ComplexTensorFixture{device(ref)}.check(input.grad(), {2, 2}, {2, -4, 6, -8});
     });
 }
-
 
 TEST_CASE("ComplexTensor mixed arithmetic broadcasts both components and tracks real operands")
 {
@@ -181,7 +182,6 @@ TEST_CASE("ComplexTensor mixed arithmetic broadcasts both components and tracks 
     });
 }
 
-
 TEST_CASE("ComplexTensor division scales each divisor and preserves higher derivatives")
 {
     forComplexDevices([](const auto& f)
@@ -210,7 +210,6 @@ TEST_CASE("ComplexTensor division scales each divisor and preserves higher deriv
     });
 }
 
-
 TEST_CASE("ComplexTensor conjugation produces independent components and honors NoGradGuard")
 {
     forComplexDevices([](const auto& f)
@@ -231,7 +230,6 @@ TEST_CASE("ComplexTensor conjugation produces independent components and honors 
     });
 }
 
-
 TEST_CASE("ComplexTensor matmul propagates both components through packed inputs")
 {
     forComplexDevices([](const auto& f)
@@ -249,7 +247,6 @@ TEST_CASE("ComplexTensor matmul propagates both components through packed inputs
         f.check(matmul(x.real(), y).toInterleaved(), {1, 1, 2}, {5, 8});
     });
 }
-
 
 TEST_CASE("ComplexTensor interleaved strided views preserve storage and gradients")
 {
@@ -273,14 +270,13 @@ TEST_CASE("ComplexTensor interleaved strided views preserve storage and gradient
         (packed * weights).sum().backward();
         f.check(input.grad(), {2, 2, 2}, {1, 2, 5, 6, 3, 4, 7, 8});
 
-        const auto w = ComplexTensor::fromInterleaved(
-            tensor({2.f, -1.f, 1.f, 0.f, -1.f, 2.f, 3.f, 1.f}, {2, 2, 2}, f.options));
+        const auto w = ComplexTensor::fromInterleaved(tensor({2.f, -1.f, 1.f, 0.f, -1.f, 2.f, 3.f, 1.f}, {2, 2, 2},
+                                                             f.options));
         const auto product = matmul(z, w);
         f.check(product.real(), {2, 2}, {2, 7, 3, 2});
         f.check(product.imag(), {2, 2}, {7, 4, -6, 2});
     });
 }
-
 
 TEST_CASE("ComplexTensor scalars retain handles and support higher derivatives and Adam")
 {
@@ -324,7 +320,6 @@ TEST_CASE("ComplexTensor scalars retain handles and support higher derivatives a
     });
 }
 
-
 TEST_CASE("ComplexTensor operators compose a real loss that trains both leaves")
 {
     forComplexDevices([](const auto& f)
@@ -347,7 +342,6 @@ TEST_CASE("ComplexTensor operators compose a real loss that trains both leaves")
         f.check(imag, {2}, {2.9, 3.8});
     });
 }
-
 
 TEST_CASE("ComplexTensor empty arithmetic and conversions preserve gradients")
 {
@@ -391,7 +385,6 @@ TEST_CASE("ComplexTensor empty arithmetic and conversions preserve gradients")
         CHECK(matmul(w, column).real().shape() == Shape{0, 1});
     });
 }
-
 
 TEST_CASE("ComplexTensor rejects invalid operands and interleaved inputs")
 {

@@ -23,7 +23,6 @@
 #include <functional>
 #include <utility>
 
-
 namespace aix::metal
 {
 
@@ -42,11 +41,11 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
     m_compEncoder = std::make_unique<MetalComputeEncoder>();
     auto defaultLibrary = createLibrary(shaders::aixDeviceMetalShaders);
 
-    for (size_t i=0; i<aix::DataTypeCount; ++i)
+    for (size_t i = 0; i < aix::DataTypeCount; ++i)
     {
         constexpr auto nullKernelName = "nullKernel";
         const auto iDType = static_cast<DataType>(i);
-        for (size_t j=0; j<aix::DataTypeCount; ++j)
+        for (size_t j = 0; j < aix::DataTypeCount; ++j)
         {
             auto jDType = static_cast<DataType>(j);
             // Metal Framework does not support kFloat64 format.
@@ -54,7 +53,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
             std::string kernelName = "copy_" + toString(i) + "_" + toString(j);
             m_compFuncPSOCopyAA[i][j] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
             kernelName = "fill_" + toString(i) + "_" + toString(j);
-            m_compFuncPSOFill[i][j]   = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
+            m_compFuncPSOFill[i][j] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
             kernelName = "fill_strided_" + toString(i) + "_" + toString(j);
             m_compFuncPSOFillStrided[i][j] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : kernelName);
         }
@@ -62,65 +61,111 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
         // Metal Framework does not support kFloat64 format.
         bool isNull = iDType == DataType::kFloat64;
         std::string dtypeStr = toString(i);
-        m_compFuncPSOAdd[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "add_" + dtypeStr);
-        m_compFuncPSOAddStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "add_strided_" + dtypeStr);
-        m_compFuncPSOSub[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sub_" + dtypeStr);
-        m_compFuncPSOSubStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sub_strided_" + dtypeStr);
-        m_compFuncPSOMul[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "mul_" + dtypeStr);
-        m_compFuncPSOMulStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "mul_strided_" + dtypeStr);
-        m_compFuncPSODiv[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "div_" + dtypeStr);
-        m_compFuncPSODivStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "div_strided_" + dtypeStr);
-        m_compFuncPSOUnary[i]       = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "unary_" + dtypeStr);
-        m_compFuncPSOUnaryStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "unary_strided_" + dtypeStr);
-        m_compFuncPSOFillMin[i]     = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_" + dtypeStr);
-        m_compFuncPSOFillMinStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_strided_" + dtypeStr);
-        m_compFuncPSOSqrt[i]        = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sqrt_" + dtypeStr);
-        m_compFuncPSOSqrtStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sqrt_strided_" + dtypeStr);
-        m_compFuncPSOSin[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sin_" + dtypeStr);
-        m_compFuncPSOSinStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sin_strided_" + dtypeStr);
-        m_compFuncPSOCos[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "cos_" + dtypeStr);
-        m_compFuncPSOCosStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "cos_strided_" + dtypeStr);
-        m_compFuncPSOTanh[i]        = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "tanh_" + dtypeStr);
-        m_compFuncPSOTanhStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "tanh_strided_" + dtypeStr);
-        m_compFuncPSOLog[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "log_" + dtypeStr);
-        m_compFuncPSOLogStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "log_strided_" + dtypeStr);
-        m_compFuncPSOExp[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "exp_" + dtypeStr);
-        m_compFuncPSOExpStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "exp_strided_" + dtypeStr);
-        m_compFuncPSOPow[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "pow_" + dtypeStr);
-        m_compFuncPSOPowStrided[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "pow_strided_" + dtypeStr);
-        m_compFuncPSOSum[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sum_" + dtypeStr);
-        m_compFuncPSOMax[i]         = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "max_" + dtypeStr);
-        m_compFuncPSOArgmaxInit[i]   = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "argmaxInit_" + dtypeStr);
-        m_compFuncPSOArgmaxReduce[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "argmaxReduce_" + dtypeStr);
-        m_compFuncPSOArgmaxToLogical[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "argmaxToLogical_" + dtypeStr);
-        m_compFuncPSOMatMulStrided[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "matrixMulStrided_" + dtypeStr);
-        m_compFuncPSOMatMulStridedM1[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName: "matrixMulStridedM1_" + dtypeStr);
-        m_compFuncPSOMatMulStridedTiled1616[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "matrixMulStridedTiled_16_16_" + dtypeStr);
-        m_compFuncPSOMatMulTiledBC6464888[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "matrixMulTiledBC_64_64_8_8_8_" + dtypeStr);
-        m_compFuncPSOMatMulTiled32x32[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "matrixMulTiled_32_32_" + dtypeStr);
-        m_compFuncPSOMatMulTiled32x64[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "matrixMulTiled_32_64_" + dtypeStr);
-        m_compFuncPSOMatMulTiled32x128[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "matrixMulTiled_32_128_" + dtypeStr);
-        m_compFuncPSOTranspose2D[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "transpose2D_" + dtypeStr);
-        m_compFuncPSOTranspose2DTiled16x16x8[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "transpose2DTiled_16_16_8_" + dtypeStr);
-        m_compFuncPSOTranspose2DTiled32x32x8[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "transpose2DTiled_32_32_8_" + dtypeStr);
-        m_compFuncPSOTranspose[i]   = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "transpose_" + dtypeStr);
-        m_compFuncPSOContiguous[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "contiguous_" + dtypeStr);
-        m_compFuncPSOReduceTo[i]    = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "reduceTo_" + dtypeStr);
+        m_compFuncPSOAdd[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "add_" + dtypeStr);
+        m_compFuncPSOAddStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "add_strided_" + dtypeStr);
+        m_compFuncPSOSub[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sub_" + dtypeStr);
+        m_compFuncPSOSubStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "sub_strided_" + dtypeStr);
+        m_compFuncPSOMul[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "mul_" + dtypeStr);
+        m_compFuncPSOMulStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "mul_strided_" + dtypeStr);
+        m_compFuncPSODiv[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "div_" + dtypeStr);
+        m_compFuncPSODivStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "div_strided_" + dtypeStr);
+        m_compFuncPSOUnary[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "unary_" + dtypeStr);
+        m_compFuncPSOUnaryStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                            isNull ? nullKernelName : "unary_strided_" + dtypeStr);
+        m_compFuncPSOFillMin[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_" + dtypeStr);
+        m_compFuncPSOFillMinStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                              isNull ? nullKernelName : "fillMin_strided_" + dtypeStr);
+        m_compFuncPSOSqrt[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sqrt_" + dtypeStr);
+        m_compFuncPSOSqrtStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                           isNull ? nullKernelName : "sqrt_strided_" + dtypeStr);
+        m_compFuncPSOSin[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sin_" + dtypeStr);
+        m_compFuncPSOSinStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "sin_strided_" + dtypeStr);
+        m_compFuncPSOCos[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "cos_" + dtypeStr);
+        m_compFuncPSOCosStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "cos_strided_" + dtypeStr);
+        m_compFuncPSOTanh[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "tanh_" + dtypeStr);
+        m_compFuncPSOTanhStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                           isNull ? nullKernelName : "tanh_strided_" + dtypeStr);
+        m_compFuncPSOLog[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "log_" + dtypeStr);
+        m_compFuncPSOLogStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "log_strided_" + dtypeStr);
+        m_compFuncPSOExp[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "exp_" + dtypeStr);
+        m_compFuncPSOExpStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "exp_strided_" + dtypeStr);
+        m_compFuncPSOPow[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "pow_" + dtypeStr);
+        m_compFuncPSOPowStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "pow_strided_" + dtypeStr);
+        m_compFuncPSOSum[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sum_" + dtypeStr);
+        m_compFuncPSOMax[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "max_" + dtypeStr);
+        m_compFuncPSOArgmaxInit[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "argmaxInit_" + dtypeStr);
+        m_compFuncPSOArgmaxReduce[i] = createComputeFuncPSO(defaultLibrary,
+                                                            isNull ? nullKernelName : "argmaxReduce_" + dtypeStr);
+        m_compFuncPSOArgmaxToLogical[i] = createComputeFuncPSO(defaultLibrary,
+                                                               isNull ? nullKernelName : "argmaxToLogical_" + dtypeStr);
+        m_compFuncPSOMatMulStrided[i] = createComputeFuncPSO(defaultLibrary,
+                                                             isNull ? nullKernelName : "matrixMulStrided_" + dtypeStr);
+        m_compFuncPSOMatMulStridedM1[i] = createComputeFuncPSO(defaultLibrary, isNull
+                                                                                   ? nullKernelName
+                                                                                   : "matrixMulStridedM1_" + dtypeStr);
+        m_compFuncPSOMatMulStridedTiled1616[i] = createComputeFuncPSO(
+            defaultLibrary, isNull ? nullKernelName : "matrixMulStridedTiled_16_16_" + dtypeStr);
+        m_compFuncPSOMatMulTiledBC6464888[i] = createComputeFuncPSO(
+            defaultLibrary, isNull ? nullKernelName : "matrixMulTiledBC_64_64_8_8_8_" + dtypeStr);
+        m_compFuncPSOMatMulTiled32x32[i] = createComputeFuncPSO(defaultLibrary,
+                                                                isNull ? nullKernelName
+                                                                       : "matrixMulTiled_32_32_" + dtypeStr);
+        m_compFuncPSOMatMulTiled32x64[i] = createComputeFuncPSO(defaultLibrary,
+                                                                isNull ? nullKernelName
+                                                                       : "matrixMulTiled_32_64_" + dtypeStr);
+        m_compFuncPSOMatMulTiled32x128[i] = createComputeFuncPSO(defaultLibrary,
+                                                                 isNull ? nullKernelName
+                                                                        : "matrixMulTiled_32_128_" + dtypeStr);
+        m_compFuncPSOTranspose2D[i] = createComputeFuncPSO(defaultLibrary,
+                                                           isNull ? nullKernelName : "transpose2D_" + dtypeStr);
+        m_compFuncPSOTranspose2DTiled16x16x8[i] = createComputeFuncPSO(defaultLibrary,
+                                                                       isNull ? nullKernelName
+                                                                              : "transpose2DTiled_16_16_8_" + dtypeStr);
+        m_compFuncPSOTranspose2DTiled32x32x8[i] = createComputeFuncPSO(defaultLibrary,
+                                                                       isNull ? nullKernelName
+                                                                              : "transpose2DTiled_32_32_8_" + dtypeStr);
+        m_compFuncPSOTranspose[i] = createComputeFuncPSO(defaultLibrary,
+                                                         isNull ? nullKernelName : "transpose_" + dtypeStr);
+        m_compFuncPSOContiguous[i] = createComputeFuncPSO(defaultLibrary,
+                                                          isNull ? nullKernelName : "contiguous_" + dtypeStr);
+        m_compFuncPSOReduceTo[i] = createComputeFuncPSO(defaultLibrary,
+                                                        isNull ? nullKernelName : "reduceTo_" + dtypeStr);
         m_compFuncPSOReduceToContiguousInner[i] = createComputeFuncPSO(defaultLibrary,
-                                                                       isNull ? nullKernelName : "reduceToContiguousInner_" + dtypeStr);
-        m_compFuncPSOReduceToContiguousInnerVec[i] = createComputeFuncPSO(defaultLibrary,
-                                                                          isNull ? nullKernelName : "reduceToContiguousInnerVec_" + dtypeStr);
+                                                                       isNull ? nullKernelName
+                                                                              : "reduceToContiguousInner_" + dtypeStr);
+        m_compFuncPSOReduceToContiguousInnerVec[i] = createComputeFuncPSO(
+            defaultLibrary, isNull ? nullKernelName : "reduceToContiguousInnerVec_" + dtypeStr);
         m_compFuncPSOReduceToContiguousOuter[i] = createComputeFuncPSO(defaultLibrary,
-                                                                       isNull ? nullKernelName : "reduceToContiguousOuter_" + dtypeStr);
-        m_compFuncPSOMaxTo[i]  = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "maxTo_" + dtypeStr);
-        m_compFuncPSOMaxToContiguousInner[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "maxToContiguousInner_" + dtypeStr);
-        m_compFuncPSOMaxToContiguousInnerVec[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "maxToContiguousInnerVec_" + dtypeStr);
-        m_compFuncPSOMaxToContiguousOuter[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "maxToContiguousOuter_" + dtypeStr);
-        m_compFuncPSOSliceSet[i]    = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "sliceSet_" + dtypeStr);
-        m_compFuncPSOTril[i]        = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "tril_" + dtypeStr);
-        m_compFuncPSOTriu[i]        = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "triu_" + dtypeStr);
-        m_compFuncPSOIndexSelect[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "indexSelect_" + dtypeStr);
-        m_compFuncPSOIndexAdd[i]    = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "indexAdd_" + dtypeStr);
+                                                                       isNull ? nullKernelName
+                                                                              : "reduceToContiguousOuter_" + dtypeStr);
+        m_compFuncPSOMaxTo[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "maxTo_" + dtypeStr);
+        m_compFuncPSOMaxToContiguousInner[i] = createComputeFuncPSO(defaultLibrary,
+                                                                    isNull ? nullKernelName
+                                                                           : "maxToContiguousInner_" + dtypeStr);
+        m_compFuncPSOMaxToContiguousInnerVec[i] = createComputeFuncPSO(defaultLibrary,
+                                                                       isNull ? nullKernelName
+                                                                              : "maxToContiguousInnerVec_" + dtypeStr);
+        m_compFuncPSOMaxToContiguousOuter[i] = createComputeFuncPSO(defaultLibrary,
+                                                                    isNull ? nullKernelName
+                                                                           : "maxToContiguousOuter_" + dtypeStr);
+        m_compFuncPSOSliceSet[i] = createComputeFuncPSO(defaultLibrary,
+                                                        isNull ? nullKernelName : "sliceSet_" + dtypeStr);
+        m_compFuncPSOTril[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "tril_" + dtypeStr);
+        m_compFuncPSOTriu[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "triu_" + dtypeStr);
+        m_compFuncPSOIndexSelect[i] = createComputeFuncPSO(defaultLibrary,
+                                                           isNull ? nullKernelName : "indexSelect_" + dtypeStr);
+        m_compFuncPSOIndexAdd[i] = createComputeFuncPSO(defaultLibrary,
+                                                        isNull ? nullKernelName : "indexAdd_" + dtypeStr);
     }
 
     m_compFuncPSOArgmaxIndicesSet = createComputeFuncPSO(defaultLibrary, "argmaxIndicesSet");
@@ -142,8 +187,8 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
     config.elementwiseFusion = true;
     config.multiOutputKernels = true;
     config.absorbFills = true;
-    config.flushThreshold = 200;                // Pending ops before fusion planning runs.
-    config.maxBufferSlots = 31;                 // There is no method to query the limit in the Metal API.
+    config.flushThreshold = 200; // Pending ops before fusion planning runs.
+    config.maxBufferSlots = 31;  // There is no method to query the limit in the Metal API.
     config.supportsStridedFusion = true;
 
     // Setup Fusion callbacks.
@@ -175,9 +220,9 @@ DeviceMetal::~DeviceMetal()
         pipeline.state->release();
     }
 
-    for (size_t i=0; i<aix::DataTypeCount; ++i)
+    for (size_t i = 0; i < aix::DataTypeCount; ++i)
     {
-        for (size_t j=0; j<aix::DataTypeCount; ++j)
+        for (size_t j = 0; j < aix::DataTypeCount; ++j)
         {
             m_compFuncPSOCopyAA[i][j]->release();
             m_compFuncPSOFill[i][j]->release();
@@ -275,7 +320,7 @@ void* DeviceMetal::allocate(size_t size, DataType dtype)
 }
 
 // Deallocate GPU memory if it's allocated by current device.
-void DeviceMetal::deallocate(void * memory)
+void DeviceMetal::deallocate(void* memory)
 {
     if (!isDeviceBuffer(memory))
         throw std::invalid_argument("DeviceMetal::deallocate() - Found different type of memory to free.");
@@ -322,7 +367,8 @@ void DeviceMetal::bindTensorLayout(const DeviceTensorParams& params, uint32_t bu
 void DeviceMetal::recordBinary(aix::fuse::OpType type, const DeviceTensorParams& a1, const DeviceTensorParams& a2,
                                const DeviceTensorParams& result)
 {
-    if (result.size == 0) return;
+    if (result.size == 0)
+        return;
     if (coversStorage(result))
     {
         m_fuseEngine->record(type, a1, a2, result);
@@ -356,13 +402,15 @@ void DeviceMetal::div(const DeviceTensorParams& a1, const DeviceTensorParams& a2
 
 void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& result)
 {
-    if (result.size == 0) return;
+    if (result.size == 0)
+        return;
     m_fuseEngine->record(aix::fuse::OpType::Negate, a1, result);
 }
 
 void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
 {
-    if (result.size == 0) return;
+    if (result.size == 0)
+        return;
     validateDataType(scalarDType);
     validateDataType(result.dtype);
     if (coversStorage(result))
@@ -376,7 +424,8 @@ void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTen
 
 void DeviceMetal::fillMin(const DeviceTensorParams& result)
 {
-    if (result.size == 0) return;
+    if (result.size == 0)
+        return;
     validateDataType(result.dtype);
     if (coversStorage(result))
     {
@@ -397,7 +446,8 @@ void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL
     m_compEncoder->setComputePipelineState(pso);
     m_compEncoder->setBuffer(m_allocMap[result.data], 0, 0);
     bindTensorLayout(result, 1);
-    if (scalar) m_compEncoder->setBytes(scalar, scalarBytes, 2);
+    if (scalar)
+        m_compEncoder->setBytes(scalar, scalarBytes, 2);
     NS::UInteger w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
     m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
     commitBatchQueue();
@@ -424,7 +474,8 @@ void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const Devi
     // Pack once and rebind at each stage because a batch commit resets the encoder.
     const auto layout = packTensorLayout(a);
 
-    auto encodeReduction = [&](const MTL::Buffer* srcBuffer, MTL::Buffer* dstBuffer, size_t elementCount, size_t useLayout)
+    auto encodeReduction =
+        [&](const MTL::Buffer* srcBuffer, MTL::Buffer* dstBuffer, size_t elementCount, size_t useLayout)
     {
         // Threadgroup barriers cannot protect input reads in other threadgroups.
         assert(srcBuffer != dstBuffer && "Global reduction stages require separate input and output buffers.");
@@ -474,7 +525,8 @@ void DeviceMetal::executeGlobalReduction(const DeviceTensorParams& a, const Devi
         while (elementCount > 1)
         {
             elementCount = (elementCount + maxThreadsPerTG - 1) / maxThreadsPerTG;
-            if (elementCount == 1) break;
+            if (elementCount == 1)
+                break;
             if (!bufAlternate)
             {
                 reducedCount = (elementCount + maxThreadsPerTG - 1) / maxThreadsPerTG;
@@ -546,7 +598,8 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
     auto iDType = static_cast<size_t>(a.dtype);
     auto argmaxInitPSO = m_compFuncPSOArgmaxInit[iDType];
     auto argmaxReducePSO = m_compFuncPSOArgmaxReduce[iDType];
-    size_t maxThreadsPerTG = std::min<size_t>(m_maxThreadsPerThreadgroup, argmaxReducePSO->maxTotalThreadsPerThreadgroup());
+    size_t maxThreadsPerTG = std::min<size_t>(m_maxThreadsPerThreadgroup,
+                                              argmaxReducePSO->maxTotalThreadsPerThreadgroup());
 
     auto bufSrc = getReadOnlyMTLBuffer(a.data, a.size, dataTypeSize(a.dtype));
     auto bufTempValues = m_allocMap[allocate(a.size, a.dtype)];
@@ -569,16 +622,16 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
         commitBatchQueue();
     };
 
-    auto encodeArgmaxReduce = [&](const MTL::Buffer* inValues, const MTL::Buffer* inIndices,
-                                  MTL::Buffer* outValues, MTL::Buffer* outIndices, size_t elementCount)
+    auto encodeArgmaxReduce = [&](const MTL::Buffer* inValues, const MTL::Buffer* inIndices, MTL::Buffer* outValues,
+                                  MTL::Buffer* outIndices, size_t elementCount)
     {
         // Threadgroup barriers cannot protect input reads in other threadgroups.
         assert(inValues != outValues && inIndices != outIndices &&
                "Global argmax stages require separate input and output buffers.");
         m_compEncoder->setComputePipelineState(argmaxReducePSO);
-        m_compEncoder->setBuffer(inValues,   0, 0);
-        m_compEncoder->setBuffer(inIndices,  0, 1);
-        m_compEncoder->setBuffer(outValues,  0, 2);
+        m_compEncoder->setBuffer(inValues, 0, 0);
+        m_compEncoder->setBuffer(inIndices, 0, 1);
+        m_compEncoder->setBuffer(outValues, 0, 2);
         m_compEncoder->setBuffer(outIndices, 0, 3);
 
         NS::UInteger w = std::min(elementCount, maxThreadsPerTG);
@@ -617,7 +670,8 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
 
 void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& b, const DeviceTensorParams& result)
 {
-    if (result.size == 0) return;
+    if (result.size == 0)
+        return;
     if (a.shape[1] == 0)
     {
         const float zero = 0;
@@ -655,10 +709,9 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
     {
         // The specialized paths use 32-bit relative indices; offsets stay in the
         // Metal buffer bindings. Also leave room for the column kernel's K step.
-        if (result.dtype == DataType::kFloat32 && a.strides[1] == 1 && b.strides[0] == 1
-            && K > 32 && K % 4 == 0 && N >= 4 && (K <= 64 || N >= 512)
-            && K <= UINT32_MAX - 127 && N <= UINT32_MAX
-            && b.strides[1] <= UINT32_MAX / N && K <= UINT32_MAX - N * b.strides[1])
+        if (result.dtype == DataType::kFloat32 && a.strides[1] == 1 && b.strides[0] == 1 && K > 32 && K % 4 == 0 &&
+            N >= 4 && (K <= 64 || N >= 512) && K <= UINT32_MAX - 127 && N <= UINT32_MAX &&
+            b.strides[1] <= UINT32_MAX / N && K <= UINT32_MAX - N * b.strides[1])
         {
             const bool large = K > 64;
             const uint32_t params[] = {static_cast<uint32_t>(K), static_cast<uint32_t>(N),
@@ -677,11 +730,9 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
             commitBatchQueue();
             return;
         }
-        if (result.dtype == DataType::kFloat32 && a.strides[1] == 1 && b.strides[1] == 1
-            && K > 32 && ((K % 32 == 0 && N >= 512 && N % 64 == 0)
-                         || (K <= 128 && N >= 32 && N < 512 && N % 32 == 0))
-            && K <= UINT32_MAX && N <= UINT32_MAX
-            && b.strides[0] <= UINT32_MAX / K && N <= UINT32_MAX - K * b.strides[0])
+        if (result.dtype == DataType::kFloat32 && a.strides[1] == 1 && b.strides[1] == 1 && K > 32 &&
+            ((K % 32 == 0 && N >= 512 && N % 64 == 0) || (K <= 128 && N >= 32 && N < 512 && N % 32 == 0)) &&
+            K <= UINT32_MAX && N <= UINT32_MAX && b.strides[0] <= UINT32_MAX / K && N <= UINT32_MAX - K * b.strides[0])
         {
             const bool small = K <= 128 && N < 512;
             const bool wide = N >= 2048 && N % 256 == 0;
@@ -721,8 +772,7 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
     }
 
     // Select the appropriate Pipeline State Object, compute kernel.
-    auto compFuncPSO = useTiled ? m_compFuncPSOMatMulStridedTiled1616[iDType]
-                               : m_compFuncPSOMatMulStrided[iDType];
+    auto compFuncPSO = useTiled ? m_compFuncPSOMatMulStridedTiled1616[iDType] : m_compFuncPSOMatMulStrided[iDType];
 
     m_compEncoder->setComputePipelineState(compFuncPSO);
 
@@ -752,7 +802,7 @@ void DeviceMetal::matmul(const DeviceTensorParams& a, const DeviceTensorParams& 
     else
     {
         // Simple threadgroup dispatch.
-        constexpr NS::UInteger tileWidth  = 8;
+        constexpr NS::UInteger tileWidth = 8;
         constexpr NS::UInteger tileHeight = 8;
         assert(tileWidth * tileHeight <= compFuncPSO->maxTotalThreadsPerThreadgroup());
 
@@ -778,7 +828,8 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
     }
 
     if (a.strides.size() > 16)
-        throw std::invalid_argument("Metal device does not support tensors with more than 16 dimensions for acceleration.");
+        throw std::invalid_argument("Metal device does not support tensors with more than 16 dimensions for "
+                                    "acceleration.");
 
     validateDataType(result.dtype);
     // Result buffer has to be allocated in advance and has to be a GPU memory.
@@ -786,17 +837,17 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
         throw std::invalid_argument("DeviceMetal::transpose() result must have GPU memory.");
 
     // Memory could be a GPU allocated memory or system memory.
-    auto bufData   = getReadOnlyMTLBuffer(a.data, a.size, dataTypeSize(a.dtype));
+    auto bufData = getReadOnlyMTLBuffer(a.data, a.size, dataTypeSize(a.dtype));
     auto bufResult = m_allocMap[result.data];
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(m_compFuncPSOTranspose[iDType]);
-    m_compEncoder->setBuffer(bufData,   0,                0);
-    m_compEncoder->setBuffer(bufResult, 0,                1);
-    m_compEncoder->setBytes(&dim0,      sizeof(dim0),     2);
-    m_compEncoder->setBytes(&dim1,      sizeof(dim1),     3);
+    m_compEncoder->setBuffer(bufData, 0, 0);
+    m_compEncoder->setBuffer(bufResult, 0, 1);
+    m_compEncoder->setBytes(&dim0, sizeof(dim0), 2);
+    m_compEncoder->setBytes(&dim1, sizeof(dim1), 3);
     bindTensorLayout(a, 4);
-    m_compEncoder->setBytes(&a.size,    sizeof(a.size),   5);
+    m_compEncoder->setBytes(&a.size, sizeof(a.size), 5);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(a.size, m_compFuncPSOTranspose[iDType]->maxTotalThreadsPerThreadgroup());
@@ -811,7 +862,8 @@ void DeviceMetal::transpose(const DeviceTensorParams& a, const DeviceTensorParam
 
 void DeviceMetal::copy(const void* src, DataType srcDType, void* dst, DataType dstDType, size_t size)
 {
-    if (size == 0) return;
+    if (size == 0)
+        return;
     flushPendingFusedWork();
     validateDataType(srcDType);
     validateDataType(dstDType);
@@ -845,7 +897,8 @@ void DeviceMetal::copyImmediate(const void* src, DataType srcDType, void* dst, D
 
 void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorParams& dst)
 {
-    if (src.size == 0) return;
+    if (src.size == 0)
+        return;
     flushPendingFusedWork();
     // Contiguous source strides can still require a copy to normalize a storage offset.
     assert(dst.isContiguous == true);
@@ -857,14 +910,14 @@ void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorPa
     auto iDType = static_cast<size_t>(src.dtype);
     assert(src.shape.size() == src.strides.size());
 
-    auto bufSrc     = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufDst     = m_allocMap[dst.data];
+    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
+    auto bufDst = m_allocMap[dst.data];
     auto computePSO = m_compFuncPSOContiguous[iDType];
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(computePSO);
-    m_compEncoder->setBuffer(bufSrc,     0, 0);
-    m_compEncoder->setBuffer(bufDst,     0, 1);
+    m_compEncoder->setBuffer(bufSrc, 0, 0);
+    m_compEncoder->setBuffer(bufDst, 0, 1);
     bindTensorLayout(src, 2);
 
     // Calculate maximum thread group dimensions
@@ -892,14 +945,14 @@ void DeviceMetal::reduce(const DeviceTensorParams& src, const DeviceTensorParams
     {
         case ReduceOp::kSum:
         case ReduceOp::kMax:
-            if (src.dtype != dst.dtype) throw std::invalid_argument("Sum/max reduction dtypes must match.");
+            if (src.dtype != dst.dtype)
+                throw std::invalid_argument("Sum/max reduction dtypes must match.");
             break;
         default:
             throw std::invalid_argument("Unsupported reduction operation.");
     }
     const bool globalOverwrite = axes.empty() && !accumulate;
-    if (src.dtype == DataType::kFloat64 || !isDeviceBuffer(dst.data) ||
-        (src.shape.size() > 16 && !globalOverwrite))
+    if (src.dtype == DataType::kFloat64 || !isDeviceBuffer(dst.data) || (src.shape.size() > 16 && !globalOverwrite))
     {
         synchronize();
         defaultDevice.reduce(src, dst, op, axes, accumulate);
@@ -927,8 +980,7 @@ void DeviceMetal::argmax(const DeviceTensorParams& src, const DeviceTensorParams
     {
         throw std::invalid_argument("Argmax requires Int32 output with all axes or one normalized axis.");
     }
-    if ((axes.empty() ? src.size : src.shape[axes[0]]) - 1 >
-        static_cast<size_t>(std::numeric_limits<int32_t>::max()))
+    if ((axes.empty() ? src.size : src.shape[axes[0]]) - 1 > static_cast<size_t>(std::numeric_limits<int32_t>::max()))
     {
         throw std::invalid_argument("Argmax indices must be representable in Int32.");
     }
@@ -938,7 +990,8 @@ void DeviceMetal::argmax(const DeviceTensorParams& src, const DeviceTensorParams
         defaultDevice.argmax(src, dst, axes);
         return;
     }
-    if (axes.empty()) executeGlobalArgmax(src, dst);
+    if (axes.empty())
+        executeGlobalArgmax(src, dst);
     else
     {
         flushPendingFusedWork();
@@ -946,7 +999,8 @@ void DeviceMetal::argmax(const DeviceTensorParams& src, const DeviceTensorParams
     }
 }
 
-void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams& result, std::span<const size_t> axes)
+void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams& result,
+                             std::span<const size_t> axes)
 {
     if (axes.size() > 1 || (!axes.empty() && axes[0] >= a.shape.size()))
         throw std::invalid_argument("Argmax mask requires all axes or one normalized axis.");
@@ -983,16 +1037,13 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
             reducedSize *= reducedShape[i];
         }
 
-        auto winningCoords = DeviceTensorParams
-        {
-            .data=allocate(reducedSize, DataType::kInt32),
-            .dtype=DataType::kInt32,
-            .isContiguous=true,
-            .offset=0,
-            .shape=reducedShape,
-            .size=reducedSize,
-            .strides=reducedStrides
-        };
+        auto winningCoords = DeviceTensorParams{.data = allocate(reducedSize, DataType::kInt32),
+                                                .dtype = DataType::kInt32,
+                                                .isContiguous = true,
+                                                .offset = 0,
+                                                .shape = reducedShape,
+                                                .size = reducedSize,
+                                                .strides = reducedStrides};
 
         argmax(a, winningCoords, axes);
 
@@ -1014,8 +1065,8 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
         m_compEncoder->setBytes(&shapeSize, sizeof(shapeSize), 4);
         m_compEncoder->setBytes(&dim, sizeof(dim), 5);
 
-        NS::UInteger w = std::min(reducedSize,
-                                  static_cast<size_t>(m_compFuncPSOArgmaxIndicesToSet->maxTotalThreadsPerThreadgroup()));
+        NS::UInteger w = std::min(
+            reducedSize, static_cast<size_t>(m_compFuncPSOArgmaxIndicesToSet->maxTotalThreadsPerThreadgroup()));
         m_compEncoder->dispatchThreads({reducedSize, 1, 1}, {w, 1, 1});
 
         freeTemporaryBuffer(bufShape);
@@ -1038,16 +1089,13 @@ void DeviceMetal::argmaxMask(const DeviceTensorParams& a, const DeviceTensorPara
         return;
     }
 
-    auto winningIndex = DeviceTensorParams
-    {
-        .data=allocate(1, DataType::kInt32),
-        .dtype=DataType::kInt32,
-        .isContiguous=true,
-        .offset=0,
-        .shape=Shape(a.shape.size(), 1),
-        .size=1,
-        .strides=Stride(a.shape.size(), 1)
-    };
+    auto winningIndex = DeviceTensorParams{.data = allocate(1, DataType::kInt32),
+                                           .dtype = DataType::kInt32,
+                                           .isContiguous = true,
+                                           .offset = 0,
+                                           .shape = Shape(a.shape.size(), 1),
+                                           .size = 1,
+                                           .strides = Stride(a.shape.size(), 1)};
 
     argmax(a, winningIndex);
 
@@ -1078,7 +1126,8 @@ void DeviceMetal::executeShapeReduction(const DeviceTensorParams& src, const Dev
 
     if (route.useInnerVectorized)
     {
-        auto pso = isSum ? m_compFuncPSOReduceToContiguousInnerVec[iDType] : m_compFuncPSOMaxToContiguousInnerVec[iDType];
+        auto pso = isSum ? m_compFuncPSOReduceToContiguousInnerVec[iDType]
+                         : m_compFuncPSOMaxToContiguousInnerVec[iDType];
         size_t vecCountPerOutput = route.reduceExtent / VECTOR_TYPE_COMPONENT_COUNT;
         size_t srcVecOffset = src.offset / VECTOR_TYPE_COMPONENT_COUNT;
         auto threads = selectReductionThreads(pso, vecCountPerOutput);
@@ -1152,7 +1201,7 @@ void DeviceMetal::executeShapeReduction(const DeviceTensorParams& src, const Dev
 }
 
 void DeviceMetal::encodeArgmaxTo(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim,
-                                const MTL::ComputePipelineState* compFuncPSO)
+                                 const MTL::ComputePipelineState* compFuncPSO)
 {
     auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
     auto bufDst = m_allocMap[dst.data];
@@ -1170,10 +1219,11 @@ void DeviceMetal::encodeArgmaxTo(const DeviceTensorParams& src, const DeviceTens
     commitBatchQueue();
 }
 
-void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                           size_t dim, size_t start, size_t end, size_t step)
+void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim, size_t start,
+                           size_t end, size_t step)
 {
-    if (src.size == 0) return;
+    if (src.size == 0)
+        return;
     flushPendingFusedWork();
     validateDataType(src.dtype);
     // Result buffer has to be allocated in advance and has to be a GPU memory.
@@ -1190,8 +1240,8 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
         return;
     }
 
-    auto bufSrc     = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufDst     = m_allocMap[dst.data];
+    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
+    auto bufDst = m_allocMap[dst.data];
     auto compFuncPSO = m_compFuncPSOSliceSet[static_cast<size_t>(src.dtype)];
 
     // A dense source and a unit-step slice with a singleton outer extent
@@ -1210,7 +1260,8 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
             m_compEncoder->setComputePipelineState(pso);
             m_compEncoder->setBufferRange(bufSrc, src.offset * size, src.size * size, 0);
             m_compEncoder->setBufferRange(bufDst, dstOffset * size, src.size * size, 1);
-            m_compEncoder->dispatchThreads({count, 1, 1}, {std::min(count, pso->maxTotalThreadsPerThreadgroup()), 1, 1});
+            m_compEncoder->dispatchThreads({count, 1, 1},
+                                           {std::min(count, pso->maxTotalThreadsPerThreadgroup()), 1, 1});
             freeTemporaryBuffer(bufSrc);
             commitBatchQueue();
             return;
@@ -1219,13 +1270,13 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc,     0, 0);
-    m_compEncoder->setBuffer(bufDst,     0, 1);
+    m_compEncoder->setBuffer(bufSrc, 0, 0);
+    m_compEncoder->setBuffer(bufDst, 0, 1);
     bindTensorLayout(src, 2);
     bindTensorLayout(dst, 3);
-    m_compEncoder->setBytes(&dim,   sizeof(dim),   4);
+    m_compEncoder->setBytes(&dim, sizeof(dim), 4);
     m_compEncoder->setBytes(&start, sizeof(start), 5);
-    m_compEncoder->setBytes(&step,  sizeof(step),  6);
+    m_compEncoder->setBytes(&step, sizeof(step), 6);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(src.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
@@ -1253,18 +1304,18 @@ void DeviceMetal::tril(const DeviceTensorParams& src, const DeviceTensorParams& 
     assert(src.shape == dst.shape);
     assert(src.size > 0);
 
-    auto bufSrc     = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufDst     = m_allocMap[dst.data];
+    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
+    auto bufDst = m_allocMap[dst.data];
     auto compFuncPSO = m_compFuncPSOTril[static_cast<size_t>(src.dtype)];
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc,     0, 0);
-    m_compEncoder->setBuffer(bufDst,     0, 1);
+    m_compEncoder->setBuffer(bufSrc, 0, 0);
+    m_compEncoder->setBuffer(bufDst, 0, 1);
     bindTensorLayout(src, 2);
     bindTensorLayout(dst, 3);
-    m_compEncoder->setBytes(&diagonal,     sizeof(diagonal),     4);
-    m_compEncoder->setBytes(&dst.size,     sizeof(dst.size),     5);
+    m_compEncoder->setBytes(&diagonal, sizeof(diagonal), 4);
+    m_compEncoder->setBytes(&dst.size, sizeof(dst.size), 5);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(dst.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
@@ -1292,18 +1343,18 @@ void DeviceMetal::triu(const DeviceTensorParams& src, const DeviceTensorParams& 
     assert(src.shape == dst.shape);
     assert(src.size > 0);
 
-    auto bufSrc     = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufDst     = m_allocMap[dst.data];
+    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
+    auto bufDst = m_allocMap[dst.data];
     auto compFuncPSO = m_compFuncPSOTriu[static_cast<size_t>(src.dtype)];
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc,     0, 0);
-    m_compEncoder->setBuffer(bufDst,     0, 1);
+    m_compEncoder->setBuffer(bufSrc, 0, 0);
+    m_compEncoder->setBuffer(bufDst, 0, 1);
     bindTensorLayout(src, 2);
     bindTensorLayout(dst, 3);
-    m_compEncoder->setBytes(&diagonal,     sizeof(diagonal),     4);
-    m_compEncoder->setBytes(&dst.size,     sizeof(dst.size),     5);
+    m_compEncoder->setBytes(&diagonal, sizeof(diagonal), 4);
+    m_compEncoder->setBytes(&dst.size, sizeof(dst.size), 5);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(dst.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
@@ -1332,21 +1383,21 @@ void DeviceMetal::indexSelect(const DeviceTensorParams& src, const DeviceTensorP
     {
         sliceSize *= src.shape[i];
     }
-    size_t dimSize = !src.shape.empty() ? src.shape[dim] * sliceSize : 0;   // Size of one entire slice for the dimension.
+    size_t dimSize = !src.shape.empty() ? src.shape[dim] * sliceSize : 0; // Size of one entire slice for the dimension.
 
-    auto bufSrc      = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufIndices  = getReadOnlyMTLBuffer(indices.data, indices.size, dataTypeSize(aix::DataType::kInt32));
-    auto bufDst      = m_allocMap[dst.data];
+    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
+    auto bufIndices = getReadOnlyMTLBuffer(indices.data, indices.size, dataTypeSize(aix::DataType::kInt32));
+    auto bufDst = m_allocMap[dst.data];
     auto compFuncPSO = m_compFuncPSOIndexSelect[static_cast<size_t>(src.dtype)];
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc,     0, 0);
-    m_compEncoder->setBuffer(bufDst,     0, 1);
+    m_compEncoder->setBuffer(bufSrc, 0, 0);
+    m_compEncoder->setBuffer(bufDst, 0, 1);
     m_compEncoder->setBuffer(bufIndices, 0, 2);
     m_compEncoder->setBytes(&indices.size, sizeof(size_t), 3);
-    m_compEncoder->setBytes(&dimSize,      sizeof(size_t), 4);
-    m_compEncoder->setBytes(&sliceSize,    sizeof(size_t), 5);
+    m_compEncoder->setBytes(&dimSize, sizeof(size_t), 4);
+    m_compEncoder->setBytes(&sliceSize, sizeof(size_t), 5);
     bindTensorLayout(src, 6);
     bindTensorLayout(indices, 7);
 
@@ -1359,8 +1410,8 @@ void DeviceMetal::indexSelect(const DeviceTensorParams& src, const DeviceTensorP
     commitBatchQueue();
 }
 
-void DeviceMetal::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst, const DeviceTensorParams& indices,
-                           size_t dim)
+void DeviceMetal::indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst,
+                           const DeviceTensorParams& indices, size_t dim)
 {
     flushPendingFusedWork();
     validateDataType(src.dtype);
@@ -1382,20 +1433,20 @@ void DeviceMetal::indexAdd(const DeviceTensorParams& src, const DeviceTensorPara
     {
         sliceSize *= dst.shape[i];
     }
-    size_t dimSize = !dst.shape.empty() ? dst.shape[dim] * sliceSize : 0;   // Size of one entire slice for the dimension.
-    auto bufSrc      = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufIndices  = getReadOnlyMTLBuffer(indices.data, indices.size, dataTypeSize(aix::DataType::kInt32));
-    auto bufDst      = m_allocMap[dst.data];
+    size_t dimSize = !dst.shape.empty() ? dst.shape[dim] * sliceSize : 0; // Size of one entire slice for the dimension.
+    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
+    auto bufIndices = getReadOnlyMTLBuffer(indices.data, indices.size, dataTypeSize(aix::DataType::kInt32));
+    auto bufDst = m_allocMap[dst.data];
     auto compFuncPSO = m_compFuncPSOIndexAdd[static_cast<size_t>(src.dtype)];
 
     // Serialize resources and states to be used by the GPU.
     m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc,     0, 0);
-    m_compEncoder->setBuffer(bufDst,     0, 1);
+    m_compEncoder->setBuffer(bufSrc, 0, 0);
+    m_compEncoder->setBuffer(bufDst, 0, 1);
     m_compEncoder->setBuffer(bufIndices, 0, 2);
     m_compEncoder->setBytes(&indices.size, sizeof(size_t), 3);
-    m_compEncoder->setBytes(&dimSize,      sizeof(size_t), 4);
-    m_compEncoder->setBytes(&sliceSize,    sizeof(size_t), 5);
+    m_compEncoder->setBytes(&dimSize, sizeof(size_t), 4);
+    m_compEncoder->setBytes(&sliceSize, sizeof(size_t), 5);
     bindTensorLayout(src, 6);
     bindTensorLayout(dst, 7);
     bindTensorLayout(indices, 8);
@@ -1417,14 +1468,15 @@ void DeviceMetal::emptyCache()
 
 void DeviceMetal::commit()
 {
-    if (m_currentBatchSize == 0) return;
+    if (m_currentBatchSize == 0)
+        return;
 
     // All batches use one queue. Chain their compute passes while preserving
     // visibility of writes to the allocator's untracked heap buffers.
     m_compEncoder->updateFence(m_fence);
     m_compEncoder->endEncoding();
 
-    m_cmdBuffer->addCompletedHandler([&,tempBuffers=m_tempBuffers](MTL::CommandBuffer* commandBuffer)
+    m_cmdBuffer->addCompletedHandler([&, tempBuffers = m_tempBuffers](MTL::CommandBuffer* commandBuffer)
     {
         CheckCommandBufferStatus(commandBuffer);
         // We must recycle the buffers only after the current command buffer execution is completed since the buffers
@@ -1434,7 +1486,7 @@ void DeviceMetal::commit()
             m_bufferCache->recycle(buf);
         }
     });
-    m_cmdBuffer->commit();                // Execute the command
+    m_cmdBuffer->commit(); // Execute the command
 
     // No need to track the allocations anymore for the buffer used in the last commit.
     for (const auto& [buf, bufPtr] : m_tempBuffers)
@@ -1530,17 +1582,20 @@ MTL::Buffer* DeviceMetal::newBuffer(size_t size)
     {
         m_bufferCache->clear();
         std::cout << "Buffer's cache was cleared to create memory. "
-                     "Consider increasing memory size to improve performance." << std::endl;
+                     "Consider increasing memory size to improve performance."
+                  << std::endl;
         buffer = m_allocator->alloc(asize);
         if (!buffer)
         {
             // Release empty heaps to satisfy the allocation request if possible.
             m_allocator->clearEmptyHeaps();
             std::cout << "Allocator's cache was cleared to create memory. "
-                         "Consider increasing memory size to improve performance." << std::endl;
+                         "Consider increasing memory size to improve performance."
+                      << std::endl;
             if (!buffer)
             {
-                throw std::runtime_error("GPU memory allocation has failed for size: " + std::to_string(size) + " bytes.");
+                throw std::runtime_error("GPU memory allocation has failed for size: " + std::to_string(size) +
+                                         " bytes.");
             }
         }
     }
@@ -1548,8 +1603,7 @@ MTL::Buffer* DeviceMetal::newBuffer(size_t size)
     return buffer;
 }
 
-
-MTL::Buffer* DeviceMetal::getReadOnlyMTLBuffer(const void * address, size_t size, size_t sizeofType, size_t alignSize)
+MTL::Buffer* DeviceMetal::getReadOnlyMTLBuffer(const void* address, size_t size, size_t sizeofType, size_t alignSize)
 {
     // Memory could be from other devices. Create a temporary buffer for read only case.
     if (!isDeviceBuffer(address))
@@ -1560,11 +1614,10 @@ MTL::Buffer* DeviceMetal::getReadOnlyMTLBuffer(const void * address, size_t size
         return buff;
     }
 
-    return m_allocMap[address];    // Return MTL Buffer if the memory is from the current device.
+    return m_allocMap[address]; // Return MTL Buffer if the memory is from the current device.
 }
 
-
-void DeviceMetal::freeTemporaryBuffer(MTL::Buffer * buffer)
+void DeviceMetal::freeTemporaryBuffer(MTL::Buffer* buffer)
 {
     // Release only temporary buffer.
     if (buffer && !isDeviceBuffer(buffer->contents()))
@@ -1575,7 +1628,6 @@ void DeviceMetal::freeTemporaryBuffer(MTL::Buffer * buffer)
     }
 }
 
-
 void DeviceMetal::clearContiguousTemps()
 {
     for (void* ptr : m_contiguousTempAllocations)
@@ -1584,7 +1636,6 @@ void DeviceMetal::clearContiguousTemps()
     }
     m_contiguousTempAllocations.clear();
 }
-
 
 MTL::Device* DeviceMetal::createMTLDevice(size_t deviceIndex) const
 {
@@ -1598,7 +1649,6 @@ MTL::Device* DeviceMetal::createMTLDevice(size_t deviceIndex) const
     device->retain(); // Keep the selected device alive after releasing the array.
     return device;
 }
-
 
 MTL::Library* DeviceMetal::createLibrary(const char* shaders)
 {
@@ -1633,7 +1683,7 @@ MTL::CommandQueue* DeviceMetal::createCommandQueue()
     return cmdQueue;
 }
 
-MTL::ComputePipelineState* DeviceMetal::createComputeFuncPSO(MTL::Library* library, const std::string & kernelName)
+MTL::ComputePipelineState* DeviceMetal::createComputeFuncPSO(MTL::Library* library, const std::string& kernelName)
 {
     auto funcName = NS::String::string(kernelName.c_str(), NS::ASCIIStringEncoding);
     auto compFunc = NS::TransferPtr(library->newFunction(funcName));
@@ -1655,8 +1705,8 @@ MTL::ComputePipelineState* DeviceMetal::createComputeFuncPSO(MTL::Library* libra
 }
 
 void DeviceMetal::encodeComputeCommandDoubleBuffer(const MTL::Buffer* buf, MTL::Buffer* bufResult,
-                                                   const MTL::ComputePipelineState* compFuncPSO, const MTL::Size& gridSize,
-                                                   const MTL::Size& threadsPerTG) const
+                                                   const MTL::ComputePipelineState* compFuncPSO,
+                                                   const MTL::Size& gridSize, const MTL::Size& threadsPerTG) const
 {
     // Encode the pipeline state object and its parameters.
     m_compEncoder->setComputePipelineState(compFuncPSO);
@@ -1665,9 +1715,9 @@ void DeviceMetal::encodeComputeCommandDoubleBuffer(const MTL::Buffer* buf, MTL::
     m_compEncoder->dispatchThreads(gridSize, threadsPerTG);
 }
 
-void DeviceMetal::encodeComputeCommandTripleBuffer(const MTL::Buffer* buf1, const MTL::Buffer* buf2, MTL::Buffer* bufResult,
-                                                   const MTL::ComputePipelineState* compFuncPSO, const MTL::Size& gridSize,
-                                                   const MTL::Size& threadsPerTG) const
+void DeviceMetal::encodeComputeCommandTripleBuffer(const MTL::Buffer* buf1, const MTL::Buffer* buf2,
+                                                   MTL::Buffer* bufResult, const MTL::ComputePipelineState* compFuncPSO,
+                                                   const MTL::Size& gridSize, const MTL::Size& threadsPerTG) const
 {
     // Encode the pipeline state object and its parameters.
     m_compEncoder->setComputePipelineState(compFuncPSO);
@@ -1679,7 +1729,7 @@ void DeviceMetal::encodeComputeCommandTripleBuffer(const MTL::Buffer* buf1, cons
 
 void DeviceMetal::executeDoubleArrayCmd(const DeviceTensorParams& a, const DeviceTensorParams& result,
                                         const MTL::ComputePipelineState* contiguousPSO,
-                                        const MTL::ComputePipelineState* stridedPSO, const std::string & cmdName)
+                                        const MTL::ComputePipelineState* stridedPSO, const std::string& cmdName)
 {
     assert(result.isContiguous == true);
     validateDataType(result.dtype);
@@ -1713,8 +1763,9 @@ void DeviceMetal::executeDoubleArrayCmd(const DeviceTensorParams& a, const Devic
 }
 
 void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const DeviceTensorParams& a2,
-                                        const DeviceTensorParams& result, const MTL::ComputePipelineState* contiguousPSO,
-                                        const MTL::ComputePipelineState* stridedPSO, const std::string & cmdName)
+                                        const DeviceTensorParams& result,
+                                        const MTL::ComputePipelineState* contiguousPSO,
+                                        const MTL::ComputePipelineState* stridedPSO, const std::string& cmdName)
 {
     validateDataType(result.dtype);
     // Result buffer has to be allocated in advance and has to be a GPU memory.
@@ -1744,8 +1795,10 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
             size_t stride = 1;
             if (!p.isContiguous)
             {
-                if (!p.shape.empty() && p.shape.back() == p.size) stride = p.strides.back();
-                else if (std::all_of(p.strides.begin(), p.strides.end(), [](size_t s) { return s == 0; })) stride = 0;
+                if (!p.shape.empty() && p.shape.back() == p.size)
+                    stride = p.strides.back();
+                else if (std::all_of(p.strides.begin(), p.strides.end(), [](size_t s) { return s == 0; }))
+                    stride = 0;
                 else
                 {
                     bindTensorLayout(p, slot);
@@ -1769,7 +1822,7 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
 }
 
 void DeviceMetal::translation(const DeviceTensorParams& src, const DeviceTensorParams& dst,
-                              const MTL::ComputePipelineState* computePSO, const std::string & name)
+                              const MTL::ComputePipelineState* computePSO, const std::string& name)
 {
     validateDataType(src.dtype);
     // Result buffer has to be allocated in advance and has to be a GPU memory.
@@ -1837,7 +1890,8 @@ void DeviceMetal::transpose2D(const DeviceTensorParams& mat, const DeviceTensorP
         m_compEncoder->setBytes(&buf1Size, sizeof(MatrixSize), 2);
     };
 
-    auto dispatchTiled = [&](const MTL::ComputePipelineState* compFuncPSO, const size_t tileSize, const size_t batchSize)
+    auto dispatchTiled =
+        [&](const MTL::ComputePipelineState* compFuncPSO, const size_t tileSize, const size_t batchSize)
     {
         // Encode the pipeline state object and its parameters.
         uint numThreadgroupsX = (N + tileSize - 1) / tileSize;
@@ -1871,17 +1925,8 @@ void DeviceMetal::transpose2D(const DeviceTensorParams& mat, const DeviceTensorP
 const std::string& DeviceMetal::toString(size_t dtypeIndex)
 {
     assert(dtypeIndex < aix::DataTypeCount);
-    static std::string formatStrTable[aix::DataTypeCount] =
-    {
-        "f64",
-        "f32",
-        "f16",
-        "bf16",
-        "i64",
-        "i32",
-        "i16",
-        "i8",
-        "ui8",
+    static std::string formatStrTable[aix::DataTypeCount] = {
+        "f64", "f32", "f16", "bf16", "i64", "i32", "i16", "i8", "ui8",
     };
     return formatStrTable[dtypeIndex];
 }
@@ -1899,7 +1944,7 @@ void DeviceMetal::validateDataType(DataType dtype)
     }
 }
 
-void DeviceMetal::CheckCommandBufferStatus(const MTL::CommandBuffer *commandBuffer)
+void DeviceMetal::CheckCommandBufferStatus(const MTL::CommandBuffer* commandBuffer)
 {
     if (commandBuffer->status() == MTL::CommandBufferStatusError)
     {
@@ -1949,8 +1994,8 @@ bool DeviceMetal::emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph)
     struct UploadTemp
     {
         MTL::Buffer* buffer;
-        const void*  ptr;
-        bool         keepOnDevice;
+        const void* ptr;
+        bool keepOnDevice;
     };
 
     std::vector<UploadTemp> uploadTemps;
@@ -2015,52 +2060,52 @@ void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
     switch (op.type)
     {
         case aix::fuse::OpType::Add:
-            executeTripleArrayCmd(op.input0, op.input1, op.output,
-                m_compFuncPSOAdd[iDType], m_compFuncPSOAddStrided[iDType], "add");
+            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOAdd[iDType],
+                                  m_compFuncPSOAddStrided[iDType], "add");
             break;
         case aix::fuse::OpType::Sub:
-            executeTripleArrayCmd(op.input0, op.input1, op.output,
-                m_compFuncPSOSub[iDType], m_compFuncPSOSubStrided[iDType], "sub");
+            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOSub[iDType],
+                                  m_compFuncPSOSubStrided[iDType], "sub");
             break;
         case aix::fuse::OpType::Mul:
-            executeTripleArrayCmd(op.input0, op.input1, op.output,
-                m_compFuncPSOMul[iDType], m_compFuncPSOMulStrided[iDType], "mul");
+            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOMul[iDType],
+                                  m_compFuncPSOMulStrided[iDType], "mul");
             break;
         case aix::fuse::OpType::Div:
-            executeTripleArrayCmd(op.input0, op.input1, op.output,
-                m_compFuncPSODiv[iDType], m_compFuncPSODivStrided[iDType], "div");
+            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSODiv[iDType],
+                                  m_compFuncPSODivStrided[iDType], "div");
             break;
         case aix::fuse::OpType::Pow:
-            executeTripleArrayCmd(op.input0, op.input1, op.output,
-                m_compFuncPSOPow[iDType], m_compFuncPSOPowStrided[iDType], "pow");
+            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOPow[iDType],
+                                  m_compFuncPSOPowStrided[iDType], "pow");
             break;
         case aix::fuse::OpType::Negate:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOUnary[iDType], m_compFuncPSOUnaryStrided[iDType], "unary");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOUnary[iDType], m_compFuncPSOUnaryStrided[iDType],
+                                  "unary");
             break;
         case aix::fuse::OpType::Sqrt:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOSqrt[iDType], m_compFuncPSOSqrtStrided[iDType], "sqrt");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOSqrt[iDType], m_compFuncPSOSqrtStrided[iDType],
+                                  "sqrt");
             break;
         case aix::fuse::OpType::Sin:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOSin[iDType], m_compFuncPSOSinStrided[iDType], "sin");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOSin[iDType], m_compFuncPSOSinStrided[iDType],
+                                  "sin");
             break;
         case aix::fuse::OpType::Cos:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOCos[iDType], m_compFuncPSOCosStrided[iDType], "cos");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOCos[iDType], m_compFuncPSOCosStrided[iDType],
+                                  "cos");
             break;
         case aix::fuse::OpType::Tanh:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOTanh[iDType], m_compFuncPSOTanhStrided[iDType], "tanh");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOTanh[iDType], m_compFuncPSOTanhStrided[iDType],
+                                  "tanh");
             break;
         case aix::fuse::OpType::Log:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOLog[iDType], m_compFuncPSOLogStrided[iDType], "log");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOLog[iDType], m_compFuncPSOLogStrided[iDType],
+                                  "log");
             break;
         case aix::fuse::OpType::Exp:
-            executeDoubleArrayCmd(op.input0, op.output,
-                m_compFuncPSOExp[iDType], m_compFuncPSOExpStrided[iDType], "exp");
+            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOExp[iDType], m_compFuncPSOExpStrided[iDType],
+                                  "exp");
             break;
         case aix::fuse::OpType::Fill:
         {
@@ -2071,8 +2116,8 @@ void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
             if (!isDeviceBuffer(op.output.data))
                 throw std::invalid_argument("DeviceMetal::fill() result must have GPU memory.");
 
-            auto scalarBuf = getReadOnlyMTLBuffer(op.scalarData.data(), 1,
-                aix::Device::dataTypeSize(op.scalarDType), 1);
+            auto scalarBuf = getReadOnlyMTLBuffer(op.scalarData.data(), 1, aix::Device::dataTypeSize(op.scalarDType),
+                                                  1);
             auto resultBuf = m_allocMap[op.output.data];
             auto iSrcDType = static_cast<size_t>(op.scalarDType);
             auto compFuncPSO = m_compFuncPSOFill[iSrcDType][iDType];
@@ -2106,9 +2151,7 @@ void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
     }
 }
 
-void DeviceMetal::finishFlush()
-{
-}
+void DeviceMetal::finishFlush() {}
 
 std::pair<size_t, size_t> DeviceMetal::getKernelCacheStats() const
 {
@@ -2117,7 +2160,8 @@ std::pair<size_t, size_t> DeviceMetal::getKernelCacheStats() const
 
 std::pair<size_t, size_t> DeviceMetal::fuseKernelCacheStats() const
 {
-    if (m_kernelGen) return {m_kernelGen->cacheHits(), m_kernelGen->cacheMisses()};
+    if (m_kernelGen)
+        return {m_kernelGen->cacheHits(), m_kernelGen->cacheMisses()};
     return {0, 0};
 }
 
@@ -2131,8 +2175,8 @@ DeviceMetal::ReductionRoute DeviceMetal::buildReductionRoute(const DeviceTensorP
     Index axes;
     for (size_t axis = 0; axis < rank; ++axis)
     {
-        if (reductionAxes.empty() ||
-            std::find(reductionAxes.begin(), reductionAxes.end(), axis) != reductionAxes.end()) axes.push_back(axis);
+        if (reductionAxes.empty() || std::find(reductionAxes.begin(), reductionAxes.end(), axis) != reductionAxes.end())
+            axes.push_back(axis);
     }
     bool innerContiguous = src.isContiguous;
     bool outerContiguous = src.isContiguous;
@@ -2145,7 +2189,7 @@ DeviceMetal::ReductionRoute DeviceMetal::buildReductionRoute(const DeviceTensorP
     {
         route.useInnerContiguous = true;
         route.useInnerVectorized = src.offset % VECTOR_TYPE_COMPONENT_COUNT == 0 &&
-                                  route.reduceExtent % VECTOR_TYPE_COMPONENT_COUNT == 0;
+                                   route.reduceExtent % VECTOR_TYPE_COMPONENT_COUNT == 0;
         return route;
     }
     if (outerContiguous)
@@ -2162,16 +2206,18 @@ DeviceMetal::ReductionRoute DeviceMetal::buildReductionRoute(const DeviceTensorP
     {
         route.plan.push_back(std::find(axes.begin(), axes.end(), axis) != axes.end() ? 0 : src.strides[axis]);
     }
-    for (auto axis : axes) route.plan.push_back(src.shape[axis]);
-    for (auto axis : axes) route.plan.push_back(src.strides[axis]);
+    for (auto axis : axes)
+        route.plan.push_back(src.shape[axis]);
+    for (auto axis : axes)
+        route.plan.push_back(src.strides[axis]);
     return route;
 }
 
-size_t DeviceMetal::selectReductionThreads(const MTL::ComputePipelineState* pso,
-                                           size_t reductionExtent) const
+size_t DeviceMetal::selectReductionThreads(const MTL::ComputePipelineState* pso, size_t reductionExtent) const
 {
     size_t hwLimit = std::min<size_t>(m_maxThreadsPerThreadgroup, pso->maxTotalThreadsPerThreadgroup());
-    if (reductionExtent == 0) reductionExtent = 1;
+    if (reductionExtent == 0)
+        reductionExtent = 1;
     size_t desired = std::min(reductionExtent, hwLimit);
     size_t simdWidth = std::max<size_t>(1, pso->threadExecutionWidth());
 
@@ -2189,4 +2235,4 @@ size_t DeviceMetal::selectReductionThreads(const MTL::ComputePipelineState* pso,
     return std::min(threads, hwLimit);
 }
 
-}   // namespace
+} // namespace aix::metal

@@ -31,8 +31,8 @@ public:
 
     ComplexTensor(Tensor real, Tensor imag) : m_real(std::move(real)), m_imag(std::move(imag))
     {
-        if (!m_real.isDefined() || !m_imag.isDefined() ||
-            m_real.dataType() != DataType::kFloat32 || m_imag.dataType() != DataType::kFloat32)
+        if (!m_real.isDefined() || !m_imag.isDefined() || m_real.dataType() != DataType::kFloat32 ||
+            m_imag.dataType() != DataType::kFloat32)
         {
             throw std::invalid_argument("ComplexTensor requires two defined Float32 tensors.");
         }
@@ -42,16 +42,35 @@ public:
         }
     }
 
-    Tensor real() const        { return m_real; }
-    Tensor imag() const        { return m_imag; }
-    const Shape& shape() const { return m_real.shape(); }
-    Device* device() const     { return m_real.device(); }
+    Tensor real() const
+    {
+        return m_real;
+    }
+    Tensor imag() const
+    {
+        return m_imag;
+    }
+    const Shape& shape() const
+    {
+        return m_real.shape();
+    }
+    Device* device() const
+    {
+        return m_real.device();
+    }
 
-    ComplexTensor to(std::unique_ptr<Device>& device) const { return to(device.get()); }
-    ComplexTensor to(std::shared_ptr<Device>& device) const { return to(device.get()); }
+    ComplexTensor to(std::unique_ptr<Device>& device) const
+    {
+        return to(device.get());
+    }
+    ComplexTensor to(std::shared_ptr<Device>& device) const
+    {
+        return to(device.get());
+    }
     ComplexTensor to(Device* device) const
     {
-        if (!device) throw std::invalid_argument("ComplexTensor::to() requires a device.");
+        if (!device)
+            throw std::invalid_argument("ComplexTensor::to() requires a device.");
         return to(*device);
     }
 
@@ -62,8 +81,8 @@ public:
 
     static ComplexTensor fromInterleaved(const Tensor& packed)
     {
-        if (!packed.isDefined() || packed.dataType() != DataType::kFloat32 ||
-            packed.shape().empty() || packed.shape().back() != 2)
+        if (!packed.isDefined() || packed.dataType() != DataType::kFloat32 || packed.shape().empty() ||
+            packed.shape().back() != 2)
         {
             throw std::invalid_argument("fromInterleaved() requires a defined Float32 tensor of shape [..., 2].");
         }
@@ -166,14 +185,19 @@ inline ComplexTensor operator/(const ComplexTensor& z, const Tensor& x)
     return {z.real() / divisor, z.imag() / divisor};
 }
 
-inline ComplexTensor operator+(const Tensor& x, const ComplexTensor& z) { return z + x; }
-inline ComplexTensor operator*(const Tensor& x, const ComplexTensor& z) { return z * x; }
+inline ComplexTensor operator+(const Tensor& x, const ComplexTensor& z)
+{
+    return z + x;
+}
+inline ComplexTensor operator*(const Tensor& x, const ComplexTensor& z)
+{
+    return z * x;
+}
 
 namespace detail
 {
 
-template<typename Numerator>
-inline ComplexTensor divideComplex(const Numerator& lhs, const ComplexTensor& rhs)
+template <typename Numerator> inline ComplexTensor divideComplex(const Numerator& lhs, const ComplexTensor& rhs)
 {
     // Scale both operands by max(|c|, |d|) before squaring. The quotient is
     // independent of this common scale, so its derivative need not be recorded.
@@ -205,14 +229,45 @@ inline ComplexTensor operator/(const Tensor& x, const ComplexTensor& z)
     return detail::divideComplex(detail::realOperand(z, x), z);
 }
 
-inline ComplexTensor operator+(const ComplexTensor& z, float x) { return z + tensor(x, device(z.device())); }
-inline ComplexTensor operator-(const ComplexTensor& z, float x) { return z - tensor(x, device(z.device())); }
-inline ComplexTensor operator*(const ComplexTensor& z, float x) { return z * tensor(x, device(z.device())); }
-inline ComplexTensor operator/(const ComplexTensor& z, float x) { return z / tensor(x, device(z.device())); }
-inline ComplexTensor operator+(float x, const ComplexTensor& z) { return z + x; }
-inline ComplexTensor operator-(float x, const ComplexTensor& z) { return tensor(x, device(z.device())) - z; }
-inline ComplexTensor operator*(float x, const ComplexTensor& z) { return z * x; }
-inline ComplexTensor operator/(float x, const ComplexTensor& z) { return tensor(x, device(z.device())) / z; }
+inline ComplexTensor operator+(const ComplexTensor& z, float x)
+{
+    return z + tensor(x, device(z.device()));
+}
+
+inline ComplexTensor operator-(const ComplexTensor& z, float x)
+{
+    return z - tensor(x, device(z.device()));
+}
+
+inline ComplexTensor operator*(const ComplexTensor& z, float x)
+{
+    return z * tensor(x, device(z.device()));
+}
+
+inline ComplexTensor operator/(const ComplexTensor& z, float x)
+{
+    return z / tensor(x, device(z.device()));
+}
+
+inline ComplexTensor operator+(float x, const ComplexTensor& z)
+{
+    return z + x;
+}
+
+inline ComplexTensor operator-(float x, const ComplexTensor& z)
+{
+    return tensor(x, device(z.device())) - z;
+}
+
+inline ComplexTensor operator*(float x, const ComplexTensor& z)
+{
+    return z * x;
+}
+
+inline ComplexTensor operator/(float x, const ComplexTensor& z)
+{
+    return tensor(x, device(z.device())) / z;
+}
 
 inline ComplexTensor sum(const ComplexTensor& z)
 {
@@ -266,4 +321,4 @@ inline ComplexTensor matmul(const Tensor& x, const ComplexTensor& z)
     return {lhs.matmul(z.real()), lhs.matmul(z.imag())};
 }
 
-}   // namespace aix
+} // namespace aix

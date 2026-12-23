@@ -46,6 +46,7 @@ typedef SSIZE_T ssize_t;
 namespace aix
 {
 
+// clang-format off
 enum class DataType : size_t
 {
     kFloat64  = 0,
@@ -59,7 +60,7 @@ enum class DataType : size_t
     kUInt8    = 8,
 };
 
-constexpr size_t DataTypeCount   = 9;
+constexpr size_t DataTypeCount = 9;
 
 // Primary template (default case)
 template <typename T> constexpr DataType getDataType();
@@ -119,6 +120,7 @@ static DataType promoteDataTypeToFloat(DataType dtype)
     };
     return static_cast<DataType>(formatConversionTable[static_cast<size_t>(dtype)]);
 }
+// clang-format on
 
 // Forward declarations
 class Tensor;
@@ -133,11 +135,41 @@ struct MultiOutput;
 
 enum class GradOp : std::uint8_t
 {
-    kLeaf, kSuppressed, kUnsupported, kIdentity, kCustom,
-    kAdd, kSub, kMul, kDiv, kNeg, kPow, kSqrt, kSin, kCos, kTanh, kLog, kExp,
-    kSum, kBroadcast, kReshape, kSqueeze, kUnsqueeze, kTranspose, kPermute,
-    kMatmul, kTril, kTriu, kSlice, kSliceScatter, kIndexSelect, kIndexScatter,
-    kCat, kMax, kToDataType, kToDevice
+    kLeaf,
+    kSuppressed,
+    kUnsupported,
+    kIdentity,
+    kCustom,
+    kAdd,
+    kSub,
+    kMul,
+    kDiv,
+    kNeg,
+    kPow,
+    kSqrt,
+    kSin,
+    kCos,
+    kTanh,
+    kLog,
+    kExp,
+    kSum,
+    kBroadcast,
+    kReshape,
+    kSqueeze,
+    kUnsqueeze,
+    kTranspose,
+    kPermute,
+    kMatmul,
+    kTril,
+    kTriu,
+    kSlice,
+    kSliceScatter,
+    kIndexSelect,
+    kIndexScatter,
+    kCat,
+    kMax,
+    kToDataType,
+    kToDevice
 };
 
 using CustomBackward = std::function<TensorList(const GradInputs&)>;
@@ -191,9 +223,7 @@ inline bool isGradEnabled() noexcept
 class NoGradGuard
 {
 public:
-    NoGradGuard() noexcept : m_guard(false)
-    {
-    }
+    NoGradGuard() noexcept : m_guard(false) {}
 
     ~NoGradGuard() noexcept = default;
 
@@ -205,28 +235,27 @@ private:
 };
 
 // Tensor Index, Shape and Stride Types
-using Index  = std::vector<size_t>;
+using Index = std::vector<size_t>;
 using SIndex = std::vector<ssize_t>;
-using Shape  = std::vector<size_t>;
+using Shape = std::vector<size_t>;
 using Stride = std::vector<size_t>;
 
 struct DeviceTensorParams
 {
-    void*    data{nullptr};
+    void* data{nullptr};
     DataType dtype{aix::DataType::kFloat32};
-    bool     isContiguous{true};
-    size_t   offset{0};         // Start offset of data on storage.
-    Shape    shape{};           // The shape of the tensor.
-    size_t   size{0};           // Number of elements in DataType.
-    Stride   strides{};         // The strides for indexing the tensor.
-    size_t   storageBytes{0};   // Logical allocation size before device padding, or zero if unknown.
+    bool isContiguous{true};
+    size_t offset{0};       // Start offset of data on storage.
+    Shape shape{};          // The shape of the tensor.
+    size_t size{0};         // Number of elements in DataType.
+    Stride strides{};       // The strides for indexing the tensor.
+    size_t storageBytes{0}; // Logical allocation size before device padding, or zero if unknown.
 };
 
 // TODO: Global parameters needs to move to a global context.
 static DeviceRef defaultDevice;
 static std::random_device randomDevice;
 static std::mt19937 randGen(randomDevice());
-
 
 class TensorStorage
 {
@@ -252,17 +281,28 @@ public:
         }
     }
 
-    inline Device* device()             { return m_device;  }
-    inline void*   data()               { return m_data;    }
-    inline const void* data() const     { return m_data;    }
-    inline size_t  size() const         { return m_size;    }
+    inline Device* device()
+    {
+        return m_device;
+    }
+    inline void* data()
+    {
+        return m_data;
+    }
+    inline const void* data() const
+    {
+        return m_data;
+    }
+    inline size_t size() const
+    {
+        return m_size;
+    }
 
 private:
-    Device*   m_device{nullptr};
-    void*     m_data{nullptr};
-    size_t    m_size{0};
+    Device* m_device{nullptr};
+    void* m_data{nullptr};
+    size_t m_size{0};
 };
-
 
 class TensorValue
 {
@@ -272,7 +312,8 @@ public:
 
     // Constructor
     TensorValue(const void* data, size_t size, DataType srcDType, Shape shape, Device* device,
-                DataType dType = DataType::kFloat32) : m_dType(dType), m_shape(std::move(shape)), m_device(device)
+                DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape(std::move(shape)), m_device(device)
     {
         validateSize(size, m_shape);
         m_storage = std::make_shared<TensorStorage>(device, size, dType);
@@ -284,7 +325,8 @@ public:
 
     // Constructor
     TensorValue(const std::shared_ptr<TensorStorage>& storage, size_t size, size_t offset, Shape shape, Device* device,
-                DataType dType = DataType::kFloat32) : m_dType(dType), m_shape(std::move(shape)), m_device(device)
+                DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape(std::move(shape)), m_device(device)
     {
         assert(storage->device() == device);
         m_storage = storage;
@@ -295,8 +337,8 @@ public:
     }
 
     TensorValue(const std::shared_ptr<TensorStorage>& storage, size_t size, size_t offset, Shape shape, Stride strides,
-                Device* device, DataType dType = DataType::kFloat32) : m_dType(dType), m_shape(std::move(shape)),
-                m_strides(std::move(strides)), m_device(device)
+                Device* device, DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape(std::move(shape)), m_strides(std::move(strides)), m_device(device)
     {
         assert(storage->device() == device);
         m_storage = storage;
@@ -305,9 +347,9 @@ public:
     }
 
     // Constructor
-    template<typename T>
-    TensorValue(const std::initializer_list<T> & data, Shape shape, Device * device, DataType dType = DataType::kFloat32) :
-        m_dType(dType), m_shape(std::move(shape)), m_device(device)
+    template <typename T>
+    TensorValue(const std::initializer_list<T>& data, Shape shape, Device* device, DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape(std::move(shape)), m_device(device)
     {
         validateSize(data.size(), m_shape);
         m_storage = std::make_shared<TensorStorage>(device, data.size(), dType);
@@ -318,8 +360,8 @@ public:
     }
 
     // Constructor
-    TensorValue(float value, Shape shape, Device * device, DataType dType = DataType::kFloat32) :
-        m_dType(dType), m_shape(std::move(shape)), m_device(device)
+    TensorValue(float value, Shape shape, Device* device, DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape(std::move(shape)), m_device(device)
     {
         m_size = std::accumulate(m_shape.begin(), m_shape.end(), static_cast<size_t>(1), std::multiplies<>());
         // Each tensor array must use device specific memory allocator.
@@ -330,8 +372,8 @@ public:
     }
 
     // Constructor
-    TensorValue(Shape shape, Device * device, DataType dType = DataType::kFloat32) :
-        m_dType(dType), m_shape(std::move(shape)), m_device(device)
+    TensorValue(Shape shape, Device* device, DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape(std::move(shape)), m_device(device)
     {
         m_size = std::accumulate(m_shape.begin(), m_shape.end(), static_cast<size_t>(1), std::multiplies<>());
         // Each tensor array must use device specific memory allocator.
@@ -340,8 +382,8 @@ public:
     }
 
     // Constructor
-    TensorValue(Shape shape, Device * device, size_t size, Stride strides, DataType dType = DataType::kFloat32) :
-        m_dType(dType), m_size(size), m_shape(std::move(shape)), m_strides(std::move(strides)), m_device(device)
+    TensorValue(Shape shape, Device* device, size_t size, Stride strides, DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_size(size), m_shape(std::move(shape)), m_strides(std::move(strides)), m_device(device)
     {
         validateSize(m_size, m_shape);
         // Each tensor array must use device specific memory allocator.
@@ -350,8 +392,8 @@ public:
     }
 
     // Constructor
-    TensorValue(float value, Device * device, DataType dType = DataType::kFloat32) :
-        m_dType(dType), m_shape{}, m_device(device)
+    TensorValue(float value, Device* device, DataType dType = DataType::kFloat32)
+        : m_dType(dType), m_shape{}, m_device(device)
     {
         // Each tensor array must use device specific memory allocator.
         m_size = 1;
@@ -369,10 +411,10 @@ public:
     // Copy constructor
     TensorValue(const TensorValue& other)
     {
-        m_dType   = other.m_dType;
-        m_shape   = other.m_shape;
-        m_device  = other.m_device;
-        m_size    = size();
+        m_dType = other.m_dType;
+        m_shape = other.m_shape;
+        m_device = other.m_device;
+        m_size = size();
         m_storage = std::make_shared<TensorStorage>(m_device, m_size, m_dType);
 
         if (other.isContiguous() && other.m_offset == 0)
@@ -392,11 +434,11 @@ public:
     {
         if (this != &other)
         {
-            m_dType   = other.m_dType;
-            m_shape   = other.m_shape;
-            m_device  = other.m_device;
-            m_size    = size();
-            m_offset  = 0;
+            m_dType = other.m_dType;
+            m_shape = other.m_shape;
+            m_device = other.m_device;
+            m_size = size();
+            m_offset = 0;
             m_storage = std::make_shared<TensorStorage>(m_device, m_size, m_dType);
 
             if (other.isContiguous() && other.m_offset == 0)
@@ -417,17 +459,17 @@ public:
     // Move constructor
     TensorValue(TensorValue&& other) noexcept
     {
-        m_dType         = other.m_dType;
-        m_storage       = other.m_storage;
-        m_size          = other.m_size;
-        m_offset        = other.m_offset;
-        m_shape         = other.m_shape;
-        m_strides       = other.m_strides;
-        m_isContiguous  = other.m_isContiguous;
-        m_device        = other.m_device;
-        other.m_size    = 0;
-        other.m_offset  = 0;
-        other.m_device  = nullptr;
+        m_dType = other.m_dType;
+        m_storage = other.m_storage;
+        m_size = other.m_size;
+        m_offset = other.m_offset;
+        m_shape = other.m_shape;
+        m_strides = other.m_strides;
+        m_isContiguous = other.m_isContiguous;
+        m_device = other.m_device;
+        other.m_size = 0;
+        other.m_offset = 0;
+        other.m_device = nullptr;
     }
 
     // Move assignment operator
@@ -435,17 +477,17 @@ public:
     {
         if (this != &other)
         {
-            m_dType         = other.m_dType;
-            m_storage       = other.m_storage;
-            m_size          = other.m_size;
-            m_offset        = other.m_offset;
-            m_shape         = other.m_shape;
-            m_strides       = other.m_strides;
-            m_isContiguous  = other.m_isContiguous;
-            m_device        = other.m_device;
-            other.m_size    = 0;
-            other.m_offset  = 0;
-            other.m_device  = nullptr;
+            m_dType = other.m_dType;
+            m_storage = other.m_storage;
+            m_size = other.m_size;
+            m_offset = other.m_offset;
+            m_shape = other.m_shape;
+            m_strides = other.m_strides;
+            m_isContiguous = other.m_isContiguous;
+            m_device = other.m_device;
+            other.m_size = 0;
+            other.m_offset = 0;
+            other.m_device = nullptr;
         }
 
         return *this;
@@ -458,29 +500,54 @@ public:
     }
 
     // Access element at a specific index (non-const version).
-    template<typename T>
-    T & getValueAt(const Index & indices)     { return static_cast<T*>(m_storage->data())[getIndex(indices)]; }
+    template <typename T> T& getValueAt(const Index& indices)
+    {
+        return static_cast<T*>(m_storage->data())[getIndex(indices)];
+    }
 
     // Access element at a specific index (const version).
-    template<typename T>
-    T getValueAt(const Index & indices) const { return static_cast<T*>(m_storage->data())[getIndex(indices)]; }
+    template <typename T> T getValueAt(const Index& indices) const
+    {
+        return static_cast<T*>(m_storage->data())[getIndex(indices)];
+    }
 
     // Get the data type of the tensor.
-    DataType dataType() const      { return m_dType; }
+    DataType dataType() const
+    {
+        return m_dType;
+    }
 
     // Get the shape of the tensor
-    const Shape & shape() const    { return m_shape; }
+    const Shape& shape() const
+    {
+        return m_shape;
+    }
 
     // Get the strides of the tensor
-    const Stride & strides() const  { return m_strides; }
+    const Stride& strides() const
+    {
+        return m_strides;
+    }
 
     // Get the raw data of the tensor.
-    const void* data() const    { return m_storage->data(); }
-    void* data()                { return m_storage->data(); }
+    const void* data() const
+    {
+        return m_storage->data();
+    }
+    void* data()
+    {
+        return m_storage->data();
+    }
 
     // Get storage of the tensor.
-    inline const std::shared_ptr<TensorStorage>& storage() const  { return m_storage; };
-    inline size_t storageOffset() const                     { return m_offset; };
+    inline const std::shared_ptr<TensorStorage>& storage() const
+    {
+        return m_storage;
+    };
+    inline size_t storageOffset() const
+    {
+        return m_offset;
+    };
 
     // Preserve the layout and share storage. Writes through either value are visible to both.
     TensorValue shallowCopy() const
@@ -489,10 +556,14 @@ public:
     }
 
     // Get the raw data of the tensor.
-    template<typename T>
-    const T* data() const       { return static_cast<T*>(m_storage->data()); }
-    template<typename T>
-    T* data()                   { return static_cast<T*>(m_storage->data()); }
+    template <typename T> const T* data() const
+    {
+        return static_cast<T*>(m_storage->data());
+    }
+    template <typename T> T* data()
+    {
+        return static_cast<T*>(m_storage->data());
+    }
 
     // Get the size of the data
     size_t size() const
@@ -501,31 +572,47 @@ public:
     }
 
     // Get the device
-    Device * device() const     { return m_device; }
+    Device* device() const
+    {
+        return m_device;
+    }
 
     // Get device tensor parameters.
     DeviceTensorParams deviceParams() const
     {
-        return { .data=m_storage->data(), .dtype=m_dType, .isContiguous=isContiguous(), .offset=m_offset,
-                 .shape=m_shape, .size=size(), .strides=m_strides, .storageBytes=m_storage->size() };
+        return {.data = m_storage->data(),
+                .dtype = m_dType,
+                .isContiguous = isContiguous(),
+                .offset = m_offset,
+                .shape = m_shape,
+                .size = size(),
+                .strides = m_strides,
+                .storageBytes = m_storage->size()};
     };
 
     // Set the device
-    TensorValue to(Device * device) const
+    TensorValue to(Device* device) const
     {
-        if (m_device == device) return shallowCopy();
+        if (m_device == device)
+            return shallowCopy();
         auto materialized = isContiguous() && m_offset == 0 ? shallowCopy() : contiguous();
         // Complete source work, including any layout copy, before the destination reads it.
         m_device->synchronize();
-        return {materialized.data(), materialized.size(), materialized.dataType(), materialized.shape(), device, materialized.dataType()};
+        return {materialized.data(),    materialized.size(), materialized.dataType(), materialized.shape(), device,
+                materialized.dataType()};
     }
-    inline TensorValue to(std::unique_ptr<Device>& device) const    { return to(device.get()); }
-    inline TensorValue to(std::shared_ptr<Device>& device) const    { return to(device.get()); }
-
-    template<typename T>
-    T item() const
+    inline TensorValue to(std::unique_ptr<Device>& device) const
     {
-        if (!m_shape.empty())    // Scalar value must have no dimension.
+        return to(device.get());
+    }
+    inline TensorValue to(std::shared_ptr<Device>& device) const
+    {
+        return to(device.get());
+    }
+
+    template <typename T> T item() const
+    {
+        if (!m_shape.empty()) // Scalar value must have no dimension.
         {
             throw std::invalid_argument("Tensor is not a scalar.");
         }
@@ -533,7 +620,7 @@ public:
     }
 
     // Returns a new TensorValue with a new shape.
-    TensorValue reshape(const Shape & newShape) const
+    TensorValue reshape(const Shape& newShape) const
     {
         return reshapeImpl(newShape, false);
     }
@@ -544,7 +631,8 @@ public:
         if (dataType() != newDataType)
         {
             auto materialized = isContiguous() && m_offset == 0 ? shallowCopy() : contiguous();
-            return {materialized.data(), materialized.size(), materialized.dataType(), materialized.shape(), device(), newDataType};
+            return {materialized.data(), materialized.size(), materialized.dataType(), materialized.shape(), device(),
+                    newDataType};
         }
         return shallowCopy();
     }
@@ -589,7 +677,8 @@ public:
 
     static bool checkBroadcastTo(const Shape& sourceShape, const Shape& targetShape)
     {
-        if (sourceShape.size() > targetShape.size()) return false;
+        if (sourceShape.size() > targetShape.size())
+            return false;
 
         auto itSrc = sourceShape.rbegin();
         auto itTgt = targetShape.rbegin();
@@ -611,7 +700,8 @@ public:
     // Returns a broadcasted TensorValue with a new shape.
     TensorValue broadcastTo(const Shape& newShape) const
     {
-        if (shape() == newShape) return shallowCopy();
+        if (shape() == newShape)
+            return shallowCopy();
         if (!checkBroadcastTo(shape(), newShape))
         {
             throw std::invalid_argument("Target TensorValue shape is not broadcastable.");
@@ -623,7 +713,7 @@ public:
         {
             if (i < 0)
             {
-                newStrides[j] = 0;      // Broadcast dimension.
+                newStrides[j] = 0; // Broadcast dimension.
             }
             else if (m_shape[i] == newShape[j])
             {
@@ -631,7 +721,7 @@ public:
             }
             else
             {
-                newStrides[j] = 0;      // Broadcast dimension.
+                newStrides[j] = 0; // Broadcast dimension.
             }
         }
 
@@ -649,7 +739,8 @@ public:
 
     TensorValue contiguous() const
     {
-        if (isContiguous() && m_offset == 0) return shallowCopy();
+        if (isContiguous() && m_offset == 0)
+            return shallowCopy();
 
         TensorValue result(m_shape, m_device, m_dType);
         m_device->contiguous(deviceParams(), result.deviceParams());
@@ -659,49 +750,49 @@ public:
     // Operators
 
     // Overload the + operator
-    TensorValue operator+(const TensorValue & other) const
+    TensorValue operator+(const TensorValue& other) const
     {
         return arithmeticOpFunc(&Device::add, other);
     }
 
     // Overload the - operator
-    TensorValue operator-(const TensorValue & other) const
+    TensorValue operator-(const TensorValue& other) const
     {
         return arithmeticOpFunc(&Device::sub, other);
     }
 
     // Overload the * operator
-    TensorValue operator*(const TensorValue & other) const
+    TensorValue operator*(const TensorValue& other) const
     {
         return arithmeticOpFunc(&Device::mul, other);
     }
 
     // Overload the / operator
-    TensorValue operator/(const TensorValue & other) const
+    TensorValue operator/(const TensorValue& other) const
     {
         return arithmeticOpFunc(&Device::div, other);
     }
 
     // Overload the += operator - In-place operation.
-    TensorValue & operator+=(const TensorValue & other)
+    TensorValue& operator+=(const TensorValue& other)
     {
         return arithmeticInPlaceOpFunc(&Device::add, other);
     }
 
     // Overload the -= operator - In-place operation.
-    TensorValue & operator-=(const TensorValue & other)
+    TensorValue& operator-=(const TensorValue& other)
     {
         return arithmeticInPlaceOpFunc(&Device::sub, other);
     }
 
     // Overload the *= operator - In-place operation.
-    TensorValue & operator*=(const TensorValue & other)
+    TensorValue& operator*=(const TensorValue& other)
     {
         return arithmeticInPlaceOpFunc(&Device::mul, other);
     }
 
     // Overload the /= operator - In-place operation.
-    TensorValue & operator/=(const TensorValue & other)
+    TensorValue& operator/=(const TensorValue& other)
     {
         return arithmeticInPlaceOpFunc(&Device::div, other);
     }
@@ -755,25 +846,25 @@ public:
         return *this /= TensorValue{scalar, m_shape, m_device, promoteDataTypeToFloat(m_dType)};
     }
 
-    friend TensorValue operator+(float scalar, const TensorValue & tensor)
+    friend TensorValue operator+(float scalar, const TensorValue& tensor)
     {
         auto promotedDType = promoteDataTypeToFloat(tensor.dataType());
         return TensorValue{scalar, tensor.shape(), tensor.device(), promotedDType} + tensor;
     }
 
-    friend TensorValue operator-(float scalar, const TensorValue & tensor)
+    friend TensorValue operator-(float scalar, const TensorValue& tensor)
     {
         auto promotedDType = promoteDataTypeToFloat(tensor.dataType());
         return TensorValue{scalar, tensor.shape(), tensor.device(), promotedDType} - tensor;
     }
 
-    friend TensorValue operator*(float scalar, const TensorValue & tensor)
+    friend TensorValue operator*(float scalar, const TensorValue& tensor)
     {
         auto promotedDType = promoteDataTypeToFloat(tensor.dataType());
         return TensorValue{scalar, tensor.shape(), tensor.device(), promotedDType} * tensor;
     }
 
-    friend TensorValue operator/(float scalar, const TensorValue & tensor)
+    friend TensorValue operator/(float scalar, const TensorValue& tensor)
     {
         auto promotedDType = promoteDataTypeToFloat(tensor.dataType());
         return TensorValue{scalar, tensor.shape(), tensor.device(), promotedDType} / tensor;
@@ -787,7 +878,8 @@ public:
     TensorValue sum() const
     {
         // Match default integer-sum promotion before accumulation, not after a narrow fold.
-        if (m_dType > DataType::kInt64 && size() != 0) return to(DataType::kInt64).sum();
+        if (m_dType > DataType::kInt64 && size() != 0)
+            return to(DataType::kInt64).sum();
         TensorValue result(Shape{}, device(), m_dType > DataType::kInt64 ? DataType::kInt64 : m_dType);
         if (size() == 0)
         {
@@ -801,7 +893,7 @@ public:
         return result;
     }
 
-    TensorValue sum(ssize_t dim, bool keepDim=false) const
+    TensorValue sum(ssize_t dim, bool keepDim = false) const
     {
         if (m_shape.empty())
             return m_dType > DataType::kInt64 ? to(DataType::kInt64) : shallowCopy();
@@ -816,12 +908,13 @@ public:
     }
 
     // Negative axes count from the end; an empty list reduces all axes.
-    TensorValue sum(const SIndex& axes, bool keepDim=false) const
+    TensorValue sum(const SIndex& axes, bool keepDim = false) const
     {
         if (axes.empty())
         {
             auto result = sum();
-            if (keepDim) return result.reshape(Shape(m_shape.size(), 1));
+            if (keepDim)
+                return result.reshape(Shape(m_shape.size(), 1));
             return result;
         }
         const auto rank = static_cast<ssize_t>(std::max<size_t>(m_shape.size(), 1));
@@ -837,29 +930,35 @@ public:
                 throw std::invalid_argument("Axes of TensorValue::sum() must be unique and in range.");
             }
             reduced[axis] = true;
-            if (!m_shape.empty()) resultShape[axis] = 1;
+            if (!m_shape.empty())
+                resultShape[axis] = 1;
             normalizedAxes.push_back(static_cast<size_t>(axis));
         }
-        if (m_shape.empty()) return sum();
-        if (m_dType > DataType::kInt64 && size() != 0) return to(DataType::kInt64).sum(axes, keepDim);
+        if (m_shape.empty())
+            return sum();
+        if (m_dType > DataType::kInt64 && size() != 0)
+            return to(DataType::kInt64).sum(axes, keepDim);
 
         TensorValue result(resultShape, device(), m_dType > DataType::kInt64 ? DataType::kInt64 : m_dType);
-        if (size() == 0 && result.size() != 0) result.fill(0);
+        if (size() == 0 && result.size() != 0)
+            result.fill(0);
         if (size() != 0)
         {
             device()->reduce(deviceParams(), result.deviceParams(), ReduceOp::kSum, normalizedAxes);
         }
-        if (keepDim) return result;
+        if (keepDim)
+            return result;
 
         resultShape.clear();
         for (size_t i = 0; i < m_shape.size(); ++i)
         {
-            if (!reduced[i]) resultShape.push_back(m_shape[i]);
+            if (!reduced[i])
+                resultShape.push_back(m_shape[i]);
         }
         return result.reshape(resultShape);
     }
 
-    TensorValue sum(std::initializer_list<ssize_t> axes, bool keepDim=false) const
+    TensorValue sum(std::initializer_list<ssize_t> axes, bool keepDim = false) const
     {
         return sum(SIndex(axes), keepDim);
     }
@@ -869,7 +968,7 @@ public:
         return sum() / size();
     }
 
-    TensorValue mean(ssize_t dim, bool keepDim=false) const
+    TensorValue mean(ssize_t dim, bool keepDim = false) const
     {
         const auto total = sum(SIndex{dim}, keepDim);
         dim = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
@@ -906,7 +1005,7 @@ public:
         return tensorMathFunc(&Device::exp);
     }
 
-    TensorValue pow(const TensorValue & exp) const
+    TensorValue pow(const TensorValue& exp) const
     {
         if (shape() != exp.shape() || dataType() != exp.dataType())
         {
@@ -925,7 +1024,8 @@ public:
 
     TensorValue max() const
     {
-        if (size() == 0) throw std::invalid_argument("Cannot take max of an empty TensorValue.");
+        if (size() == 0)
+            throw std::invalid_argument("Cannot take max of an empty TensorValue.");
         // Create a new TensorValue to store the result. Perform element-wise.
         TensorValue result({}, m_device, m_dType);
         auto dst = result.deviceParams();
@@ -935,36 +1035,40 @@ public:
         return result;
     }
 
-    TensorValue max(ssize_t dim, bool keepDim=false) const
+    TensorValue max(ssize_t dim, bool keepDim = false) const
     {
-        if (m_shape.empty()) return shallowCopy();      // Return itself if it's a scalar tensor.
+        if (m_shape.empty())
+            return shallowCopy(); // Return itself if it's a scalar tensor.
 
         dim = dim < 0 ? static_cast<ssize_t>(m_shape.size()) + dim : dim;
         if (dim < 0 || dim >= static_cast<ssize_t>(m_shape.size()))
         {
             throw std::invalid_argument("Dimension parameter of TensorValue::max() is out of range.");
         }
-        if (m_shape[dim] == 0) throw std::invalid_argument("Cannot take max over a zero-length axis.");
+        if (m_shape[dim] == 0)
+            throw std::invalid_argument("Cannot take max over a zero-length axis.");
 
         Shape newShape = m_shape;
         newShape[dim] = 1;
 
-        TensorValue result(newShape, device(), m_dType);            // Zero initialization is not required.
+        TensorValue result(newShape, device(), m_dType); // Zero initialization is not required.
         auto resDevParams = result.deviceParams();
         if (size() != 0)
         {
             const size_t axes[] = {static_cast<size_t>(dim)};
             device()->reduce(deviceParams(), resDevParams, ReduceOp::kMax, axes);
         }
-        if (!keepDim) return result.squeeze(dim);
+        if (!keepDim)
+            return result.squeeze(dim);
         return result;
     }
 
     TensorValue argmax() const
     {
-        if (size() == 0) throw std::invalid_argument("Cannot take argmax of an empty TensorValue.");
+        if (size() == 0)
+            throw std::invalid_argument("Cannot take argmax of an empty TensorValue.");
         // Create a new TensorValue to store the result. Perform element-wise.
-        TensorValue result({}, m_device, aix::DataType::kInt32);        // Index is by default in int32 type.
+        TensorValue result({}, m_device, aix::DataType::kInt32); // Index is by default in int32 type.
         auto dst = result.deviceParams();
         dst.shape = Shape(m_shape.size(), 1);
         dst.strides = Stride(m_shape.size(), 1);
@@ -972,21 +1076,23 @@ public:
         return result;
     }
 
-    TensorValue argmax(ssize_t dim, bool keepDim=false) const
+    TensorValue argmax(ssize_t dim, bool keepDim = false) const
     {
-        if (m_shape.empty()) return {0, m_shape, m_device, aix::DataType::kInt32};  // Scalar tensor.
+        if (m_shape.empty())
+            return {0, m_shape, m_device, aix::DataType::kInt32}; // Scalar tensor.
 
         dim = dim < 0 ? static_cast<ssize_t>(m_shape.size()) + dim : dim;
         if (dim < 0 || dim >= static_cast<ssize_t>(m_shape.size()))
         {
             throw std::invalid_argument("Dimension parameter of TensorValue::argmax() is out of range.");
         }
-        if (size() == 0) throw std::invalid_argument("Cannot take argmax of an empty TensorValue.");
+        if (size() == 0)
+            throw std::invalid_argument("Cannot take argmax of an empty TensorValue.");
 
         Shape newShape = m_shape;
         newShape[dim] = 1;
 
-        TensorValue result(newShape, m_device, aix::DataType::kInt32);        // Index is by default in int32 type.
+        TensorValue result(newShape, m_device, aix::DataType::kInt32); // Index is by default in int32 type.
         const size_t axes[] = {static_cast<size_t>(dim)};
         m_device->argmax(deviceParams(), result.deviceParams(), axes);
         return keepDim ? result : result.squeeze(dim);
@@ -996,14 +1102,15 @@ public:
     {
         // Keep backend-specific winner-mask emission and initialization separate from value/index reduction.
         // Create a new TensorValue to store the result. Perform element-wise.
-        TensorValue result(m_shape, m_device, aix::DataType::kInt32);   // Index is by default in int32 type.
+        TensorValue result(m_shape, m_device, aix::DataType::kInt32); // Index is by default in int32 type.
         m_device->argmaxMask(deviceParams(), result.deviceParams());
         return result;
     }
 
     TensorValue argmaxIndices(ssize_t dim) const
     {
-        if (m_shape.empty()) return {1, m_shape, m_device, aix::DataType::kInt32};  // Scalar tensor.
+        if (m_shape.empty())
+            return {1, m_shape, m_device, aix::DataType::kInt32}; // Scalar tensor.
 
         dim = dim < 0 ? static_cast<ssize_t>(m_shape.size()) + dim : dim;
         if (dim < 0 || dim >= static_cast<ssize_t>(m_shape.size()))
@@ -1018,7 +1125,7 @@ public:
     }
 
     // Matrix multiplication for 2D tensors.
-    TensorValue matmul(const TensorValue & b) const
+    TensorValue matmul(const TensorValue& b) const
     {
         // Ensure both tensors are 2D or can be treated as such.
         if (m_shape.size() != 2 || b.shape().size() != 2)
@@ -1078,8 +1185,10 @@ public:
             throw std::invalid_argument("Dimension count does not match in permute.");
         }
 
-        if (shape().empty()) return shallowCopy();      // Nothing to do for a scalar tensor.
-        if (shape().size() == 1 && (newDims[0] == 0 || newDims[0] == -1)) return shallowCopy();
+        if (shape().empty())
+            return shallowCopy(); // Nothing to do for a scalar tensor.
+        if (shape().size() == 1 && (newDims[0] == 0 || newDims[0] == -1))
+            return shallowCopy();
 
         auto shapeSize = static_cast<ssize_t>(shape().size());
         std::vector<ssize_t> dimTable(shapeSize, -1);
@@ -1099,10 +1208,12 @@ public:
                 throw std::invalid_argument("There is at least one repeated dim in permute.");
             }
             dimTable[dim] = i;
-            if (dim != i) isIdentity = false;
+            if (dim != i)
+                isIdentity = false;
         }
 
-        if (isIdentity) return shallowCopy();
+        if (isIdentity)
+            return shallowCopy();
 
         // Create the new shape.
         Shape newShape(shapeSize);
@@ -1164,8 +1275,8 @@ public:
         return {m_storage, m_size, m_offset, unsqueezedShape, unsqueezedStrides, m_device, m_dType};
     }
 
-    TensorValue slice(ssize_t dim=0, std::optional<ssize_t> startOpt = std::nullopt,
-                      std::optional<ssize_t> endOpt = std::nullopt, ssize_t step=1) const
+    TensorValue slice(ssize_t dim = 0, std::optional<ssize_t> startOpt = std::nullopt,
+                      std::optional<ssize_t> endOpt = std::nullopt, ssize_t step = 1) const
     {
         if (m_shape.empty())
         {
@@ -1186,15 +1297,15 @@ public:
 
         // Handle start and end indices.
         ssize_t start = startOpt.value_or(0);
-        ssize_t end   = endOpt.value_or(static_cast<ssize_t>(m_shape[dim]));
+        ssize_t end = endOpt.value_or(static_cast<ssize_t>(m_shape[dim]));
 
         // Normalize negative indices.
         start = start < 0 ? static_cast<ssize_t>(m_shape[dim]) + start : start;
-        end   = end   < 0 ? static_cast<ssize_t>(m_shape[dim]) + end   : end;
+        end = end < 0 ? static_cast<ssize_t>(m_shape[dim]) + end : end;
 
         // Clamp the start and end indices within valid bounds.
         start = std::max<ssize_t>(0, std::min<ssize_t>(start, static_cast<ssize_t>(m_shape[dim])));
-        end   = std::max<ssize_t>(0, std::min<ssize_t>(end,   static_cast<ssize_t>(m_shape[dim])));
+        end = std::max<ssize_t>(0, std::min<ssize_t>(end, static_cast<ssize_t>(m_shape[dim])));
 
         if (start >= end)
         {
@@ -1222,8 +1333,8 @@ public:
         return result;
     }
 
-    TensorValue sliceSet(const TensorValue& tensor, ssize_t dim=0, std::optional<ssize_t> startOpt = std::nullopt,
-                         std::optional<ssize_t> endOpt = std::nullopt, ssize_t step=1, bool inPlace=false) const
+    TensorValue sliceSet(const TensorValue& tensor, ssize_t dim = 0, std::optional<ssize_t> startOpt = std::nullopt,
+                         std::optional<ssize_t> endOpt = std::nullopt, ssize_t step = 1, bool inPlace = false) const
     {
         if (m_shape.empty())
         {
@@ -1244,15 +1355,15 @@ public:
 
         // Handle start and end indices.
         ssize_t start = startOpt.value_or(0);
-        ssize_t end   = endOpt.value_or(static_cast<ssize_t>(m_shape[dim]));
+        ssize_t end = endOpt.value_or(static_cast<ssize_t>(m_shape[dim]));
 
         // Normalize negative indices.
         start = start < 0 ? static_cast<ssize_t>(m_shape[dim]) + start : start;
-        end   = end   < 0 ? static_cast<ssize_t>(m_shape[dim]) + end   : end;
+        end = end < 0 ? static_cast<ssize_t>(m_shape[dim]) + end : end;
 
         // Clamp the start and end indices within valid bounds.
         start = std::max<ssize_t>(0, std::min<ssize_t>(start, static_cast<ssize_t>(m_shape[dim])));
-        end   = std::max<ssize_t>(0, std::min<ssize_t>(end,   static_cast<ssize_t>(m_shape[dim])));
+        end = std::max<ssize_t>(0, std::min<ssize_t>(end, static_cast<ssize_t>(m_shape[dim])));
 
         if (start >= end)
         {
@@ -1275,7 +1386,7 @@ public:
             return shallowCopy();
         }
 
-        TensorValue result(0, m_shape, device(), m_dType);  // Zero initialization is required.
+        TensorValue result(0, m_shape, device(), m_dType); // Zero initialization is required.
         // Slice and set tensor's data to the result tensor.
         device()->sliceSet(tensor.deviceParams(), result.deviceParams(), dim, start, end, step);
         return result;
@@ -1324,7 +1435,7 @@ public:
         return result;
     }
 
-    TensorValue indexAdd(ssize_t dim, const TensorValue& indices, const TensorValue& source, bool inPlace=false) const
+    TensorValue indexAdd(ssize_t dim, const TensorValue& indices, const TensorValue& source, bool inPlace = false) const
     {
         if (indices.shape().size() > 1)
         {
@@ -1372,7 +1483,7 @@ public:
         return result;
     }
 
-    std::vector<TensorValue> split(ssize_t splitSize, ssize_t dim=0) const
+    std::vector<TensorValue> split(ssize_t splitSize, ssize_t dim = 0) const
     {
         if (splitSize < 0)
         {
@@ -1391,15 +1502,15 @@ public:
             throw std::invalid_argument("Split dimension is out of range.");
         }
 
-        std::vector<TensorValue> tensors;       // Stores splitted tensors.
-        for (size_t i=0; i<m_shape[dim]; i+=splitSize)
+        std::vector<TensorValue> tensors; // Stores splitted tensors.
+        for (size_t i = 0; i < m_shape[dim]; i += splitSize)
         {
             tensors.emplace_back(slice(dim, i, i + splitSize, 1));
         }
         return tensors;
     }
 
-    TensorValue tril(ssize_t diagonal=0) const
+    TensorValue tril(ssize_t diagonal = 0) const
     {
         if (m_shape.size() < 2)
         {
@@ -1411,7 +1522,7 @@ public:
         return result;
     }
 
-    TensorValue triu(ssize_t diagonal=0) const
+    TensorValue triu(ssize_t diagonal = 0) const
     {
         if (m_shape.size() < 2)
         {
@@ -1437,7 +1548,8 @@ public:
             throw std::invalid_argument("Zero-dimensional tensor cannot be concatenated.");
         }
 
-        if (tensors.size() == 1) return tensor.shallowCopy();
+        if (tensors.size() == 1)
+            return tensor.shallowCopy();
 
         dim = dim < 0 ? static_cast<ssize_t>(tensor.shape().size()) + dim : dim;
         if (dim < 0 || dim >= static_cast<ssize_t>(tensor.shape().size()))
@@ -1446,11 +1558,11 @@ public:
         }
 
         DataType promotedDType = tensor.dataType();
-        for (size_t i=0; i<tensors.size()-1; ++i)
+        for (size_t i = 0; i < tensors.size() - 1; ++i)
         {
             auto shape1 = tensors[i].shape();
-            auto shape2 = tensors[i+1].shape();
-            shape1[dim] = shape2[dim] = 0;      // Neutralize dimension sizes for comparison.
+            auto shape2 = tensors[i + 1].shape();
+            shape1[dim] = shape2[dim] = 0; // Neutralize dimension sizes for comparison.
 
             if (shape1 != shape2)
             {
@@ -1458,20 +1570,20 @@ public:
                                             std::to_string(dim) + " for the cat() operation.");
             }
             // Tensor devices must be the same.
-            if (tensors[i].device() != tensors[i+1].device())
+            if (tensors[i].device() != tensors[i + 1].device())
             {
                 throw std::invalid_argument("Tensor devices must be the same for the cat() operation.");
             }
-            promotedDType = promoteDataType(promotedDType, tensors[i+1].dataType());
+            promotedDType = promoteDataType(promotedDType, tensors[i + 1].dataType());
         }
 
         auto newShape = tensor.shape();
-        for (size_t i=1; i<tensors.size(); ++i)
+        for (size_t i = 1; i < tensors.size(); ++i)
             newShape[dim] += tensors[i].shape()[dim];
 
         size_t dimSize = 0;
         TensorValue result(newShape, tensor.device(), promotedDType);
-        for (size_t i=0; i<tensors.size(); ++i)
+        for (size_t i = 0; i < tensors.size(); ++i)
         {
             result.sliceSet(tensors[i].to(promotedDType), dim, dimSize, dimSize + tensors[i].shape()[dim], 1, true);
             dimSize += tensors[i].shape()[dim];
@@ -1480,11 +1592,10 @@ public:
     }
 
     // Friend function to overload operator<<
-    inline friend std::ostream& operator<<(std::ostream & os, const TensorValue & tensor);
+    inline friend std::ostream& operator<<(std::ostream& os, const TensorValue& tensor);
 
 private:
-    template<typename T>
-    inline TensorValue arithmeticOpFunc(const T & func, const TensorValue & other) const
+    template <typename T> inline TensorValue arithmeticOpFunc(const T& func, const TensorValue& other) const
     {
         if (shape() != other.shape() || dataType() != other.dataType())
         {
@@ -1499,8 +1610,7 @@ private:
         return result;
     }
 
-    template<typename T>
-    inline TensorValue & arithmeticInPlaceOpFunc(const T & func, const TensorValue & other)
+    template <typename T> inline TensorValue& arithmeticInPlaceOpFunc(const T& func, const TensorValue& other)
     {
         if (shape() != other.shape() && !checkBroadcastTo(other.shape(), shape()))
         {
@@ -1514,14 +1624,14 @@ private:
         {
             rhs = TensorValue(rhs);
         }
-        if (rhs.shape() != shape()) rhs = rhs.broadcastTo(shape());
+        if (rhs.shape() != shape())
+            rhs = rhs.broadcastTo(shape());
         const auto dst = deviceParams();
         (m_device->*func)(dst, rhs.deviceParams(), dst);
         return *this;
     }
 
-    template<typename T>
-    inline TensorValue tensorMathFunc(const T & func) const
+    template <typename T> inline TensorValue tensorMathFunc(const T& func) const
     {
         auto promotedDType = promoteDataTypeToFloat(m_dType);
         if (dataType() != promotedDType)
@@ -1538,7 +1648,8 @@ private:
 
     bool computeIsContiguous() const
     {
-        if (m_shape.empty()) return true;
+        if (m_shape.empty())
+            return true;
         Stride expectedStrides = computeStrides();
         return m_strides == expectedStrides;
     }
@@ -1549,11 +1660,12 @@ private:
     {
         // Broadcast cotangents carry the unexpanded count in m_size.
         const size_t oldSize = useLogicalLayout ? size() : m_size;
-        const size_t newSize = std::accumulate(newShape.begin(), newShape.end(), static_cast<size_t>(1), std::multiplies<>());
+        const size_t newSize = std::accumulate(newShape.begin(), newShape.end(), static_cast<size_t>(1),
+                                               std::multiplies<>());
         if (oldSize != newSize)
         {
-            throw std::invalid_argument("Reshape error: element count mismatch (" +
-                                        std::to_string(oldSize) + " vs " + std::to_string(newSize) + ").");
+            throw std::invalid_argument("Reshape error: element count mismatch (" + std::to_string(oldSize) + " vs " +
+                                        std::to_string(newSize) + ").");
         }
 
         if (newShape == m_shape)
@@ -1658,8 +1770,7 @@ private:
                 viewStride *= newShape[newDim];
                 viewNumel *= newShape[newDim];
                 --newDim;
-            }
-            while (viewNumel < chunk.numel);
+            } while (viewNumel < chunk.numel);
 
             if (viewNumel != chunk.numel)
             {
@@ -1670,7 +1781,8 @@ private:
         while (newDim >= 0 && newShape[newDim] == 1)
         {
             newStrides[newDim] = (newDim + 1 < static_cast<int64_t>(newShape.size()))
-                                 ? newStrides[newDim + 1] * newShape[newDim + 1] : 1;
+                                     ? newStrides[newDim + 1] * newShape[newDim + 1]
+                                     : 1;
             --newDim;
         }
 
@@ -1701,14 +1813,14 @@ private:
     }
 
     // Get the flat index from a vector of indices
-    size_t getIndex(const Index & indices) const
+    size_t getIndex(const Index& indices) const
     {
         assert(indices.size() == m_shape.size());
         return m_offset + std::inner_product(indices.begin(), indices.end(), m_strides.begin(), static_cast<size_t>(0));
     }
 
     // Promotes data types and applies broadcasting if necessary.
-    static TensorValue prepareTensors(TensorValue & lhs, TensorValue & rhs)
+    static TensorValue prepareTensors(TensorValue& lhs, TensorValue& rhs)
     {
         // TODO: Minimize copy operations.
         auto promotedDType = lhs.dataType();
@@ -1734,31 +1846,33 @@ private:
 
     static bool checkMinMaxValueOverflow(float minValue, float maxValue, const aix::TensorValue& tensor)
     {
-        assert(tensor.dataType() == aix::DataType::kInt32);     // Currently supports only int32 data type.
-        assert(tensor.shape().size() <= 1);                   // Index tensors are scalars or vectors.
+        assert(tensor.dataType() == aix::DataType::kInt32); // Currently supports only int32 data type.
+        assert(tensor.shape().size() <= 1);                 // Index tensors are scalars or vectors.
         tensor.device()->synchronize();
         const size_t stride = tensor.strides().empty() ? 0 : tensor.strides()[0];
-        for (size_t i=0; i < tensor.size(); ++i)
+        for (size_t i = 0; i < tensor.size(); ++i)
         {
             // Check logical elements, including offset and zero-stride broadcast views.
             const auto value = tensor.data<int32_t>()[tensor.storageOffset() + i * stride];
-            if (value < minValue) return false;
-            if (value > maxValue) return false;
+            if (value < minValue)
+                return false;
+            if (value > maxValue)
+                return false;
         }
         return true;
     }
 
     static void validateSize(const size_t size, const Shape& shape)
     {
-        if (size != static_cast<size_t>(std::accumulate(shape.begin(), shape.end(), static_cast<size_t>(1), std::multiplies<>())))
+        if (size != static_cast<size_t>(std::accumulate(shape.begin(), shape.end(), static_cast<size_t>(1),
+                                                        std::multiplies<>())))
         {
             throw std::invalid_argument("Data size does not match the tensor shape.");
         }
     }
 
     // Print Tensor data
-    template<typename T>
-    void print(std::ostream & os) const
+    template <typename T> void print(std::ostream& os) const
     {
         os << std::fixed << std::setprecision(4);
 
@@ -1851,16 +1965,36 @@ private:
         // Print shape
         switch (dataType())
         {
-            case DataType::kFloat64:  os << "[ " << deviceName << " Float64 {";  break;
-            case DataType::kFloat32:  os << "[ " << deviceName << " Float32 {";  break;
-            case DataType::kFloat16:  os << "[ " << deviceName << " Float16 {";  break;
-            case DataType::kBFloat16: os << "[ " << deviceName << " BFloat16 {"; break;
-            case DataType::kInt64:    os << "[ " << deviceName << " Int64 {";    break;
-            case DataType::kInt32:    os << "[ " << deviceName << " Int32 {";    break;
-            case DataType::kInt16:    os << "[ " << deviceName << " Int16 {";    break;
-            case DataType::kInt8:     os << "[ " << deviceName << " Int8 {";     break;
-            case DataType::kUInt8:    os << "[ " << deviceName << " UInt8 {";    break;
-            default:                  os << "[ " << deviceName << " Unknown {";  break;
+            case DataType::kFloat64:
+                os << "[ " << deviceName << " Float64 {";
+                break;
+            case DataType::kFloat32:
+                os << "[ " << deviceName << " Float32 {";
+                break;
+            case DataType::kFloat16:
+                os << "[ " << deviceName << " Float16 {";
+                break;
+            case DataType::kBFloat16:
+                os << "[ " << deviceName << " BFloat16 {";
+                break;
+            case DataType::kInt64:
+                os << "[ " << deviceName << " Int64 {";
+                break;
+            case DataType::kInt32:
+                os << "[ " << deviceName << " Int32 {";
+                break;
+            case DataType::kInt16:
+                os << "[ " << deviceName << " Int16 {";
+                break;
+            case DataType::kInt8:
+                os << "[ " << deviceName << " Int8 {";
+                break;
+            case DataType::kUInt8:
+                os << "[ " << deviceName << " UInt8 {";
+                break;
+            default:
+                os << "[ " << deviceName << " Unknown {";
+                break;
         }
 
         for (size_t i = 0; i < m_shape.size(); ++i)
@@ -1875,29 +2009,29 @@ private:
     }
 
 private:
-    bool      m_isContiguous{true};
-    DataType  m_dType{DataType::kFloat32};
-    size_t    m_size{0};        // Number of elements in DataType.
-    Shape     m_shape;          // The shape of the tensor.
-    Stride    m_strides;        // The strides for indexing the tensor.
-    size_t    m_offset{0};      // Start offset of data on storage.
-    Device *  m_device{nullptr};
-    std::shared_ptr<TensorStorage>  m_storage;      // The flat array of tensor elements.
+    bool m_isContiguous{true};
+    DataType m_dType{DataType::kFloat32};
+    size_t m_size{0};   // Number of elements in DataType.
+    Shape m_shape;      // The shape of the tensor.
+    Stride m_strides;   // The strides for indexing the tensor.
+    size_t m_offset{0}; // Start offset of data on storage.
+    Device* m_device{nullptr};
+    std::shared_ptr<TensorStorage> m_storage; // The flat array of tensor elements.
 };
-
 
 class TensorNode
 {
 public:
     // Constructor
-    explicit TensorNode(TensorValue value, bool requireGrad = false) :
-        m_value{std::move(value)}, m_requireGrad{requireGrad}
+    explicit TensorNode(TensorValue value, bool requireGrad = false)
+        : m_value{std::move(value)}, m_requireGrad{requireGrad}
     {
     }
 
     // Constructor
-    explicit TensorNode(const Shape & shape, Device * device, bool requireGrad = false, DataType dType = DataType::kFloat32) :
-        m_value{shape, device, dType}, m_requireGrad{requireGrad}
+    explicit TensorNode(const Shape& shape, Device* device, bool requireGrad = false,
+                        DataType dType = DataType::kFloat32)
+        : m_value{shape, device, dType}, m_requireGrad{requireGrad}
     {
     }
 
@@ -1907,12 +2041,16 @@ public:
         {
             // Gradients need one independent slot per element, even for sliced or broadcast views.
             m_grad = TensorValue{m_value.shape(), m_value.device(), m_value.dataType()};
-            if (m_grad.size() != 0) m_grad.fill(0);
+            if (m_grad.size() != 0)
+                m_grad.fill(0);
         }
         return m_grad;
     }
 
-    Device * device() const  { return m_value.device(); }
+    Device* device() const
+    {
+        return m_value.device();
+    }
 
     bool needsGradient() const noexcept
     {
@@ -1926,25 +2064,25 @@ public:
         m_isLeaf = op == detail::GradOp::kLeaf;
     }
 
-    std::string  m_name;
-    TensorValue  m_value;
-    bool  m_requireGrad;
-    bool  m_retainGrad{false};
-    bool  m_isLeaf{true};
+    std::string m_name;
+    TensorValue m_value;
+    bool m_requireGrad;
+    bool m_retainGrad{false};
+    bool m_isLeaf{true};
     detail::GradOp m_gradOp{detail::GradOp::kLeaf};
     std::vector<std::shared_ptr<TensorNode>> m_inputs;
     SIndex m_dims;
     ssize_t m_dim0{0};
     ssize_t m_dim1{0};
     bool m_keepDim{false};
-    TensorValue  m_indices;
+    TensorValue m_indices;
     std::optional<ssize_t> m_start;
     std::optional<ssize_t> m_end;
     detail::CustomBackward m_customBackward{};
     detail::MultiOutput* m_multiOutput{nullptr};
 
 private:
-    TensorValue  m_grad;
+    TensorValue m_grad;
 };
 
 namespace detail
@@ -1962,25 +2100,59 @@ inline TensorNode& canonicalProducer(TensorNode& node)
 
 } // namespace detail
 
-
 struct TensorOptions
 {
-    inline TensorOptions requireGrad(bool state)    { m_requireGrad = state; return *this; }
-    inline TensorOptions dtype(DataType dataType)   { m_dtype = dataType;    return *this; }
-    inline TensorOptions device(Device* device)     { m_device = device;     return *this; }
-    inline TensorOptions device(std::unique_ptr<aix::Device>& device)  { m_device = device.get(); return *this; }
-    inline TensorOptions device(std::shared_ptr<aix::Device>& device)  { m_device = device.get(); return *this; }
+    inline TensorOptions requireGrad(bool state)
+    {
+        m_requireGrad = state;
+        return *this;
+    }
+    inline TensorOptions dtype(DataType dataType)
+    {
+        m_dtype = dataType;
+        return *this;
+    }
+    inline TensorOptions device(Device* device)
+    {
+        m_device = device;
+        return *this;
+    }
+    inline TensorOptions device(std::unique_ptr<aix::Device>& device)
+    {
+        m_device = device.get();
+        return *this;
+    }
+    inline TensorOptions device(std::shared_ptr<aix::Device>& device)
+    {
+        m_device = device.get();
+        return *this;
+    }
 
     bool m_requireGrad{false};
     aix::DataType m_dtype{aix::DataType::kFloat32};
     aix::Device* m_device{&aix::defaultDevice};
 };
-inline TensorOptions requireGrad(bool state)    { return { .m_requireGrad=state }; }
-inline TensorOptions dtype(DataType dataType)   { return { .m_dtype=dataType    }; }
-inline TensorOptions device(Device* device)     { return { .m_device=device     }; }
-inline TensorOptions device(std::unique_ptr<aix::Device>& device)     { return { .m_device = device.get() }; }
-inline TensorOptions device(std::shared_ptr<aix::Device>& device)     { return { .m_device = device.get() }; }
 
+inline TensorOptions requireGrad(bool state)
+{
+    return {.m_requireGrad = state};
+}
+inline TensorOptions dtype(DataType dataType)
+{
+    return {.m_dtype = dataType};
+}
+inline TensorOptions device(Device* device)
+{
+    return {.m_device = device};
+}
+inline TensorOptions device(std::unique_ptr<aix::Device>& device)
+{
+    return {.m_device = device.get()};
+}
+inline TensorOptions device(std::shared_ptr<aix::Device>& device)
+{
+    return {.m_device = device.get()};
+}
 
 class Tensor
 {
@@ -1989,7 +2161,7 @@ public:
     Tensor() = default;
 
     // Constructor.
-    explicit Tensor(const void* data, size_t size, DataType srcDType, const Shape & shape, const TensorOptions & opt = {})
+    explicit Tensor(const void* data, size_t size, DataType srcDType, const Shape& shape, const TensorOptions& opt = {})
     {
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(TensorValue{data, size, srcDType, shape, opt.m_device, opt.m_dtype},
@@ -1997,22 +2169,22 @@ public:
     }
 
     // Constructor.
-    explicit Tensor(const std::shared_ptr<TensorStorage>& storage, size_t size, size_t offset, const Shape & shape,
-                    const TensorOptions & opt = {})
+    explicit Tensor(const std::shared_ptr<TensorStorage>& storage, size_t size, size_t offset, const Shape& shape,
+                    const TensorOptions& opt = {})
     {
         m_data = std::make_shared<TensorNode>(TensorValue{storage, size, offset, shape, opt.m_device, opt.m_dtype},
                                               opt.m_requireGrad);
     }
 
     // Constructor.
-    explicit Tensor(float value, const Shape & shape, const TensorOptions & opt = {})
+    explicit Tensor(float value, const Shape& shape, const TensorOptions& opt = {})
     {
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(TensorValue{value, shape, opt.m_device, opt.m_dtype}, opt.m_requireGrad);
     }
 
     // Constructor.
-    explicit Tensor(const Shape & shape, const TensorOptions & opt = {})
+    explicit Tensor(const Shape& shape, const TensorOptions& opt = {})
     {
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(shape, opt.m_device, opt.m_requireGrad, opt.m_dtype);
@@ -2020,44 +2192,80 @@ public:
 
     // Perform backpropagation to calculate gradients.
     void backward();
-    void backward(const Tensor & grad);
+    void backward(const Tensor& grad);
 
     // Getters and setters for the tensor's value.
-    inline bool isDefined() const               { return m_data && m_data->m_value.storage(); }
-    inline const TensorValue & value() const    { return m_data->m_value; }
-    inline TensorValue & value()                { return m_data->m_value; }
-    inline const Shape & shape() const          { return m_data->m_value.shape(); }
-    inline DataType dataType() const            { return m_data->m_value.dataType(); }
+    inline bool isDefined() const
+    {
+        return m_data && m_data->m_value.storage();
+    }
+    inline const TensorValue& value() const
+    {
+        return m_data->m_value;
+    }
+    inline TensorValue& value()
+    {
+        return m_data->m_value;
+    }
+    inline const Shape& shape() const
+    {
+        return m_data->m_value.shape();
+    }
+    inline DataType dataType() const
+    {
+        return m_data->m_value.dataType();
+    }
 
     // Gradient-related methods.
-    inline const TensorValue & grad() const
+    inline const TensorValue& grad() const
     {
         validateRetainGradientState();
         return m_data->grad();
     }
 
-    inline TensorValue & grad()
+    inline TensorValue& grad()
     {
         validateRetainGradientState();
         return m_data->grad();
     }
 
-    inline void zeroGrad()                      { if (m_data->grad().size() != 0) m_data->grad().fill(0); }
-    inline bool isRequireGrad() const           { return m_data->m_requireGrad; }
-    inline void retainGrad() const              { m_data->m_retainGrad = true; if (m_data->grad().size() != 0) m_data->grad().fill(0); }
+    inline void zeroGrad()
+    {
+        if (m_data->grad().size() != 0)
+            m_data->grad().fill(0);
+    }
+    inline bool isRequireGrad() const
+    {
+        return m_data->m_requireGrad;
+    }
+    inline void retainGrad() const
+    {
+        m_data->m_retainGrad = true;
+        if (m_data->grad().size() != 0)
+            m_data->grad().fill(0);
+    }
     inline const Tensor& requireGrad(bool state) const
     {
         m_data->m_requireGrad = state;
         return *this;
     }
 
-    inline Device * device() const              { return m_data->device(); }
+    inline Device* device() const
+    {
+        return m_data->device();
+    }
 
-    inline void name(const std::string& name) const  { m_data->m_name = name; }
-    inline const std::string& name() const           { return m_data->m_name; }
+    inline void name(const std::string& name) const
+    {
+        m_data->m_name = name;
+    }
+    inline const std::string& name() const
+    {
+        return m_data->m_name;
+    }
 
     // Returns a new Tensor with a new shape.
-    Tensor reshape(const Shape & newShape) const
+    Tensor reshape(const Shape& newShape) const
     {
         return reshapeImpl(newShape, false);
     }
@@ -2068,25 +2276,37 @@ public:
         return reshape(shapeWithInferredDimToShape(newShape));
     }
 
-    Tensor broadcastTo(const Shape & newShape) const
+    Tensor broadcastTo(const Shape& newShape) const
     {
-        if (shape() == newShape) return *this;
+        if (shape() == newShape)
+            return *this;
         return makeUnaryResult(value().broadcastTo(newShape), detail::GradOp::kBroadcast);
     }
 
     // Set operation device for the tensor.
-    inline Tensor to(std::unique_ptr<Device>& device) const    { return to(*device); }
-    inline Tensor to(std::shared_ptr<Device>& device) const    { return to(*device); }
-    inline Tensor to(Device* device) const                     { return to(*device); }
+    inline Tensor to(std::unique_ptr<Device>& device) const
+    {
+        return to(*device);
+    }
+    inline Tensor to(std::shared_ptr<Device>& device) const
+    {
+        return to(*device);
+    }
+    inline Tensor to(Device* device) const
+    {
+        return to(*device);
+    }
     Tensor to(Device& newDevice) const
     {
-        if (&newDevice == m_data->device()) return *this;
+        if (&newDevice == m_data->device())
+            return *this;
         return makeUnaryResult(value().to(&newDevice), detail::GradOp::kToDevice);
     }
 
     Tensor to(DataType newDataType) const
     {
-        if (dataType() == newDataType) return *this;
+        if (dataType() == newDataType)
+            return *this;
         return makeUnaryResult(value().to(newDataType), detail::GradOp::kToDataType);
     }
 
@@ -2097,7 +2317,7 @@ public:
     }
 
     // Overload the + operator
-    Tensor operator+(const Tensor & other) const
+    Tensor operator+(const Tensor& other) const
     {
         auto promotedDType = promoteDataType(dataType(), other.dataType());
         Shape bcShape = broadcastShape(other.shape());
@@ -2108,7 +2328,7 @@ public:
     }
 
     // Overload the - operator
-    Tensor operator-(const Tensor & other) const
+    Tensor operator-(const Tensor& other) const
     {
         auto promotedDType = promoteDataType(dataType(), other.dataType());
         Shape bcShape = broadcastShape(other.shape());
@@ -2119,7 +2339,7 @@ public:
     }
 
     // Overload the * operator
-    Tensor operator*(const Tensor & other) const
+    Tensor operator*(const Tensor& other) const
     {
         auto promotedDType = promoteDataType(dataType(), other.dataType());
         Shape bcShape = broadcastShape(other.shape());
@@ -2130,7 +2350,7 @@ public:
     }
 
     // Overload the / operator
-    Tensor operator/(const Tensor & other) const
+    Tensor operator/(const Tensor& other) const
     {
         auto promotedDType = promoteDataType(dataType(), other.dataType());
         Shape bcShape = broadcastShape(other.shape());
@@ -2145,59 +2365,67 @@ public:
         return makeUnaryResult(-value(), detail::GradOp::kNeg);
     }
 
-    Tensor operator+(const float & scalar) const
+    Tensor operator+(const float& scalar) const
     {
         auto promotedFloatType = promoteDataTypeToFloat(dataType());
-        return *this + Tensor(scalar, {}, { .m_dtype=promotedFloatType, .m_device=device() }).broadcastTo(shape());
+        return *this + Tensor(scalar, {}, {.m_dtype = promotedFloatType, .m_device = device()}).broadcastTo(shape());
     }
 
-    Tensor operator-(const float & scalar) const
+    Tensor operator-(const float& scalar) const
     {
         auto promotedFloatType = promoteDataTypeToFloat(dataType());
-        return *this - Tensor(scalar, {}, { .m_dtype=promotedFloatType, .m_device=device() }).broadcastTo(shape());
+        return *this - Tensor(scalar, {}, {.m_dtype = promotedFloatType, .m_device = device()}).broadcastTo(shape());
     }
 
-    Tensor operator*(const float & scalar) const
+    Tensor operator*(const float& scalar) const
     {
         auto promotedFloatType = promoteDataTypeToFloat(dataType());
-        return *this * Tensor(scalar, {}, { .m_dtype=promotedFloatType, .m_device=device() }).broadcastTo(shape());
+        return *this * Tensor(scalar, {}, {.m_dtype = promotedFloatType, .m_device = device()}).broadcastTo(shape());
     }
 
-    Tensor operator/(const float & scalar) const
+    Tensor operator/(const float& scalar) const
     {
         auto promotedFloatType = promoteDataTypeToFloat(dataType());
-        return *this / Tensor(scalar, {}, { .m_dtype=promotedFloatType, .m_device=device() }).broadcastTo(shape());
+        return *this / Tensor(scalar, {}, {.m_dtype = promotedFloatType, .m_device = device()}).broadcastTo(shape());
     }
 
-    friend Tensor operator+(float scalar, const Tensor & rhsTensor)
+    friend Tensor operator+(float scalar, const Tensor& rhsTensor)
     {
         auto promotedFloatType = promoteDataTypeToFloat(rhsTensor.dataType());
-        Tensor tensor(scalar, {}, { .m_requireGrad=rhsTensor.isRequireGrad(), .m_dtype=promotedFloatType,
-                                                   .m_device=rhsTensor.device() });
+        Tensor tensor(scalar, {},
+                      {.m_requireGrad = rhsTensor.isRequireGrad(),
+                       .m_dtype = promotedFloatType,
+                       .m_device = rhsTensor.device()});
         return tensor.broadcastTo(rhsTensor.shape()) + rhsTensor;
     }
 
-    friend Tensor operator-(float scalar, const Tensor & rhsTensor)
+    friend Tensor operator-(float scalar, const Tensor& rhsTensor)
     {
         auto promotedFloatType = promoteDataTypeToFloat(rhsTensor.dataType());
-        Tensor tensor(scalar, {}, { .m_requireGrad=rhsTensor.isRequireGrad(), .m_dtype=promotedFloatType,
-                                                   .m_device=rhsTensor.device() });
+        Tensor tensor(scalar, {},
+                      {.m_requireGrad = rhsTensor.isRequireGrad(),
+                       .m_dtype = promotedFloatType,
+                       .m_device = rhsTensor.device()});
         return tensor.broadcastTo(rhsTensor.shape()) - rhsTensor;
     }
 
-    friend Tensor operator*(float scalar, const Tensor & rhsTensor)
+    friend Tensor operator*(float scalar, const Tensor& rhsTensor)
     {
         auto promotedFloatType = promoteDataTypeToFloat(rhsTensor.dataType());
-        Tensor tensor(scalar, {}, { .m_requireGrad=rhsTensor.isRequireGrad(), .m_dtype=promotedFloatType,
-                                                   .m_device=rhsTensor.device() });
+        Tensor tensor(scalar, {},
+                      {.m_requireGrad = rhsTensor.isRequireGrad(),
+                       .m_dtype = promotedFloatType,
+                       .m_device = rhsTensor.device()});
         return tensor.broadcastTo(rhsTensor.shape()) * rhsTensor;
     }
 
-    friend Tensor operator/(float scalar, const Tensor & rhsTensor)
+    friend Tensor operator/(float scalar, const Tensor& rhsTensor)
     {
         auto promotedFloatType = promoteDataTypeToFloat(rhsTensor.dataType());
-        Tensor tensor(scalar, {}, { .m_requireGrad=rhsTensor.isRequireGrad(), .m_dtype=promotedFloatType,
-                                                   .m_device=rhsTensor.device() });
+        Tensor tensor(scalar, {},
+                      {.m_requireGrad = rhsTensor.isRequireGrad(),
+                       .m_dtype = promotedFloatType,
+                       .m_device = rhsTensor.device()});
         return tensor.broadcastTo(rhsTensor.shape()) / rhsTensor;
     }
 
@@ -2234,16 +2462,18 @@ public:
     Tensor sum() const
     {
         auto result = makeUnaryResult(value().sum(), detail::GradOp::kSum);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dims.resize(shape().size());
         std::iota(result.m_data->m_dims.begin(), result.m_data->m_dims.end(), ssize_t{0});
         return result;
     }
 
-    Tensor sum(ssize_t dim, bool keepDim=false) const
+    Tensor sum(ssize_t dim, bool keepDim = false) const
     {
         auto result = makeUnaryResult(value().sum(dim, keepDim), detail::GradOp::kSum);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         if (!shape().empty())
             result.m_data->m_dims = {dim >= 0 ? dim : dim + static_cast<ssize_t>(shape().size())};
         result.m_data->m_keepDim = keepDim;
@@ -2251,28 +2481,31 @@ public:
     }
 
     // Like TensorValue::sum: signed axes, with an empty list reducing all axes.
-    Tensor sum(const SIndex& axes, bool keepDim=false) const
+    Tensor sum(const SIndex& axes, bool keepDim = false) const
     {
         auto result = makeUnaryResult(value().sum(axes, keepDim), detail::GradOp::kSum);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dims.assign(axes.begin(), axes.end());
         if (axes.empty())
         {
             result.m_data->m_dims.resize(shape().size());
             std::iota(result.m_data->m_dims.begin(), result.m_data->m_dims.end(), 0);
         }
-        else if (shape().empty()) result.m_data->m_dims.clear();
+        else if (shape().empty())
+            result.m_data->m_dims.clear();
         else
         {
             for (auto& axis : result.m_data->m_dims)
-                if (axis < 0) axis += static_cast<ssize_t>(shape().size());
+                if (axis < 0)
+                    axis += static_cast<ssize_t>(shape().size());
         }
         std::sort(result.m_data->m_dims.begin(), result.m_data->m_dims.end());
         result.m_data->m_keepDim = keepDim;
         return result;
     }
 
-    Tensor sum(std::initializer_list<ssize_t> axes, bool keepDim=false) const
+    Tensor sum(std::initializer_list<ssize_t> axes, bool keepDim = false) const
     {
         return sum(SIndex(axes), keepDim);
     }
@@ -2282,7 +2515,7 @@ public:
         return sum() / value().size();
     }
 
-    Tensor mean(ssize_t dim, bool keepDim=false) const
+    Tensor mean(ssize_t dim, bool keepDim = false) const
     {
         const auto total = sum(SIndex{dim}, keepDim);
         dim = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
@@ -2294,10 +2527,11 @@ public:
         return makeUnaryResult(value().max(), detail::GradOp::kMax);
     }
 
-    Tensor max(ssize_t dim, bool keepDim=false) const
+    Tensor max(ssize_t dim, bool keepDim = false) const
     {
         auto result = makeUnaryResult(value().max(dim, keepDim), detail::GradOp::kMax);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dims = {dim >= 0 ? dim : dim + static_cast<ssize_t>(shape().size())};
         result.m_data->m_keepDim = keepDim;
         return result;
@@ -2310,7 +2544,7 @@ public:
         return result;
     }
 
-    Tensor argmax(ssize_t dim, bool keepDim=false) const
+    Tensor argmax(ssize_t dim, bool keepDim = false) const
     {
         auto result = makeResult(m_data->m_value.argmax(dim, keepDim), false);
         // argmax does not require gradient.
@@ -2319,12 +2553,12 @@ public:
 
     Tensor pow(float exp) const
     {
-        TensorOptions opt{ .m_dtype=dataType(), .m_device=device() };
+        TensorOptions opt{.m_dtype = dataType(), .m_device = device()};
         Tensor expTensor = Tensor(exp, Shape{}, opt).broadcastTo(shape());
         return makeBinaryResult(*this, expTensor, value().pow(expTensor.value()), detail::GradOp::kPow);
     }
 
-    Tensor pow(const Tensor & other) const
+    Tensor pow(const Tensor& other) const
     {
         auto promotedDType = promoteDataType(dataType(), other.dataType());
         Shape bcShape = broadcastShape(other.shape());
@@ -2334,7 +2568,7 @@ public:
         return makeBinaryResult(lhs, rhs, lhs.value().pow(rhs.value()), detail::GradOp::kPow);
     }
 
-    Tensor matmul(const Tensor & other) const
+    Tensor matmul(const Tensor& other) const
     {
         auto promotedDType = promoteDataType(dataType(), other.dataType());
         auto lhs = to(promotedDType);
@@ -2346,7 +2580,8 @@ public:
     Tensor transpose(ssize_t dim0, ssize_t dim1) const
     {
         auto result = makeUnaryResult(value().transpose(dim0, dim1), detail::GradOp::kTranspose);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         const auto rank = static_cast<ssize_t>(shape().size());
         result.m_data->m_dim0 = dim0 < 0 ? rank + dim0 : dim0;
         result.m_data->m_dim1 = dim1 < 0 ? rank + dim1 : dim1;
@@ -2356,21 +2591,24 @@ public:
     Tensor permute(const SIndex& dims) const
     {
         auto result = makeUnaryResult(value().permute(dims), detail::GradOp::kPermute);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dims = dims;
         const auto rank = static_cast<ssize_t>(dims.size());
         for (auto& dim : result.m_data->m_dims)
         {
-            if (dim < 0) dim += rank;
+            if (dim < 0)
+                dim += rank;
         }
         return result;
     }
 
-    Tensor slice(ssize_t dim=0, std::optional<ssize_t> startOpt = std::nullopt,
-                 std::optional<ssize_t> endOpt = std::nullopt, ssize_t step=1) const
+    Tensor slice(ssize_t dim = 0, std::optional<ssize_t> startOpt = std::nullopt,
+                 std::optional<ssize_t> endOpt = std::nullopt, ssize_t step = 1) const
     {
         auto result = makeUnaryResult(value().slice(dim, startOpt, endOpt, step), detail::GradOp::kSlice);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dim0 = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
         result.m_data->m_dim1 = step;
         result.m_data->m_start = startOpt;
@@ -2381,25 +2619,27 @@ public:
     Tensor squeeze(ssize_t dim) const
     {
         auto result = makeUnaryResult(value().squeeze(dim), detail::GradOp::kSqueeze);
-        if (result.isRequireGrad()) result.m_data->m_dim0 = dim;
+        if (result.isRequireGrad())
+            result.m_data->m_dim0 = dim;
         return result;
     }
 
     Tensor unsqueeze(ssize_t dim) const
     {
         auto result = makeUnaryResult(value().unsqueeze(dim), detail::GradOp::kUnsqueeze);
-        if (result.isRequireGrad()) result.m_data->m_dim0 = dim;
+        if (result.isRequireGrad())
+            result.m_data->m_dim0 = dim;
         return result;
     }
 
-    Tensor var(bool unbiased=true) const
+    Tensor var(bool unbiased = true) const
     {
         auto deviation = *this - mean();
         auto elementCount = unbiased ? deviation.value().size() - 1 : deviation.value().size();
         return (deviation * deviation).sum() / float(elementCount);
     }
 
-    Tensor var(ssize_t dim, bool unbiased=true, bool keepdim=false) const
+    Tensor var(ssize_t dim, bool unbiased = true, bool keepdim = false) const
     {
         dim = dim < 0 ? static_cast<ssize_t>(shape().size()) + dim : dim;
         auto deviation = *this - mean(dim, true);
@@ -2419,7 +2659,7 @@ public:
         return slice(dim, index, index + 1, 1).squeeze(dim);
     }
 
-    std::vector<Tensor> split(ssize_t splitSize, ssize_t dim=0) const
+    std::vector<Tensor> split(ssize_t splitSize, ssize_t dim = 0) const
     {
         if (splitSize < 0)
         {
@@ -2438,7 +2678,7 @@ public:
             throw std::invalid_argument("Split dimension is out of range.");
         }
 
-        std::vector<Tensor> tensors;        // Stores splitted tensors.
+        std::vector<Tensor> tensors; // Stores splitted tensors.
         for (size_t i = 0; i < shape()[dim]; i += splitSize)
         {
             tensors.emplace_back(slice(dim, i, i + splitSize, 1));
@@ -2446,18 +2686,20 @@ public:
         return tensors;
     }
 
-    Tensor tril(ssize_t diagonal=0) const
+    Tensor tril(ssize_t diagonal = 0) const
     {
         auto result = makeUnaryResult(value().tril(diagonal), detail::GradOp::kTril);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dim0 = diagonal;
         return result;
     }
 
-    Tensor triu(ssize_t diagonal=0) const
+    Tensor triu(ssize_t diagonal = 0) const
     {
         auto result = makeUnaryResult(value().triu(diagonal), detail::GradOp::kTriu);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dim0 = diagonal;
         return result;
     }
@@ -2478,7 +2720,8 @@ public:
         }
 
         auto result = makeUnaryResult(value().indexSelect(dim, indices.value()), detail::GradOp::kIndexSelect);
-        if (!result.isRequireGrad()) return result;
+        if (!result.isRequireGrad())
+            return result;
         result.m_data->m_dim0 = dim;
         result.m_data->m_indices = indices.value();
         return result;
@@ -2498,7 +2741,8 @@ public:
             throw std::invalid_argument("Zero-dimensional tensor cannot be concatenated.");
         }
 
-        if (tensors.size() == 1) return tensor;
+        if (tensors.size() == 1)
+            return tensor;
 
         dim = dim < 0 ? static_cast<ssize_t>(tensor.shape().size()) + dim : dim;
         if (dim < 0 || dim >= static_cast<ssize_t>(tensor.shape().size()))
@@ -2510,46 +2754,50 @@ public:
         bool anyInputIsNonLeaf = !tensor.m_data->m_isLeaf;
         DataType promotedDType = tensor.dataType();
         // Tensor shapes must be the same.
-        for (size_t i=0; i<tensors.size()-1; ++i)
+        for (size_t i = 0; i < tensors.size() - 1; ++i)
         {
             auto shape1 = tensors[i].shape();
-            auto shape2 = tensors[i+1].shape();
-            shape1[dim] = shape2[dim] = 0;      // Neutralize dimension sizes for comparison.
+            auto shape2 = tensors[i + 1].shape();
+            shape1[dim] = shape2[dim] = 0; // Neutralize dimension sizes for comparison.
 
             if (shape1 != shape2)
             {
                 throw std::invalid_argument("Dimension sizes of tensors must match except in dimension " +
                                             std::to_string(dim) + " for the cat() operation.");
             }
-            if (tensors[i].device() != tensors[i+1].device())
+            if (tensors[i].device() != tensors[i + 1].device())
             {
                 throw std::invalid_argument("Tensor devices must be the same for the cat() operation.");
             }
-            anyInputRequiresGrad |= tensors[i+1].isRequireGrad();
-            anyInputIsNonLeaf |= !tensors[i+1].m_data->m_isLeaf;
-            promotedDType = promoteDataType(promotedDType, tensors[i+1].dataType());
+            anyInputRequiresGrad |= tensors[i + 1].isRequireGrad();
+            anyInputIsNonLeaf |= !tensors[i + 1].m_data->m_isLeaf;
+            promotedDType = promoteDataType(promotedDType, tensors[i + 1].dataType());
         }
 
         const bool recordAutograd = detail::shouldRecordAutograd(anyInputRequiresGrad);
 
         auto newShape = tensor.shape();
-        for (size_t i=1; i<tensors.size(); ++i)
+        for (size_t i = 1; i < tensors.size(); ++i)
             newShape[dim] += tensors[i].shape()[dim];
 
         size_t dimSize = 0;
-        Tensor result(newShape, { .m_requireGrad=recordAutograd, .m_dtype=promotedDType, .m_device=tensor.device() });
+        Tensor result(newShape,
+                      {.m_requireGrad = recordAutograd, .m_dtype = promotedDType, .m_device = tensor.device()});
         result.m_data->m_isLeaf = !anyInputRequiresGrad && !anyInputIsNonLeaf;
-        if (!recordAutograd && !result.m_data->m_isLeaf) result.m_data->m_gradOp = detail::GradOp::kSuppressed;
-        for (size_t i=0; i<tensors.size(); ++i)
+        if (!recordAutograd && !result.m_data->m_isLeaf)
+            result.m_data->m_gradOp = detail::GradOp::kSuppressed;
+        for (size_t i = 0; i < tensors.size(); ++i)
         {
-            result.value().sliceSet(tensors[i].to(promotedDType).value(), dim, dimSize, dimSize + tensors[i].shape()[dim], 1, true);
+            result.value().sliceSet(tensors[i].to(promotedDType).value(), dim, dimSize,
+                                    dimSize + tensors[i].shape()[dim], 1, true);
             dimSize += tensors[i].shape()[dim];
         }
         if (recordAutograd)
         {
             std::vector<std::shared_ptr<TensorNode>> inputs;
             inputs.reserve(tensors.size());
-            for (const auto& input : tensors) inputs.emplace_back(input.m_data);
+            for (const auto& input : tensors)
+                inputs.emplace_back(input.m_data);
             result.m_data->m_dim0 = dim;
             result.m_data->setBackward(std::move(inputs), detail::GradOp::kCat);
         }
@@ -2560,7 +2808,7 @@ public:
     // are read-only and spans are borrowed only for the call. Pass trainable parameters as inputs.
     // forward(inputs) returns a fresh Tensor or TensorList. backward(const GradInputs& g)
     // returns one gradient per input; slots with g.needsGrad[i] == 0 may be undefined.
-    template<typename Forward, typename Backward>
+    template <typename Forward, typename Backward>
     static auto customOp(const Tensors args, Forward forward, Backward backward)
     {
         bool anyInputRequiresGrad = false;
@@ -2581,7 +2829,8 @@ public:
         constexpr bool single = std::is_same_v<decltype(output), Tensor>;
         auto validateOutput = [&](const Tensor& value)
         {
-            if (!value.isDefined() || value.isRequireGrad() || !detail::canonicalProducer(*value.m_data).m_inputs.empty())
+            if (!value.isDefined() || value.isRequireGrad() ||
+                !detail::canonicalProducer(*value.m_data).m_inputs.empty())
                 throw std::invalid_argument("customOp() forward must return a defined, fresh non-trainable tensor.");
             for (size_t i = 0; i < args.size(); ++i)
             {
@@ -2591,11 +2840,13 @@ public:
         };
         auto registerBackward = [&](Tensor& result)
         {
-            if (!result.isRequireGrad()) return;
+            if (!result.isRequireGrad())
+                return;
 
             std::vector<std::shared_ptr<TensorNode>> nodes;
             nodes.reserve(args.size());
-            for (const auto& input : args) nodes.push_back(input.m_data);
+            for (const auto& input : args)
+                nodes.push_back(input.m_data);
             result.m_data->m_customBackward = std::move(backward);
             result.m_data->setBackward(std::move(nodes), detail::GradOp::kCustom);
         };
@@ -2647,14 +2898,14 @@ public:
         }
     }
 
-    template<typename Forward, typename Backward>
+    template <typename Forward, typename Backward>
     static auto customOp(std::initializer_list<Tensor> inputs, Forward forward, Backward backward)
     {
         return customOp(Tensors{inputs}, std::ref(forward), std::move(backward));
     }
 
     // Friend function to overload operator<<
-    inline friend std::ostream & operator<<(std::ostream& os, const Tensor& tensor);
+    inline friend std::ostream& operator<<(std::ostream& os, const Tensor& tensor);
 
 protected:
     Tensor makeResult(TensorValue value, bool anyInputRequiresGrad) const
@@ -2674,8 +2925,7 @@ protected:
 
     inline void validateRetainGradientState() const
     {
-        if ((!m_data->m_isLeaf && !m_data->m_retainGrad) ||
-            (m_data->m_isLeaf && !m_data->needsGradient()))
+        if ((!m_data->m_isLeaf && !m_data->m_retainGrad) || (m_data->m_isLeaf && !m_data->needsGradient()))
         {
             throw std::runtime_error("Gradients for non-leaf tensors won’t be populated during automatic gradient"
                                      " calculation. Use .retainGrad() on the non-leaf tensor if needed, or access"
@@ -2687,7 +2937,8 @@ protected:
     {
         if (value().size() != 1)
         {
-            throw std::invalid_argument("backward() requires a scalar or one-element tensor. Use backward(const Tensor&) for non-scalar outputs.");
+            throw std::invalid_argument("backward() requires a scalar or one-element tensor. Use backward(const "
+                                        "Tensor&) for non-scalar outputs.");
         }
     }
 
@@ -2699,7 +2950,7 @@ protected:
         }
     }
 
-    inline void validateExplicitBackwardSeed(const Tensor & grad) const
+    inline void validateExplicitBackwardSeed(const Tensor& grad) const
     {
         if (!grad.m_data)
         {
@@ -2707,15 +2958,18 @@ protected:
         }
         if (shape() != grad.shape())
         {
-            throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor with the same shape as the output.");
+            throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor with the same shape as the "
+                                        "output.");
         }
         if (dataType() != grad.dataType())
         {
-            throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor with the same data type as the output.");
+            throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor with the same data type as "
+                                        "the output.");
         }
         if (device() != grad.device())
         {
-            throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor on the same device as the output.");
+            throw std::invalid_argument("backward(const Tensor&) requires a gradient tensor on the same device as the "
+                                        "output.");
         }
     }
 
@@ -2724,9 +2978,10 @@ protected:
         Shape currShape = shape();
         Shape resultShape(newShape.size());
         ssize_t inferredDimIndex = -1;
-        size_t inferredDimCount  = 0;
-        size_t invalidDimCount   = 0;
-        ssize_t inferredDimSize  = std::accumulate(currShape.begin(), currShape.end(), static_cast<ssize_t>(1), std::multiplies<>());
+        size_t inferredDimCount = 0;
+        size_t invalidDimCount = 0;
+        ssize_t inferredDimSize = std::accumulate(currShape.begin(), currShape.end(), static_cast<ssize_t>(1),
+                                                  std::multiplies<>());
 
         ssize_t i = 0;
         for (const auto dim : newShape)
@@ -2741,7 +2996,8 @@ protected:
                 inferredDimSize /= dim;
                 resultShape[i] = dim;
             }
-            if (dim == 0 || dim < -1) ++invalidDimCount;
+            if (dim == 0 || dim < -1)
+                ++invalidDimCount;
             ++i;
         }
 
@@ -2762,7 +3018,7 @@ protected:
     }
 
     friend struct detail::GradAccess;
-    std::shared_ptr<TensorNode>  m_data{nullptr};
+    std::shared_ptr<TensorNode> m_data{nullptr};
 
 private:
     static Tensor makeResultImpl(TensorValue&& value, bool anyInputRequiresGrad, bool anyInputIsNonLeaf)
@@ -2771,14 +3027,16 @@ private:
         Tensor result;
         result.m_data = std::make_shared<TensorNode>(std::move(value), recordAutograd);
         result.m_data->m_isLeaf = !anyInputRequiresGrad && !anyInputIsNonLeaf;
-        if (!recordAutograd && !result.m_data->m_isLeaf) result.m_data->m_gradOp = detail::GradOp::kSuppressed;
+        if (!recordAutograd && !result.m_data->m_isLeaf)
+            result.m_data->m_gradOp = detail::GradOp::kSuppressed;
         return result;
     }
 
     Tensor makeUnaryResult(TensorValue&& value, detail::GradOp op) const
     {
         auto result = makeResultImpl(std::move(value), isRequireGrad(), !m_data->m_isLeaf);
-        if (result.isRequireGrad()) result.m_data->setBackward({ m_data }, op);
+        if (result.isRequireGrad())
+            result.m_data->setBackward({m_data}, op);
         return result;
     }
 
@@ -2786,7 +3044,8 @@ private:
     {
         auto result = makeResultImpl(std::move(value), lhs.isRequireGrad() || rhs.isRequireGrad(),
                                      !lhs.m_data->m_isLeaf || !rhs.m_data->m_isLeaf);
-        if (result.isRequireGrad()) result.m_data->setBackward({ lhs.m_data, rhs.m_data }, op);
+        if (result.isRequireGrad())
+            result.m_data->setBackward({lhs.m_data, rhs.m_data}, op);
         return result;
     }
 
@@ -2815,7 +3074,8 @@ struct GradAccess
 
     static Tensor reshapeGradient(const Tensor& gradient, const Shape& shape)
     {
-        if (gradient.shape() == shape) return gradient;
+        if (gradient.shape() == shape)
+            return gradient;
         return gradient.reshapeImpl(shape, true);
     }
 
@@ -2837,102 +3097,197 @@ struct GradAccess
 
 // Some convenience method definitions.
 
-template<typename Forward, typename Backward>
-auto customOp(Tensors inputs, Forward&& forward, Backward&& backward)
+template <typename Forward, typename Backward> auto customOp(Tensors inputs, Forward&& forward, Backward&& backward)
 {
     return Tensor::customOp(inputs, std::forward<Forward>(forward), std::forward<Backward>(backward));
 }
 
-template<typename Forward, typename Backward>
+template <typename Forward, typename Backward>
 auto customOp(std::initializer_list<Tensor> inputs, Forward&& forward, Backward&& backward)
 {
     return Tensor::customOp(inputs, std::forward<Forward>(forward), std::forward<Backward>(backward));
 }
 
-inline Tensor tensor(float value, const TensorOptions & opt = {})
+inline Tensor tensor(float value, const TensorOptions& opt = {})
 {
     return Tensor{value, Shape{}, opt};
 }
 
-inline Tensor tensor(const std::initializer_list<double> & data, const Shape & shape, const TensorOptions & opt = {})
+inline Tensor tensor(const std::initializer_list<double>& data, const Shape& shape, const TensorOptions& opt = {})
 {
     return Tensor{data.begin(), data.size(), getDataType<double>(), shape, opt};
 }
 
-inline Tensor tensor(const std::initializer_list<float> & data, const Shape & shape, const TensorOptions & opt = {})
+inline Tensor tensor(const std::initializer_list<float>& data, const Shape& shape, const TensorOptions& opt = {})
 {
     return Tensor{data.begin(), data.size(), getDataType<float>(), shape, opt};
 }
 
-inline Tensor tensor(const std::initializer_list<double> & data, const TensorOptions & opt = {})
+inline Tensor tensor(const std::initializer_list<double>& data, const TensorOptions& opt = {})
 {
     return Tensor{data.begin(), data.size(), getDataType<double>(), Shape{data.size()}, opt};
 }
 
-inline Tensor tensor(const std::initializer_list<float> & data, const TensorOptions & opt = {})
+inline Tensor tensor(const std::initializer_list<float>& data, const TensorOptions& opt = {})
 {
     return Tensor{data.begin(), data.size(), getDataType<float>(), Shape{data.size()}, opt};
 }
 
-inline Tensor tensor(const std::vector<double> & data, const TensorOptions & opt = {})
+inline Tensor tensor(const std::vector<double>& data, const TensorOptions& opt = {})
 {
     return Tensor{data.data(), data.size(), getDataType<double>(), Shape{data.size()}, opt};
 }
 
-inline Tensor tensor(const std::vector<float> & data, const TensorOptions & opt = {})
+inline Tensor tensor(const std::vector<float>& data, const TensorOptions& opt = {})
 {
     return Tensor{data.data(), data.size(), getDataType<float>(), Shape{data.size()}, opt};
 }
 
-inline Tensor ones(const Shape & shape, const TensorOptions & opt = {})
+inline Tensor ones(const Shape& shape, const TensorOptions& opt = {})
 {
     return Tensor{1, shape, opt};
 }
 
-inline Tensor zeros(const Shape & shape, const TensorOptions & opt = {})
+inline Tensor zeros(const Shape& shape, const TensorOptions& opt = {})
 {
     return Tensor{0, shape, opt};
 }
 
-inline Tensor onesLike(const Tensor & tensor, bool requireGrad = false)
+inline Tensor onesLike(const Tensor& tensor, bool requireGrad = false)
 {
-    return Tensor{1, tensor.shape(), { .m_requireGrad=requireGrad, .m_dtype=tensor.dataType(), .m_device=tensor.device() }};
+    return Tensor{1,
+                  tensor.shape(),
+                  {.m_requireGrad = requireGrad, .m_dtype = tensor.dataType(), .m_device = tensor.device()}};
 }
 
-inline Tensor zerosLike(const Tensor & tensor, bool requireGrad = false)
+inline Tensor zerosLike(const Tensor& tensor, bool requireGrad = false)
 {
-    return Tensor{0, tensor.shape(), { .m_requireGrad=requireGrad, .m_dtype=tensor.dataType(), .m_device=tensor.device() }};
+    return Tensor{0,
+                  tensor.shape(),
+                  {.m_requireGrad = requireGrad, .m_dtype = tensor.dataType(), .m_device = tensor.device()}};
 }
 
-inline Tensor sqrt(const Tensor & A)   { return A.sqrt(); }
-inline Tensor sin(const Tensor & A)    { return A.sin();  }
-inline Tensor cos(const Tensor & A)    { return A.cos();  }
-inline Tensor tanh(const Tensor & A)   { return A.tanh(); }
-inline Tensor log(const Tensor & A)    { return A.log();  }
-inline Tensor exp(const Tensor & A)    { return A.exp();  }
-inline Tensor sum(const Tensor & A)    { return A.sum();  }
-inline Tensor mean(const Tensor & A)   { return A.mean(); }
-inline Tensor sum(const Tensor & A, ssize_t dim, bool keepDim=false)    { return A.sum(dim, keepDim);  }
-inline Tensor sum(const Tensor & A, const SIndex& axes, bool keepDim=false)    { return A.sum(axes, keepDim);  }
-inline Tensor sum(const Tensor & A, std::initializer_list<ssize_t> axes, bool keepDim=false)    { return A.sum(axes, keepDim);  }
-inline Tensor mean(const Tensor & A, ssize_t dim, bool keepDim=false)   { return A.mean(dim, keepDim);  }
-inline Tensor pow(const Tensor & A, const Tensor & exp)     { return A.pow(exp); }
-inline Tensor max(const Tensor & A)         { return A.max();    }
-inline Tensor max(const Tensor & A, ssize_t dim, bool keepDim=false)   { return A.max(dim, keepDim); }
-inline Tensor argmax(const Tensor & A)      { return A.argmax(); }
-inline Tensor matmul(const Tensor & A, const Tensor & B)    { return A.matmul(B); }
-inline Tensor squeeze(const Tensor & A, ssize_t dim)    { return A.squeeze(dim);    }
-inline Tensor unsqueeze(const Tensor & A, ssize_t dim)  { return A.unsqueeze(dim);  }
-inline Tensor cat(const std::vector<Tensor>& tensors, ssize_t dim)     {  return Tensor::cat(tensors, dim);  }
-inline Tensor hstack(const std::vector<Tensor>& tensors)    { return Tensor::cat(tensors, 1); }
-inline Tensor vstack(const std::vector<Tensor>& tensors)    { return Tensor::cat(tensors, 0); }
-inline Tensor var(const Tensor & A, bool unbiased=true)     { return A.var(unbiased); }
-inline Tensor var(const Tensor & A, ssize_t dim, bool unbiased=true, bool keepdim=false)
+inline Tensor sqrt(const Tensor& A)
+{
+    return A.sqrt();
+}
+
+inline Tensor sin(const Tensor& A)
+{
+    return A.sin();
+}
+
+inline Tensor cos(const Tensor& A)
+{
+    return A.cos();
+}
+
+inline Tensor tanh(const Tensor& A)
+{
+    return A.tanh();
+}
+
+inline Tensor log(const Tensor& A)
+{
+    return A.log();
+}
+
+inline Tensor exp(const Tensor& A)
+{
+    return A.exp();
+}
+
+inline Tensor sum(const Tensor& A)
+{
+    return A.sum();
+}
+
+inline Tensor mean(const Tensor& A)
+{
+    return A.mean();
+}
+
+inline Tensor sum(const Tensor& A, ssize_t dim, bool keepDim = false)
+{
+    return A.sum(dim, keepDim);
+}
+
+inline Tensor sum(const Tensor& A, const SIndex& axes, bool keepDim = false)
+{
+    return A.sum(axes, keepDim);
+}
+
+inline Tensor sum(const Tensor& A, std::initializer_list<ssize_t> axes, bool keepDim = false)
+{
+    return A.sum(axes, keepDim);
+}
+
+inline Tensor mean(const Tensor& A, ssize_t dim, bool keepDim = false)
+{
+    return A.mean(dim, keepDim);
+}
+
+inline Tensor pow(const Tensor& A, const Tensor& exp)
+{
+    return A.pow(exp);
+}
+
+inline Tensor max(const Tensor& A)
+{
+    return A.max();
+}
+
+inline Tensor max(const Tensor& A, ssize_t dim, bool keepDim = false)
+{
+    return A.max(dim, keepDim);
+}
+
+inline Tensor argmax(const Tensor& A)
+{
+    return A.argmax();
+}
+
+inline Tensor matmul(const Tensor& A, const Tensor& B)
+{
+    return A.matmul(B);
+}
+
+inline Tensor squeeze(const Tensor& A, ssize_t dim)
+{
+    return A.squeeze(dim);
+}
+
+inline Tensor unsqueeze(const Tensor& A, ssize_t dim)
+{
+    return A.unsqueeze(dim);
+}
+
+inline Tensor cat(const std::vector<Tensor>& tensors, ssize_t dim)
+{
+    return Tensor::cat(tensors, dim);
+}
+
+inline Tensor hstack(const std::vector<Tensor>& tensors)
+{
+    return Tensor::cat(tensors, 1);
+}
+
+inline Tensor vstack(const std::vector<Tensor>& tensors)
+{
+    return Tensor::cat(tensors, 0);
+}
+
+inline Tensor var(const Tensor& A, bool unbiased = true)
+{
+    return A.var(unbiased);
+}
+
+inline Tensor var(const Tensor& A, ssize_t dim, bool unbiased = true, bool keepdim = false)
 {
     return A.var(dim, unbiased, keepdim);
 }
 
-static Tensor randn(const Shape & shape, const TensorOptions & opt = {})
+static Tensor randn(const Shape& shape, const TensorOptions& opt = {})
 {
     std::uniform_real_distribution<float> distr(-1, 1);
 
@@ -2946,7 +3301,7 @@ static Tensor randn(const Shape & shape, const TensorOptions & opt = {})
 }
 
 // Returns evenly spaced values within a given interval. The interval including start but excluding stop. [start, end)
-static Tensor arange(float start, float end, float step, const TensorOptions & opt = {})
+static Tensor arange(float start, float end, float step, const TensorOptions& opt = {})
 {
     if (step == 0)
     {
@@ -2961,37 +3316,67 @@ static Tensor arange(float start, float end, float step, const TensorOptions & o
 
     auto size = static_cast<size_t>(std::ceil(range / step));
     std::vector<float> data(size);
-    std::generate(data.begin(), data.end(), [step,x=start]() mutable -> float { float v=x; x += step; return v; });
+    std::generate(data.begin(), data.end(), [step, x = start]() mutable -> float
+    {
+        float v = x;
+        x += step;
+        return v;
+    });
     return Tensor{data.data(), data.size(), getDataType<float>(), {size}, opt};
 }
-inline Tensor arange(float end, const TensorOptions & opt = {})               { return arange(0.0, end, 1.0, opt);   }
-inline Tensor arange(float start, float end, const TensorOptions & opt = {})  { return arange(start, end, 1.0, opt); }
 
-static Tensor eye(size_t n, const TensorOptions & opt = {})
+inline Tensor arange(float end, const TensorOptions& opt = {})
+{
+    return arange(0.0, end, 1.0, opt);
+}
+
+inline Tensor arange(float start, float end, const TensorOptions& opt = {})
+{
+    return arange(start, end, 1.0, opt);
+}
+
+static Tensor eye(size_t n, const TensorOptions& opt = {})
 {
     std::vector<float> data(n * n, 0);
-    for (size_t i=0; i<n; ++i)
+    for (size_t i = 0; i < n; ++i)
     {
         data[i * n + i] = 1;
     }
     return Tensor{data.data(), data.size(), getDataType<float>(), aix::Shape{n, n}, opt};
 }
 
-
 // Overload the << operator to print TensorValue.
-std::ostream & operator<<(std::ostream& os, const TensorValue& tensor)
+std::ostream& operator<<(std::ostream& os, const TensorValue& tensor)
 {
     switch (tensor.dataType())
     {
-        case DataType::kFloat64:   tensor.print<double    >(os);   break;
-        case DataType::kFloat32:   tensor.print<float     >(os);   break;
-        case DataType::kFloat16:   tensor.print<float16_t >(os);   break;
-        case DataType::kBFloat16:  tensor.print<bfloat16_t>(os);   break;
-        case DataType::kInt64:     tensor.print<int64_t   >(os);   break;
-        case DataType::kInt32:     tensor.print<int32_t   >(os);   break;
-        case DataType::kInt16:     tensor.print<int16_t   >(os);   break;
-        case DataType::kInt8:      tensor.print<int8_t    >(os);   break;
-        case DataType::kUInt8:     tensor.print<uint8_t   >(os);   break;
+        case DataType::kFloat64:
+            tensor.print<double>(os);
+            break;
+        case DataType::kFloat32:
+            tensor.print<float>(os);
+            break;
+        case DataType::kFloat16:
+            tensor.print<float16_t>(os);
+            break;
+        case DataType::kBFloat16:
+            tensor.print<bfloat16_t>(os);
+            break;
+        case DataType::kInt64:
+            tensor.print<int64_t>(os);
+            break;
+        case DataType::kInt32:
+            tensor.print<int32_t>(os);
+            break;
+        case DataType::kInt16:
+            tensor.print<int16_t>(os);
+            break;
+        case DataType::kInt8:
+            tensor.print<int8_t>(os);
+            break;
+        case DataType::kUInt8:
+            tensor.print<uint8_t>(os);
+            break;
         default:
             throw std::runtime_error("Data type for print is not supported.");
             break;
@@ -3000,7 +3385,7 @@ std::ostream & operator<<(std::ostream& os, const TensorValue& tensor)
 }
 
 // Overload the << operator to print Tensor.
-std::ostream & operator<<(std::ostream& os, const Tensor& tensor)
+std::ostream& operator<<(std::ostream& os, const Tensor& tensor)
 {
     os << tensor.value();
     return os;
@@ -3011,4 +3396,4 @@ inline void manualSeed(size_t seed)
     randGen.seed(seed);
 }
 
-}   // aix namespace
+} // namespace aix

@@ -17,15 +17,16 @@
 #include <string>
 #include <unordered_map>
 
-
 // Forward declarations
 namespace MTL
 {
-    class Buffer;
-    class ComputePipelineState;
-    class ComputeCommandEncoder;
-    class Device;
-}
+
+class Buffer;
+class ComputePipelineState;
+class ComputeCommandEncoder;
+class Device;
+
+} // namespace MTL
 
 namespace aix::metal
 {
@@ -44,26 +45,30 @@ public:
 
     MTL::ComputePipelineState* getOrCreatePSO(const aix::fuse::FusedSubgraphDescriptor& subgraph);
 
-    void encodeFusedDispatch(
-        MetalComputeEncoder* encoder,
-        MTL::ComputePipelineState* pso,
-        const aix::fuse::FusedSubgraphDescriptor& subgraph,
-        const std::unordered_map<const void*, MTL::Buffer*>& allocMap);
+    void encodeFusedDispatch(MetalComputeEncoder* encoder, MTL::ComputePipelineState* pso,
+                             const aix::fuse::FusedSubgraphDescriptor& subgraph,
+                             const std::unordered_map<const void*, MTL::Buffer*>& allocMap);
 
-    size_t cacheHits() const { return m_cacheHits; }
+    size_t cacheHits() const
+    {
+        return m_cacheHits;
+    }
 
-    size_t cacheMisses() const { return m_cacheMisses; }
+    size_t cacheMisses() const
+    {
+        return m_cacheMisses;
+    }
 
 private:
     std::string generateShaderSource(const aix::fuse::FusedSubgraphDescriptor& subgraph);
 
     std::string computeSignature(const aix::fuse::FusedSubgraphDescriptor& subgraph);
 
-    MTL::Device*  m_device{nullptr};
+    MTL::Device* m_device{nullptr};
     MetalComputeEncoder& m_encoder;
-    std::unordered_map<std::string, MTL::ComputePipelineState*>  m_kernelCache;
-    size_t  m_cacheHits{0};
-    size_t  m_cacheMisses{0};
+    std::unordered_map<std::string, MTL::ComputePipelineState*> m_kernelCache;
+    size_t m_cacheHits{0};
+    size_t m_cacheMisses{0};
 };
 
-}  // namespace aix::metal
+} // namespace aix::metal

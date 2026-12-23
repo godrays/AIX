@@ -17,7 +17,6 @@
 #include <span>
 #include <type_traits>
 
-
 namespace aix
 {
 
@@ -39,14 +38,13 @@ namespace detail
 {
 
 // The returned view borrows the caller's parameter block for the duration of dispatch.
-template<typename Params>
-std::span<const std::byte> kernelParamBytes(const Params& params)
+template <typename Params> std::span<const std::byte> kernelParamBytes(const Params& params)
 {
     static_assert(std::is_standard_layout_v<Params> && std::is_trivially_copyable_v<Params> &&
                   !std::is_pointer_v<Params>);
     return std::as_bytes(std::span{std::addressof(params), 1});
 }
 
-}  // namespace detail
+} // namespace detail
 
-}  // namespace aix
+} // namespace aix

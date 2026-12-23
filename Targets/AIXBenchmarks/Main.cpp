@@ -8,7 +8,7 @@
 //  material is strictly forbidden unless prior written permission is obtained from Arkin Terli.
 
 #if WIN32
-    #define YAML_CPP_STATIC_DEFINE
+#define YAML_CPP_STATIC_DEFINE
 #endif
 
 // Project includes
@@ -22,7 +22,6 @@
 #include <map>
 #include <string>
 #include <unordered_set>
-
 
 void registerAllBenchmarks()
 {
@@ -144,7 +143,6 @@ void registerAllBenchmarks()
     REGISTER_BENCHMARK(BenchmarkModelXORF3210)
 }
 
-
 bool matchWithWildcard(const std::string& str, const std::string& pattern)
 {
     size_t strIndex = 0, patIndex = 0;
@@ -187,29 +185,28 @@ bool matchWithWildcard(const std::string& str, const std::string& pattern)
     return patIndex == pattern.size();
 }
 
-
 size_t longestBenchmarkLength(const AIXBenchmarkConfigs& configs)
 {
     size_t maxLength = 0;
     for (const auto& benchmarkCreateFunc : registeredBenchmarksList)
     {
         auto benchmarkName = benchmarkCreateFunc()->name();
-        if (!configs.filterPattern.empty() && !matchWithWildcard(benchmarkName, configs.filterPattern)) continue;
+        if (!configs.filterPattern.empty() && !matchWithWildcard(benchmarkName, configs.filterPattern))
+            continue;
         maxLength = std::max(maxLength, benchmarkName.size());
     }
     return maxLength;
 }
-
 
 AIXBenchmarkResult runBenchmark(std::function<std::unique_ptr<BenchmarkBase>()>& benchmarkCreateFunc,
                                 const AIXBenchmarkConfigs& configs)
 {
     AIXBenchmarkResult result;
     double avgDurationSum = 0;
-    for (size_t i=0; i<configs.samplingCount + configs.warmupCount; ++i)
+    for (size_t i = 0; i < configs.samplingCount + configs.warmupCount; ++i)
     {
         // Create
-        auto benchmark = benchmarkCreateFunc();     // Create an instance of a benchmark.
+        auto benchmark = benchmarkCreateFunc(); // Create an instance of a benchmark.
 
         // Setup
         benchmark->setup(configs);
@@ -218,13 +215,14 @@ AIXBenchmarkResult runBenchmark(std::function<std::unique_ptr<BenchmarkBase>()>&
         auto minDuration = std::chrono::duration<double, std::milli>(std::numeric_limits<double>::max()).count();
         auto maxDuration = std::chrono::duration<double, std::milli>(std::numeric_limits<double>::lowest()).count();
         auto sumDuration = std::chrono::duration<double, std::milli>(0).count();
-        for (size_t ic=0; ic<configs.iterationCount; ++ic)
+        for (size_t ic = 0; ic < configs.iterationCount; ++ic)
         {
             auto timeStart = std::chrono::high_resolution_clock::now();
             benchmark->run(configs);
             auto timeEnd = std::chrono::high_resolution_clock::now();
 
-            if (i < configs.warmupCount) continue;   // Skip timing for warm-up.
+            if (i < configs.warmupCount)
+                continue; // Skip timing for warm-up.
 
             auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
             minDuration = std::min(minDuration, duration);
@@ -235,7 +233,8 @@ AIXBenchmarkResult runBenchmark(std::function<std::unique_ptr<BenchmarkBase>()>&
         // CleanUp
         benchmark->cleanUp();
 
-        if (i < configs.warmupCount) continue;   // Skip timing for warm-up.
+        if (i < configs.warmupCount)
+            continue; // Skip timing for warm-up.
 
         result.min = std::min(result.min, minDuration);
         result.max = std::max(result.max, maxDuration);
@@ -246,7 +245,6 @@ AIXBenchmarkResult runBenchmark(std::function<std::unique_ptr<BenchmarkBase>()>&
 
     return result;
 }
-
 
 void saveBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& configs)
 {
@@ -264,8 +262,10 @@ void saveBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& conf
     for (auto& benchmarkCreateFunc : registeredBenchmarksList)
     {
         auto benchmarkName = benchmarkCreateFunc()->name();
-        if (!configs.filterPattern.empty() && !matchWithWildcard(benchmarkName, configs.filterPattern)) continue;
-        if (!configs.testList.empty() && !configs.testList.contains(benchmarkName)) continue;
+        if (!configs.filterPattern.empty() && !matchWithWildcard(benchmarkName, configs.filterPattern))
+            continue;
+        if (!configs.testList.empty() && !configs.testList.contains(benchmarkName))
+            continue;
         auto result = runBenchmark(benchmarkCreateFunc, configs);
 
         out << YAML::Key << benchmarkName << YAML::BeginMap;
@@ -284,7 +284,6 @@ void saveBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& conf
     file.close();
 }
 
-
 void compareBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& configs)
 {
     size_t maxNameLength = longestBenchmarkLength(configs);
@@ -295,46 +294,44 @@ void compareBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& c
     auto benchmarks = config["benchmarks"];
 
     // Print the header
-    std::cout << std::left << std::setw(maxNameLength) << "Name"
-              << std::right << std::setw(timeWidth) << "Base (ms)"
-              << std::right << std::setw(timeWidth) << "New (ms)"
-              << std::right << std::setw(changeWidth) << "Change (%)"
-              << std::endl << std::string(maxNameLength + 2*timeWidth + changeWidth, '-') << std::endl;
+    std::cout << std::left << std::setw(maxNameLength) << "Name" << std::right << std::setw(timeWidth) << "Base (ms)"
+              << std::right << std::setw(timeWidth) << "New (ms)" << std::right << std::setw(changeWidth)
+              << "Change (%)" << std::endl
+              << std::string(maxNameLength + 2 * timeWidth + changeWidth, '-') << std::endl;
 
     for (auto& benchmarkCreateFunc : registeredBenchmarksList)
     {
         auto benchmarkName = benchmarkCreateFunc()->name();
-        if (!configs.testList.empty() && !configs.testList.contains(benchmarkName)) continue;
+        if (!configs.testList.empty() && !configs.testList.contains(benchmarkName))
+            continue;
         auto test = benchmarks[benchmarkName];
         if (test)
         {
             auto results = runBenchmark(benchmarkCreateFunc, configs);
             auto perfChange = 100 * (test["min"].as<double>() - results.min) / test["min"].as<double>();
-            std::cout << std::left << std::setw(maxNameLength) << benchmarkName
-                      << std::right << std::setw(timeWidth) << std::fixed << std::setprecision(4) << test["min"].as<double>()
-                      << std::right << std::setw(timeWidth) << std::fixed << std::setprecision(4) << results.min
-                      << std::right << std::setw(changeWidth) << std::fixed << std::setprecision(4) << perfChange
-                      << std::endl;
+            std::cout << std::left << std::setw(maxNameLength) << benchmarkName << std::right << std::setw(timeWidth)
+                      << std::fixed << std::setprecision(4) << test["min"].as<double>() << std::right
+                      << std::setw(timeWidth) << std::fixed << std::setprecision(4) << results.min << std::right
+                      << std::setw(changeWidth) << std::fixed << std::setprecision(4) << perfChange << std::endl;
         }
     }
 }
-
 
 void listBenchmarkNames(const AIXBenchmarkConfigs& configs)
 {
     for (const auto& benchmarkCreateFunc : registeredBenchmarksList)
     {
         auto benchmarkName = benchmarkCreateFunc()->name();
-        if (!configs.filterPattern.empty() && !matchWithWildcard(benchmarkName, configs.filterPattern)) continue;
+        if (!configs.filterPattern.empty() && !matchWithWildcard(benchmarkName, configs.filterPattern))
+            continue;
         std::cout << benchmarkName << std::endl;
     }
 }
 
-
 int main(int argc, const char* argv[])
 {
     static const char USAGE[] =
-    R"(
+        R"(
     AIXBenchmarks - Copyright (c) 2024-Present, Arkin Terli. All rights reserved.
 
     Usage:
@@ -358,12 +355,12 @@ int main(int argc, const char* argv[])
         --ic=<number>       Iteration count.       [default: 1000]
 )";
 
-    std::map <std::string, docopt::value>  args;
+    std::map<std::string, docopt::value> args;
 
     try
     {
         // Check cmd-line parameters.
-        std::vector<std::string>  baseArgs{ argv + 1, argv + argc };
+        std::vector<std::string> baseArgs{argv + 1, argv + argc};
         if (baseArgs.empty() || (baseArgs[0] != "save" && baseArgs[0] != "compare" && baseArgs[0] != "list"))
         {
             std::cout << USAGE << std::endl;
@@ -423,15 +420,13 @@ int main(int argc, const char* argv[])
         auto filterPattern = args["--filter"] ? args["--filter"].asString() : "";
         auto testsToRun = args["--testName"] ? args["--testName"].asStringList() : std::vector<std::string>();
 
-        AIXBenchmarkConfigs benchConfigs
-        {
-            .deviceType     = deviceType,
-            .warmupCount    = static_cast<size_t>(warmupCount),
-            .samplingCount  = static_cast<size_t>(samplingCount),
-            .iterationCount = static_cast<size_t>(iterationCount),
-            .filterPattern  = filterPattern,
-            .testList       = std::unordered_set<std::string>(testsToRun.begin(), testsToRun.end())
-        };
+        AIXBenchmarkConfigs benchConfigs{.deviceType = deviceType,
+                                         .warmupCount = static_cast<size_t>(warmupCount),
+                                         .samplingCount = static_cast<size_t>(samplingCount),
+                                         .iterationCount = static_cast<size_t>(iterationCount),
+                                         .filterPattern = filterPattern,
+                                         .testList = std::unordered_set<std::string>(testsToRun.begin(),
+                                                                                     testsToRun.end())};
 
         registerAllBenchmarks();
 

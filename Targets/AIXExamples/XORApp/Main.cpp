@@ -13,7 +13,7 @@
 // System includes
 #include <iostream>
 
-
+// clang-format off
 class NeuralNet : public aix::nn::Module
 {
 public:
@@ -45,7 +45,6 @@ private:
     aix::Tensor m_w1, m_b1;
     aix::Tensor m_w2, m_b2;
 };
-
 
 int main()
 {
@@ -105,7 +104,7 @@ int main()
 
     auto timeEnd = std::chrono::steady_clock::now();
     auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
-    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration/double(epoch) << " ms\n";
+    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration / double(epoch) << " ms\n";
 
     // Final predictions after training the neural network model.
     // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
@@ -117,3 +116,4 @@ int main()
 
     return 0;
 }
+// clang-format on
