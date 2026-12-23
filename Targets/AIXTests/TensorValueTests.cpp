@@ -23,6 +23,33 @@ using namespace aix;
 
 DeviceRef testDevice; // Default Ref device.
 
+TEST_CASE("TensorValue - comparison scalar operands, aliases, empty shapes and rejection")
+{
+    const TensorValue x({1.f, 2.f, 3.f, 4.f}, {2, 2}, &testDevice);
+    const auto mask = x > x.transpose(0, 1);
+    REQUIRE(mask.shape() == x.shape());
+    CHECK(mask.data<uint8_t>()[0] == 0);
+    CHECK(mask.data<uint8_t>()[1] == 0);
+    CHECK(mask.data<uint8_t>()[2] == 1);
+    CHECK(mask.data<uint8_t>()[3] == 0);
+    const auto scalar = x.select(0, 0).select(0, 1);
+    const std::array tests{scalar == 2, scalar != 2, scalar < 2, scalar <= 2, scalar > 2, scalar >= 2,
+                           2 == scalar, 2 != scalar, 2 < scalar, 2 <= scalar, 2 > scalar, 2 >= scalar};
+    constexpr uint8_t expected[]{1, 0, 0, 1, 0, 1};
+    for (size_t i = 0; i < tests.size(); ++i)
+    {
+        CHECK(tests[i].shape().empty());
+        CHECK(tests[i].item<uint8_t>() == expected[i % 6]);
+    }
+    const auto empty = TensorValue(Shape{3, 0, 2}, &testDevice) != scalar;
+    CHECK(empty.shape() == Shape{3, 0, 2});
+    CHECK(empty.size() == 0);
+    DeviceRef other;
+    CHECK_THROWS_AS(static_cast<void>(x == TensorValue(Shape{2, 2}, &other)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(x >= TensorValue(Shape{3}, &testDevice)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(TensorValue{} < 0), std::invalid_argument);
+}
+
 TEST_CASE("Simple TensorValue 1 dim - Add")
 {
     auto x = TensorValue({1.0, 2.0, 3.0}, {1, 3}, &testDevice);

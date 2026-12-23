@@ -18,6 +18,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -251,6 +252,20 @@ struct DeviceTensorParams
     Stride strides{};       // The strides for indexing the tensor.
     size_t storageBytes{0}; // Logical allocation size before device padding, or zero if unknown.
 };
+
+namespace detail
+{
+
+inline void validateComparison(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
+                               const DeviceTensorParams& result, CompareOp op)
+{
+    if (lhs.dtype != rhs.dtype || static_cast<size_t>(lhs.dtype) >= DataTypeCount || result.dtype != DataType::kUInt8 ||
+        lhs.size != result.size || rhs.size != result.size || lhs.shape != result.shape || rhs.shape != result.shape ||
+        op > CompareOp::kGreaterEqual)
+        throw std::invalid_argument("compare() requires matching inputs, a UInt8 destination and a valid comparison.");
+}
+
+} // namespace detail
 
 // TODO: Global parameters needs to move to a global context.
 static DeviceRef defaultDevice;
@@ -748,6 +763,19 @@ public:
     }
 
     // Operators
+
+    TensorValue compare(const TensorValue& other, CompareOp op) const
+    {
+        if (!m_storage || !other.m_storage || device() != other.device())
+            throw std::invalid_argument("Comparison requires two defined operands on the same device.");
+        const auto shape = broadcastShapes(m_shape, other.shape());
+        const auto dtype = promoteDataType(m_dType, other.dataType());
+        const auto lhs = to(dtype).broadcastTo(shape);
+        const auto rhs = other.to(dtype).broadcastTo(shape);
+        TensorValue result(shape, m_device, DataType::kUInt8);
+        m_device->compare(lhs.deviceParams(), rhs.deviceParams(), result.deviceParams(), op);
+        return result;
+    }
 
     // Overload the + operator
     TensorValue operator+(const TensorValue& other) const
@@ -3093,7 +3121,136 @@ struct GradAccess
     }
 };
 
+template <typename T>
+concept Scalar = std::integral<T> || std::same_as<T, float> || std::same_as<T, double> || std::same_as<T, float16_t> ||
+                 std::same_as<T, bfloat16_t>;
+
+// Map C++ integer literals (including long on LP64) to an exact AIX scalar type.
+template <Scalar T> auto scalarValue(T value)
+{
+    if constexpr (!std::integral<T>)
+        return value;
+    else if constexpr (sizeof(T) == 1 && std::is_unsigned_v<T>)
+        return static_cast<uint8_t>(value);
+    else if constexpr (sizeof(T) == 1)
+        return static_cast<int8_t>(value);
+    else if constexpr (sizeof(T) == 2 && std::is_signed_v<T>)
+        return static_cast<int16_t>(value);
+    else if constexpr (sizeof(T) < 4 || (sizeof(T) == 4 && std::is_signed_v<T>))
+        return static_cast<int32_t>(value);
+    else
+    {
+        if constexpr (std::is_unsigned_v<T>)
+            if (value > static_cast<uint64_t>(INT64_MAX))
+                throw std::out_of_range("Scalar exceeds the Int64 range.");
+        return static_cast<int64_t>(value);
+    }
+}
+
+template <Scalar T> TensorValue scalarOperand(T value, Device* device, DataType dtype)
+{
+    const auto scalar = scalarValue(value);
+    TensorValue result(Shape{}, device, dtype);
+    device->fill(&scalar, getDataType<decltype(scalarValue(value))>(), result.deviceParams());
+    return result;
+}
+
+template <typename T>
+concept TensorOperand = std::same_as<T, Tensor> || std::same_as<T, TensorValue>;
+
+inline const TensorValue& operandValue(const Tensor& tensor)
+{
+    if (!tensor.isDefined())
+        throw std::invalid_argument("Expected a defined tensor.");
+    return tensor.value();
+}
+
+inline const TensorValue& operandValue(const TensorValue& value)
+{
+    if (!value.storage())
+        throw std::invalid_argument("Expected a defined tensor value.");
+    return value;
+}
+
+template <typename T> DataType operandType(const T& operand)
+{
+    if constexpr (Scalar<T>)
+        return getDataType<decltype(scalarValue(operand))>();
+    else
+        return operandValue(operand).dataType();
+}
+
+template <typename L, typename R>
+concept ComparisonOperands = (TensorOperand<L> && (std::same_as<L, R> || Scalar<R>)) || (Scalar<L> && TensorOperand<R>);
+
+template <typename L, typename R> auto compare(const L& lhs, const R& rhs, CompareOp op)
+{
+    auto mask = [&]
+    {
+        if constexpr (Scalar<L>)
+        {
+            const auto& b = operandValue(rhs);
+            const auto dtype = promoteDataType(operandType(lhs), b.dataType());
+            return scalarOperand(lhs, b.device(), dtype).compare(b, op);
+        }
+        else if constexpr (Scalar<R>)
+        {
+            const auto& a = operandValue(lhs);
+            const auto dtype = promoteDataType(a.dataType(), operandType(rhs));
+            return a.compare(scalarOperand(rhs, a.device(), dtype), op);
+        }
+        else
+            return operandValue(lhs).compare(operandValue(rhs), op);
+    };
+    if constexpr (std::same_as<L, Tensor> || std::same_as<R, Tensor>)
+        return GradAccess::wrap(mask(), false, GradOp::kLeaf);
+    else
+        return mask();
+}
+
 } // namespace detail
+
+template <typename L, typename R>
+    requires detail::ComparisonOperands<L, R>
+auto operator==(const L& lhs, const R& rhs)
+{
+    return detail::compare(lhs, rhs, CompareOp::kEqual);
+}
+
+template <typename L, typename R>
+    requires detail::ComparisonOperands<L, R>
+auto operator!=(const L& lhs, const R& rhs)
+{
+    return detail::compare(lhs, rhs, CompareOp::kNotEqual);
+}
+
+template <typename L, typename R>
+    requires detail::ComparisonOperands<L, R>
+auto operator<(const L& lhs, const R& rhs)
+{
+    return detail::compare(lhs, rhs, CompareOp::kLess);
+}
+
+template <typename L, typename R>
+    requires detail::ComparisonOperands<L, R>
+auto operator<=(const L& lhs, const R& rhs)
+{
+    return detail::compare(lhs, rhs, CompareOp::kLessEqual);
+}
+
+template <typename L, typename R>
+    requires detail::ComparisonOperands<L, R>
+auto operator>(const L& lhs, const R& rhs)
+{
+    return detail::compare(lhs, rhs, CompareOp::kGreater);
+}
+
+template <typename L, typename R>
+    requires detail::ComparisonOperands<L, R>
+auto operator>=(const L& lhs, const R& rhs)
+{
+    return detail::compare(lhs, rhs, CompareOp::kGreaterEqual);
+}
 
 // Some convenience method definitions.
 

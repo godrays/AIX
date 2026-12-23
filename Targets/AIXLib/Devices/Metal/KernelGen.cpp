@@ -837,6 +837,43 @@ MTL::ComputePipelineState* aixDeviceMetalKernelGen::getOrCreatePSO(const aix::fu
     return pso;
 }
 
+void bindElementwiseLayout(MetalComputeEncoder& encoder, const DeviceTensorParams& params, size_t slot)
+{
+    // Both kernel paths index by flat lane. Generated stores also use the trailing logical count.
+    if (!params.isContiguous && params.shape.size() != params.strides.size())
+        throw std::invalid_argument("Elementwise shape and strides must have the same rank.");
+    const bool singleAxis = !params.shape.empty() && params.shape.back() == params.size;
+    if (params.isContiguous || singleAxis ||
+        std::all_of(params.strides.begin(), params.strides.end(), [](size_t stride) { return stride == 0; }))
+    {
+        const size_t stride = params.isContiguous ? 1 : (singleAxis ? params.strides.back() : 0);
+        const size_t flat[]{params.offset, 1, params.size, stride, params.size};
+        encoder.setBytes(flat, sizeof(flat), slot);
+        return;
+    }
+
+    // Singleton axes contribute no offset. Removing them keeps every nonempty, representable
+    // tensor within Metal's 4 KiB inline limit, even when the original rank exceeds 255.
+    const auto& shape = params.shape;
+    const size_t rank = shape.size() - std::count(shape.begin(), shape.end(), 1);
+    if (rank > (4096 / sizeof(size_t) - 3) / 2)
+        throw std::invalid_argument("Elementwise layout exceeds Metal's inline constant limit.");
+    std::vector<size_t> layout(3 + 2 * rank);
+    layout[0] = params.offset;
+    layout[1] = rank;
+    size_t axis = 0;
+    for (size_t i = 0; i < shape.size(); ++i)
+    {
+        if (shape[i] == 1)
+            continue;
+        layout[2 + axis] = shape[i];
+        layout[2 + rank + axis] = params.strides[i];
+        ++axis;
+    }
+    layout.back() = params.size;
+    encoder.setBytes(layout.data(), layout.size() * sizeof(size_t), slot);
+}
+
 void aixDeviceMetalKernelGen::encodeFusedDispatch(MetalComputeEncoder* encoder, MTL::ComputePipelineState* pso,
                                                   const aix::fuse::FusedSubgraphDescriptor& subgraph,
                                                   const std::unordered_map<const void*, MTL::Buffer*>& allocMap)

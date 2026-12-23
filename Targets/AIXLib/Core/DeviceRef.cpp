@@ -32,6 +32,35 @@ static size_t physicalIndex(size_t flatIndex, const DeviceTensorParams& tensor)
 Device::~Device() = default;
 
 template <typename T>
+static void compareGeneric(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
+                           const DeviceTensorParams& result, CompareOp op)
+{
+    const auto* a = static_cast<const T*>(lhs.data);
+    const auto* b = static_cast<const T*>(rhs.data);
+    auto* dst = static_cast<uint8_t*>(result.data);
+    auto apply = [&](auto predicate)
+    {
+        for (size_t i = 0; i < result.size; ++i)
+            dst[physicalIndex(i, result)] = predicate(a[physicalIndex(i, lhs)], b[physicalIndex(i, rhs)]);
+    };
+    switch (op)
+    {
+        case CompareOp::kEqual:
+            return apply(std::equal_to<>{});
+        case CompareOp::kNotEqual:
+            return apply(std::not_equal_to<>{});
+        case CompareOp::kLess:
+            return apply(std::less<>{});
+        case CompareOp::kLessEqual:
+            return apply(std::less_equal<>{});
+        case CompareOp::kGreater:
+            return apply(std::greater<>{});
+        case CompareOp::kGreaterEqual:
+            return apply(std::greater_equal<>{});
+    }
+}
+
+template <typename T>
 static void addGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
     auto t1 = static_cast<const T*>(a1.data);
@@ -752,6 +781,18 @@ void DeviceRef::neg(const DeviceTensorParams& a1, const DeviceTensorParams& resu
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(result.dtype)](a1, result);
+}
+
+void DeviceRef::compare(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs, const DeviceTensorParams& result,
+                        CompareOp op)
+{
+    detail::validateComparison(lhs, rhs, result, op);
+    static const auto funcTable = std::array{
+        compareGeneric<double>,     compareGeneric<float>,   compareGeneric<float16_t>,
+        compareGeneric<bfloat16_t>, compareGeneric<int64_t>, compareGeneric<int32_t>,
+        compareGeneric<int16_t>,    compareGeneric<int8_t>,  compareGeneric<uint8_t>,
+    };
+    funcTable[static_cast<size_t>(lhs.dtype)](lhs, rhs, result, op);
 }
 
 void DeviceRef::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)

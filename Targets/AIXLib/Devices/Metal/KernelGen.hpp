@@ -33,6 +33,8 @@ namespace aix::metal
 
 class MetalComputeEncoder;
 
+void bindElementwiseLayout(MetalComputeEncoder& encoder, const DeviceTensorParams& params, size_t slot);
+
 class aixDeviceMetalKernelGen
 {
 public:

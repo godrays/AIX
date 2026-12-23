@@ -14,6 +14,7 @@
 // External includes
 // System includes
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 
@@ -32,6 +33,17 @@ enum class ReduceOp
 {
     kSum,
     kMax
+};
+
+// Values are also passed to the Metal comparison kernel.
+enum class CompareOp : uint32_t
+{
+    kEqual,
+    kNotEqual,
+    kLess,
+    kLessEqual,
+    kGreater,
+    kGreaterEqual
 };
 
 class Device
@@ -82,6 +94,9 @@ public:
                              const DeviceTensorParams& indices, size_t dim) = 0;
     virtual void indexAdd(const DeviceTensorParams& src, const DeviceTensorParams& dst,
                           const DeviceTensorParams& indices, size_t dim) = 0;
+
+    virtual void compare(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs, const DeviceTensorParams& result,
+                         CompareOp op) = 0;
 
     virtual void emptyCache() = 0;
     virtual void synchronize() = 0;

@@ -17,6 +17,27 @@
 
 using namespace aix;
 
+TEST_CASE("Tensor - comparison operators promote values and detach the mask")
+{
+    const auto x = tensor({16777216.f, 3.f}, {2, 1}, requireGrad(true));
+    const auto y = tensor({16777217., 3., 1.}, {1, 3}, dtype(DataType::kFloat64));
+    const auto mask = x < y;
+    REQUIRE(mask.shape() == Shape{2, 3});
+    REQUIRE(mask.dataType() == DataType::kUInt8);
+    CHECK_FALSE(mask.isRequireGrad());
+    CHECK(mask.device() == x.device());
+    constexpr uint8_t expected[]{1, 0, 0, 1, 0, 0};
+    for (size_t i = 0; i < mask.value().size(); ++i)
+        CHECK(mask.value().data<uint8_t>()[i] == expected[i]);
+    const auto empty = x == Tensor(Shape{0, 2, 3});
+    CHECK(empty.shape() == Shape{0, 2, 3});
+    CHECK_THROWS_AS(static_cast<void>(x != ones({3, 1})), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(Tensor{} > x), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(x > UINT64_MAX), std::out_of_range);
+    DeviceRef other;
+    CHECK_THROWS_AS(static_cast<void>(x == ones({2, 1}, device(&other))), std::invalid_argument);
+}
+
 TEST_CASE("Tensor - name")
 {
     auto tensor = aix::tensor({1.0, 2.0}, {2}, {.m_requireGrad = false});

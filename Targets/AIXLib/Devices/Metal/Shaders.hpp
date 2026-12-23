@@ -562,6 +562,34 @@ METAL_FUNC bool aix_atomic_compare_exchange_weak_explicit(device aix_atomic<T>* 
 // -----------------------------------------------------------------
 
 
+// Compare - op follows aix::CompareOp.
+// -----------------------------------------------------------------
+template<typename T>
+[[kernel]] void compare(const device T* lhs              [[buffer(0)]],
+                        const device T* rhs              [[buffer(1)]],
+                        device uchar* result             [[buffer(2)]],
+                        const constant size_t* lhsLayout [[buffer(3)]],
+                        const constant size_t* rhsLayout [[buffer(4)]],
+                        const constant size_t* dstLayout [[buffer(5)]],
+                        constant uint& op                [[buffer(6)]],
+                        uint index [[thread_position_in_grid]])
+{
+    T a = lhs[physicalIndex(index, lhsLayout)];
+    T b = rhs[physicalIndex(index, rhsLayout)];
+    bool keep;
+    switch (op)
+    {
+        case 0: keep = a == b; break;
+        case 1: keep = a != b; break;
+        case 2: keep = a < b;  break;
+        case 3: keep = a <= b; break;
+        case 4: keep = a > b;  break;
+        default: keep = a >= b; break;
+    }
+    result[physicalIndex(index, dstLayout)] = uchar(keep);
+}
+
+
 // Add - Naive Implementation
 // -----------------------------------------------------------------
 template<typename T>
@@ -2408,6 +2436,29 @@ template<typename T, typename T2, typename T3>
 // -----------------------------------------------------------------
 // TEMPLATE SPECIALIZATIONS
 // -----------------------------------------------------------------
+
+
+// Compare
+// -----------------------------------------------------------------
+#define SpecializeCompare(tname, type)  \
+    template [[ host_name("compare_" tname) ]]  \
+    [[kernel]] void compare(const device type* lhs           [[buffer(0)]], \
+                            const device type* rhs           [[buffer(1)]], \
+                            device uchar* result             [[buffer(2)]], \
+                            const constant size_t* lhsLayout [[buffer(3)]], \
+                            const constant size_t* rhsLayout [[buffer(4)]], \
+                            const constant size_t* dstLayout [[buffer(5)]], \
+                            constant uint& op                [[buffer(6)]], \
+                            uint index [[thread_position_in_grid]])
+
+SpecializeCompare("f32",  float);
+SpecializeCompare("f16",  half);
+SpecializeCompare("bf16", bfloat);
+SpecializeCompare("i64",  long);
+SpecializeCompare("i32",  int);
+SpecializeCompare("i16",  short);
+SpecializeCompare("i8",   char);
+SpecializeCompare("ui8",  uchar);
 
 
 // Add

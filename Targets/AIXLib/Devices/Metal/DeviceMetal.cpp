@@ -76,6 +76,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
         m_compFuncPSOUnary[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "unary_" + dtypeStr);
         m_compFuncPSOUnaryStrided[i] = createComputeFuncPSO(defaultLibrary,
                                                             isNull ? nullKernelName : "unary_strided_" + dtypeStr);
+        m_compFuncPSOCompare[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "compare_" + dtypeStr);
         m_compFuncPSOFillMin[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_" + dtypeStr);
         m_compFuncPSOFillMinStrided[i] = createComputeFuncPSO(defaultLibrary,
                                                               isNull ? nullKernelName : "fillMin_strided_" + dtypeStr);
@@ -238,6 +239,7 @@ DeviceMetal::~DeviceMetal()
         m_compFuncPSODivStrided[i]->release();
         m_compFuncPSOUnary[i]->release();
         m_compFuncPSOUnaryStrided[i]->release();
+        m_compFuncPSOCompare[i]->release();
         m_compFuncPSOFillMin[i]->release();
         m_compFuncPSOFillMinStrided[i]->release();
         m_compFuncPSOSqrt[i]->release();
@@ -407,6 +409,31 @@ void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& re
     m_fuseEngine->record(aix::fuse::OpType::Negate, a1, result);
 }
 
+void DeviceMetal::compare(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
+                          const DeviceTensorParams& result, CompareOp op)
+{
+    detail::validateComparison(lhs, rhs, result, op);
+    validateDataType(lhs.dtype);
+    if (result.size == 0)
+        return;
+    if (!isDeviceBuffer(lhs.data) || !isDeviceBuffer(rhs.data) || !isDeviceBuffer(result.data))
+        throw std::invalid_argument("DeviceMetal::compare() requires buffers on this device.");
+
+    flushPendingFusedWork();
+    const auto* pso = m_compFuncPSOCompare[static_cast<size_t>(lhs.dtype)];
+    m_compEncoder->setComputePipelineState(pso);
+    m_compEncoder->setBuffer(m_allocMap.at(lhs.data), 0, 0);
+    m_compEncoder->setBuffer(m_allocMap.at(rhs.data), 0, 1);
+    m_compEncoder->setBuffer(m_allocMap.at(result.data), 0, 2);
+    bindElementwiseLayout(*m_compEncoder, lhs, 3);
+    bindElementwiseLayout(*m_compEncoder, rhs, 4);
+    bindElementwiseLayout(*m_compEncoder, result, 5);
+    m_compEncoder->setBytes(&op, sizeof(op), 6);
+    const auto w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
+    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
+    commitBatchQueue();
+}
+
 void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
 {
     if (result.size == 0)
@@ -445,7 +472,7 @@ void DeviceMetal::executeStridedFill(const DeviceTensorParams& result, const MTL
     flushPendingFusedWork();
     m_compEncoder->setComputePipelineState(pso);
     m_compEncoder->setBuffer(m_allocMap[result.data], 0, 0);
-    bindTensorLayout(result, 1);
+    bindElementwiseLayout(*m_compEncoder, result, 1);
     if (scalar)
         m_compEncoder->setBytes(scalar, scalarBytes, 2);
     NS::UInteger w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
@@ -918,7 +945,7 @@ void DeviceMetal::contiguous(const DeviceTensorParams& src, const DeviceTensorPa
     m_compEncoder->setComputePipelineState(computePSO);
     m_compEncoder->setBuffer(bufSrc, 0, 0);
     m_compEncoder->setBuffer(bufDst, 0, 1);
-    bindTensorLayout(src, 2);
+    bindElementwiseLayout(*m_compEncoder, src, 2);
 
     // Calculate maximum thread group dimensions
     NS::UInteger w = std::min(dst.size, computePSO->maxTotalThreadsPerThreadgroup());
@@ -1752,7 +1779,7 @@ void DeviceMetal::executeDoubleArrayCmd(const DeviceTensorParams& a, const Devic
         m_compEncoder->setComputePipelineState(stridedPSO);
         m_compEncoder->setBuffer(buf, 0, 0);
         m_compEncoder->setBuffer(bufResult, 0, 1);
-        bindTensorLayout(a, 2);
+        bindElementwiseLayout(*m_compEncoder, a, 2);
         NS::UInteger w = std::min(result.size, stridedPSO->maxTotalThreadsPerThreadgroup());
         m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
     }
@@ -1789,28 +1816,9 @@ void DeviceMetal::executeTripleArrayCmd(const DeviceTensorParams& a1, const Devi
         m_compEncoder->setBuffer(buf1, 0, 0);
         m_compEncoder->setBuffer(buf2, 0, 1);
         m_compEncoder->setBuffer(bufResult, 0, 2);
-        // Elementwise dispatch needs only the flat mapping, not the original rank.
-        auto bindOperand = [&](const DeviceTensorParams& p, uint32_t slot)
-        {
-            size_t stride = 1;
-            if (!p.isContiguous)
-            {
-                if (!p.shape.empty() && p.shape.back() == p.size)
-                    stride = p.strides.back();
-                else if (std::all_of(p.strides.begin(), p.strides.end(), [](size_t s) { return s == 0; }))
-                    stride = 0;
-                else
-                {
-                    bindTensorLayout(p, slot);
-                    return;
-                }
-            }
-            const size_t flat[] = {p.offset, 1, p.size, stride};
-            m_compEncoder->setBytes(flat, sizeof(flat), slot);
-        };
-        bindOperand(a1, 3);
-        bindOperand(a2, 4);
-        bindOperand(result, 5);
+        bindElementwiseLayout(*m_compEncoder, a1, 3);
+        bindElementwiseLayout(*m_compEncoder, a2, 4);
+        bindElementwiseLayout(*m_compEncoder, result, 5);
         NS::UInteger w = std::min(result.size, stridedPSO->maxTotalThreadsPerThreadgroup());
         m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
     }

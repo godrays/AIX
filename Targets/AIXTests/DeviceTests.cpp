@@ -2508,6 +2508,137 @@ TEST_CASE("DeviceMetal concurrent slice ranges preserve disjoint and overlapping
     }
 }
 
+static void forSelectionDevices(auto test)
+{
+    SUBCASE("Ref")
+    {
+        DeviceRef ref;
+        test(&ref);
+    }
+#if defined(__APPLE__) && defined(__arm64__)
+    SUBCASE("Metal")
+    {
+        metal::DeviceMetal gpu;
+        test(&gpu);
+    }
+#endif
+}
+
+TEST_CASE("Device - comparison masks for every dtype, broadcasts, layouts and partial writes")
+{
+    forSelectionDevices([](Device* d)
+    {
+        for (size_t t = 0; t < DataTypeCount; ++t)
+        {
+            CAPTURE(t);
+            const auto dtype = static_cast<DataType>(t);
+            if (d->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
+            {
+                const TensorValue unsupported(Shape{2}, d, dtype);
+                CHECK_THROWS_AS(static_cast<void>(unsupported == unsupported), std::invalid_argument);
+                continue;
+            }
+            const TensorValue base({9.f, 1.f, 2.f, 9.f, 3.f, 0.f, 9.f, 2.f, 4.f}, {3, 3}, d, dtype);
+            const auto x = base.slice(1, 1, 3).transpose(0, 1);
+            const TensorValue y({2.f, 3.f}, {2, 1}, d, dtype);
+            const std::array masks{x == y, x != y, x<y, x <= y, x> y, x >= y};
+            TensorValue guards(73.f, {2, 7}, d, DataType::kUInt8);
+            const auto dst = guards.slice(1, 1, 7, 2);
+            d->compare(x.deviceParams(), y.broadcastTo(x.shape()).deviceParams(), dst.deviceParams(), CompareOp::kLess);
+            d->synchronize();
+            constexpr int inputs[]{1, 3, 2, 2, 0, 4};
+            for (const auto& mask : masks)
+            {
+                REQUIRE(mask.shape() == Shape{2, 3});
+                REQUIRE(mask.dataType() == DataType::kUInt8);
+                CHECK(mask.device() == d);
+                CHECK(mask.storage() != base.storage());
+            }
+            for (size_t i = 0; i < 6; ++i)
+            {
+                const int a = inputs[i], b = i < 3 ? 2 : 3;
+                const bool expected[]{a == b, a != b, a<b, a <= b, a> b, a >= b};
+                for (size_t op = 0; op < masks.size(); ++op)
+                {
+                    CAPTURE(op);
+                    CHECK(masks[op].data<uint8_t>()[i] == static_cast<uint8_t>(expected[op]));
+                }
+                CHECK(guards.data<uint8_t>()[i / 3 * 7 + 2 * (i % 3) + 1] == static_cast<uint8_t>(a < b));
+            }
+            for (size_t i = 0; i < guards.size(); ++i)
+                if ((i % 7) % 2 == 0)
+                    CHECK(guards.data<uint8_t>()[i] == 73);
+        }
+    });
+}
+
+TEST_CASE("Device - comparison scalar precision, IEEE predicates and invalid descriptors")
+{
+    forSelectionDevices([](Device* d)
+    {
+        constexpr int64_t n = (int64_t{1} << 54) + 1;
+        const int64_t values[]{n - 1, n, n + 1, INT64_MIN, INT64_MAX};
+        const Tensor x(values, 5, DataType::kInt64, {5}, device(d).dtype(DataType::kInt64).requireGrad(true));
+        const std::array masks{x == n, x != n, x<n, x <= n, x> n, x >= n, n == x, n != x, n<x, n <= x, n> x, n >= x};
+        const auto lo = x == INT64_MIN;
+        const auto hi = INT64_MAX == x;
+        d->synchronize();
+        for (size_t i = 0; i < 5; ++i)
+        {
+            const auto a = values[i];
+            const bool expected[]{a == n, a != n, a<n, a <= n, a> n, a >= n, n == a, n != a, n<a, n <= a, n> a, n >= a};
+            for (size_t op = 0; op < masks.size(); ++op)
+            {
+                CAPTURE(op);
+                REQUIRE(masks[op].dataType() == DataType::kUInt8);
+                CHECK_FALSE(masks[op].isRequireGrad());
+                CHECK(detail::GradAccess::node(masks[op])->m_inputs.empty());
+                CHECK(masks[op].value().data<uint8_t>()[i] == static_cast<uint8_t>(expected[op]));
+            }
+            CHECK(lo.value().data<uint8_t>()[i] == (i == 3));
+            CHECK(hi.value().data<uint8_t>()[i] == (i == 4));
+        }
+
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        const float inf = std::numeric_limits<float>::infinity();
+        for (auto dtype : {DataType::kFloat64, DataType::kFloat32, DataType::kFloat16, DataType::kBFloat16})
+        {
+            if (d->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
+                continue;
+            CAPTURE(static_cast<int>(dtype));
+            const float data[]{nan, -inf, -0.f, 0.f, inf};
+            const TensorValue a(data, 5, DataType::kFloat32, {5}, d, dtype);
+            const std::array tests{a == a, a != a, a < 0, a <= 0, 0 < a, 0 <= a};
+            d->synchronize();
+            for (size_t i = 0; i < 5; ++i)
+            {
+                const auto v = data[i];
+                const bool expected[]{!std::isnan(v), std::isnan(v), v < 0, v <= 0, 0 < v, 0 <= v};
+                for (size_t op = 0; op < tests.size(); ++op)
+                    CHECK(tests[op].data<uint8_t>()[i] == static_cast<uint8_t>(expected[op]));
+            }
+        }
+        const auto input = x.value().deviceParams();
+        const auto output = hi.value().deviceParams();
+        CHECK_THROWS_AS(d->compare(input, input, input, CompareOp::kLess), std::invalid_argument);
+        CHECK_THROWS_AS(d->compare(input, output, output, CompareOp::kLess), std::invalid_argument);
+        CHECK_THROWS_AS(d->compare(input, input, output, static_cast<CompareOp>(99)), std::invalid_argument);
+        const auto a = tensor({-2.f, 2.f}, {2, 1}, device(d).dtype(DataType::kInt16));
+        const auto b = tensor({1.f, 2.f, 3.f}, {1, 3}, device(d).dtype(DataType::kUInt8));
+        const auto promoted = a < b;
+        REQUIRE(promoted.shape() == Shape{2, 3});
+        d->synchronize();
+        constexpr uint8_t expected[]{1, 1, 1, 0, 0, 1};
+        for (size_t i = 0; i < 6; ++i)
+            CHECK(promoted.value().data<uint8_t>()[i] == expected[i]);
+        const auto empty = a == Tensor(Shape{0, 2, 1}, device(d));
+        CHECK(empty.shape() == Shape{0, 2, 1});
+        DeviceRef other;
+        CHECK_THROWS_AS(static_cast<void>(a == ones({2}, device(&other))), std::invalid_argument);
+        CHECK_THROWS_AS(static_cast<void>(a > ones({3, 1}, device(d))), std::invalid_argument);
+    });
+}
+
 TEST_CASE("Device - binary and fill writes respect destination offsets and strides")
 {
     DeviceRef reference;
