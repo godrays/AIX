@@ -63,8 +63,8 @@ enum class DataType : size_t
 
 constexpr size_t DataTypeCount = 9;
 
-// Primary template (default case)
-template <typename T> constexpr DataType getDataType();
+// Only types with an AIX storage representation can be passed to a device.
+template <typename T> constexpr DataType getDataType() = delete;
 template <> constexpr DataType getDataType<double>()     { return DataType::kFloat64;  }
 template <> constexpr DataType getDataType<float>()      { return DataType::kFloat32;  }
 template <> constexpr DataType getDataType<float16_t>()  { return DataType::kFloat16;  }
@@ -259,11 +259,12 @@ namespace detail
 {
 
 template <typename T>
-concept Scalar = std::integral<T> || std::same_as<T, float> || std::same_as<T, double> || std::same_as<T, float16_t> ||
-                 std::same_as<T, bfloat16_t>;
-
-template <typename T>
 concept TensorOperand = std::same_as<T, Tensor> || std::same_as<T, TensorValue>;
+
+template <typename L, typename R>
+concept CompatibleOperands = (TensorOperand<L> && std::same_as<L, R>) ||
+                             (TensorOperand<L> && requires { getDataType<R>(); }) ||
+                             (TensorOperand<R> && requires { getDataType<L>(); });
 
 inline void validateComparison(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
                                const DeviceTensorParams& result, CompareOp op)
@@ -296,8 +297,7 @@ inline TensorValue iota(size_t length, int64_t start, Device* device);
 
 } // namespace detail
 
-template <detail::TensorOperand T, typename L, typename R>
-    requires(std::same_as<T, L> || detail::Scalar<L>) && (std::same_as<T, R> || detail::Scalar<R>)
+template <detail::TensorOperand T, detail::CompatibleOperands<T> L, detail::CompatibleOperands<T> R>
 T where(const T& condition, const L& trueValue, const R& falseValue);
 
 // TODO: Global parameters needs to move to a global context.
@@ -408,15 +408,11 @@ public:
     }
 
     // Constructor
-    TensorValue(float value, Shape shape, Device* device, DataType dType = DataType::kFloat32)
-        : m_dType(dType), m_shape(std::move(shape)), m_device(device)
+    template <typename T>
+    TensorValue(T value, Shape shape, Device* device, DataType dType = DataType::kFloat32)
+        : TensorValue(std::move(shape), device, dType)
     {
-        m_size = std::accumulate(m_shape.begin(), m_shape.end(), static_cast<size_t>(1), std::multiplies<>());
-        // Each tensor array must use device specific memory allocator.
-        m_storage = std::make_shared<TensorStorage>(device, m_size, dType);
-        m_strides = computeStrides();
-        // initialize data.
-        device->fill(&value, DataType::kFloat32, deviceParams());
+        fill(value);
     }
 
     // Constructor
@@ -440,14 +436,10 @@ public:
     }
 
     // Constructor
-    TensorValue(float value, Device* device, DataType dType = DataType::kFloat32)
-        : m_dType(dType), m_shape{}, m_device(device)
+    template <typename T>
+    TensorValue(T value, Device* device, DataType dType = DataType::kFloat32)
+        : TensorValue(value, Shape{}, device, dType)
     {
-        // Each tensor array must use device specific memory allocator.
-        m_size = 1;
-        m_storage = std::make_shared<TensorStorage>(device, m_size, dType);
-        m_strides = computeStrides();
-        device->fill(&value, DataType::kFloat32, deviceParams());
     }
 
     // Destructor
@@ -931,9 +923,9 @@ public:
         return TensorValue{scalar, tensor.shape(), tensor.device(), promotedDType} / tensor;
     }
 
-    void fill(float value) const
+    template <typename T> void fill(T value) const
     {
-        m_device->fill(&value, DataType::kFloat32, deviceParams());
+        m_device->fill(&value, getDataType<T>(), deviceParams());
     }
 
     TensorValue sum() const
@@ -1659,7 +1651,7 @@ private:
         const auto row = detail::iota(rows, rowStart, m_device).reshape({rows, 1});
         const auto col = detail::iota(cols, colStart, m_device).reshape({1, cols});
         const auto mask = col.compare(row, op);
-        return where(mask, *this, TensorValue(0.f, {}, m_device, m_dType));
+        return where(mask, *this, TensorValue(0.f, m_device, m_dType));
     }
 
     template <typename T> inline TensorValue arithmeticOpFunc(const T& func, const TensorValue& other) const
@@ -2258,7 +2250,7 @@ public:
     }
 
     // Constructor.
-    explicit Tensor(float value, const Shape& shape, const TensorOptions& opt = {})
+    template <typename T> explicit Tensor(T value, const Shape& shape, const TensorOptions& opt = {})
     {
         // Create a new Tensor Graph Node.
         m_data = std::make_shared<TensorNode>(TensorValue{value, shape, opt.m_device, opt.m_dtype}, opt.m_requireGrad);
@@ -3179,36 +3171,6 @@ struct GradAccess
     }
 };
 
-// Map C++ integer literals (including long on LP64) to an exact AIX scalar type.
-template <Scalar T> auto scalarValue(T value)
-{
-    if constexpr (!std::integral<T>)
-        return value;
-    else if constexpr (sizeof(T) == 1 && std::is_unsigned_v<T>)
-        return static_cast<uint8_t>(value);
-    else if constexpr (sizeof(T) == 1)
-        return static_cast<int8_t>(value);
-    else if constexpr (sizeof(T) == 2 && std::is_signed_v<T>)
-        return static_cast<int16_t>(value);
-    else if constexpr (sizeof(T) < 4 || (sizeof(T) == 4 && std::is_signed_v<T>))
-        return static_cast<int32_t>(value);
-    else
-    {
-        if constexpr (std::is_unsigned_v<T>)
-            if (value > static_cast<uint64_t>(INT64_MAX))
-                throw std::out_of_range("Scalar exceeds the Int64 range.");
-        return static_cast<int64_t>(value);
-    }
-}
-
-template <Scalar T> TensorValue scalarOperand(T value, Device* device, DataType dtype)
-{
-    const auto scalar = scalarValue(value);
-    TensorValue result(Shape{}, device, dtype);
-    device->fill(&scalar, getDataType<decltype(scalarValue(value))>(), result.deviceParams());
-    return result;
-}
-
 inline const TensorValue& operandValue(const Tensor& tensor)
 {
     if (!tensor.isDefined())
@@ -3223,32 +3185,21 @@ inline const TensorValue& operandValue(const TensorValue& value)
     return value;
 }
 
-template <typename T> DataType operandType(const T& operand)
-{
-    if constexpr (Scalar<T>)
-        return getDataType<decltype(scalarValue(operand))>();
-    else
-        return operandValue(operand).dataType();
-}
-
-template <typename L, typename R>
-concept ComparisonOperands = (TensorOperand<L> && (std::same_as<L, R> || Scalar<R>)) || (Scalar<L> && TensorOperand<R>);
-
 template <typename L, typename R> auto compare(const L& lhs, const R& rhs, CompareOp op)
 {
     auto mask = [&]
     {
-        if constexpr (Scalar<L>)
+        if constexpr (!TensorOperand<L>)
         {
             const auto& b = operandValue(rhs);
-            const auto dtype = promoteDataType(operandType(lhs), b.dataType());
-            return scalarOperand(lhs, b.device(), dtype).compare(b, op);
+            const auto dtype = promoteDataType(getDataType<L>(), b.dataType());
+            return TensorValue(lhs, b.device(), dtype).compare(b, op);
         }
-        else if constexpr (Scalar<R>)
+        else if constexpr (!TensorOperand<R>)
         {
             const auto& a = operandValue(lhs);
-            const auto dtype = promoteDataType(a.dataType(), operandType(rhs));
-            return a.compare(scalarOperand(rhs, a.device(), dtype), op);
+            const auto dtype = promoteDataType(a.dataType(), getDataType<R>());
+            return a.compare(TensorValue(rhs, a.device(), dtype), op);
         }
         else
             return operandValue(lhs).compare(operandValue(rhs), op);
@@ -3261,50 +3212,37 @@ template <typename L, typename R> auto compare(const L& lhs, const R& rhs, Compa
 
 } // namespace detail
 
-template <typename L, typename R>
-    requires detail::ComparisonOperands<L, R>
-auto operator==(const L& lhs, const R& rhs)
+template <typename L, detail::CompatibleOperands<L> R> auto operator==(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kEqual);
 }
 
-template <typename L, typename R>
-    requires detail::ComparisonOperands<L, R>
-auto operator!=(const L& lhs, const R& rhs)
+template <typename L, detail::CompatibleOperands<L> R> auto operator!=(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kNotEqual);
 }
 
-template <typename L, typename R>
-    requires detail::ComparisonOperands<L, R>
-auto operator<(const L& lhs, const R& rhs)
+template <typename L, detail::CompatibleOperands<L> R> auto operator<(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kLess);
 }
 
-template <typename L, typename R>
-    requires detail::ComparisonOperands<L, R>
-auto operator<=(const L& lhs, const R& rhs)
+template <typename L, detail::CompatibleOperands<L> R> auto operator<=(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kLessEqual);
 }
 
-template <typename L, typename R>
-    requires detail::ComparisonOperands<L, R>
-auto operator>(const L& lhs, const R& rhs)
+template <typename L, detail::CompatibleOperands<L> R> auto operator>(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kGreater);
 }
 
-template <typename L, typename R>
-    requires detail::ComparisonOperands<L, R>
-auto operator>=(const L& lhs, const R& rhs)
+template <typename L, detail::CompatibleOperands<L> R> auto operator>=(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kGreaterEqual);
 }
 
-template <detail::TensorOperand T, typename L, typename R>
-    requires(std::same_as<T, L> || detail::Scalar<L>) && (std::same_as<T, R> || detail::Scalar<R>)
+template <detail::TensorOperand T, detail::CompatibleOperands<T> L, detail::CompatibleOperands<T> R>
 T where(const T& condition, const L& trueValue, const R& falseValue)
 {
     const auto& mask = detail::operandValue(condition);
@@ -3315,29 +3253,33 @@ T where(const T& condition, const L& trueValue, const R& falseValue)
     auto shape = mask.shape();
     auto include = [&]<typename V>(const V& branch)
     {
-        if constexpr (std::same_as<T, V>)
+        if constexpr (detail::TensorOperand<V>)
         {
-            if (detail::operandValue(branch).device() != mask.device())
+            const auto& value = detail::operandValue(branch);
+            if (value.device() != mask.device())
                 throw std::invalid_argument("where() requires all tensors on the same device.");
-            if (branch.shape() != shape)
-                shape = TensorValue::broadcastShapes(shape, branch.shape());
+            if (value.shape() != shape)
+                shape = TensorValue::broadcastShapes(shape, value.shape());
+            return value.dataType();
         }
+        else
+            return getDataType<V>();
     };
-    include(trueValue);
-    include(falseValue);
-    const auto dtype = promoteDataType(detail::operandType(trueValue), detail::operandType(falseValue));
+    const auto trueType = include(trueValue);
+    const auto falseType = include(falseValue);
+    const auto dtype = promoteDataType(trueType, falseType);
     auto normalize = [&]<typename V>(const V& branch) -> T
     {
-        if constexpr (detail::Scalar<V>)
+        if constexpr (detail::TensorOperand<V>)
+            return branch.to(dtype).broadcastTo(shape);
+        else
         {
-            auto value = detail::scalarOperand(branch, mask.device(), dtype).broadcastTo(shape);
+            auto value = TensorValue(branch, mask.device(), dtype).broadcastTo(shape);
             if constexpr (std::same_as<T, Tensor>)
                 return detail::GradAccess::wrap(std::move(value), false, detail::GradOp::kLeaf);
             else
                 return value;
         }
-        else
-            return branch.to(dtype).broadcastTo(shape);
     };
     const auto lhs = normalize(trueValue);
     const auto rhs = normalize(falseValue);
@@ -3368,7 +3310,7 @@ auto customOp(std::initializer_list<Tensor> inputs, Forward&& forward, Backward&
     return Tensor::customOp(inputs, std::forward<Forward>(forward), std::forward<Backward>(backward));
 }
 
-inline Tensor tensor(float value, const TensorOptions& opt = {})
+template <typename T> inline Tensor tensor(T value, const TensorOptions& opt = {})
 {
     return Tensor{value, Shape{}, opt};
 }

@@ -13,12 +13,15 @@
 // External includes
 #include <doctest/doctest.h>
 // System includes
+#include <concepts>
+#include <functional>
 #include <sstream>
 
 using namespace aix;
 
 TEST_CASE("Tensor - comparison operators promote values and detach the mask")
 {
+    static_assert(!std::invocable<std::greater<>, Tensor, uint64_t>);
     const auto x = tensor({16777216.f, 3.f}, {2, 1}, requireGrad(true));
     const auto y = tensor({16777217., 3., 1.}, {1, 3}, dtype(DataType::kFloat64));
     const auto mask = x < y;
@@ -33,7 +36,6 @@ TEST_CASE("Tensor - comparison operators promote values and detach the mask")
     CHECK(empty.shape() == Shape{0, 2, 3});
     CHECK_THROWS_AS(static_cast<void>(x != ones({3, 1})), std::invalid_argument);
     CHECK_THROWS_AS(static_cast<void>(Tensor{} > x), std::invalid_argument);
-    CHECK_THROWS_AS(static_cast<void>(x > UINT64_MAX), std::out_of_range);
     DeviceRef other;
     CHECK_THROWS_AS(static_cast<void>(x == ones({2, 1}, device(&other))), std::invalid_argument);
 }
@@ -42,6 +44,9 @@ TEST_CASE("Tensor - where scalar branches, examples and invalid inputs")
 {
     const auto x = tensor({-2.f, 0.f, 4.f});
     const auto mask = x > 0;
+    const auto scalar = tensor(2.f, requireGrad(true));
+    const auto selected = where(mask, 0, scalar);
+    CHECK(grad(selected, scalar, onesLike(selected)).value().item<float>() == 2.f);
     CheckVectorApproxValues(aix::where(mask, x, 0), tensor({0.f, 0.f, 4.f}));
     CheckVectorApproxValues(aix::where(x >= 0, x, -x), tensor({2.f, 0.f, 4.f}));
     CheckVectorApproxValues(aix::where(mask, -1e10f, x), tensor({-2.f, 0.f, -1e10f}));

@@ -334,54 +334,18 @@ template <typename T> static T clampFloatToIntegral(long double value)
 
 template <typename DstType> DstType convertDecodedScalar(const DecodedScalar& decoded)
 {
-    constexpr bool isFloatLikeDst = std::is_floating_point_v<DstType> || std::is_same_v<DstType, aix::float16_t> ||
-                                    std::is_same_v<DstType, aix::bfloat16_t>;
-
-    if constexpr (isFloatLikeDst)
+    switch (decoded.kind)
     {
-        switch (decoded.kind)
-        {
-            case ScalarKind::kFloat:
+        case ScalarKind::kFloat:
+            if constexpr (std::is_integral_v<DstType>)
+                return clampFloatToIntegral<DstType>(decoded.floatValue);
+            else
                 return static_cast<DstType>(decoded.floatValue);
-            case ScalarKind::kSigned:
-                return static_cast<DstType>(decoded.signedValue);
-            case ScalarKind::kUnsigned:
-                return static_cast<DstType>(decoded.unsignedValue);
-        }
+        case ScalarKind::kSigned:
+            return static_cast<DstType>(decoded.signedValue);
+        case ScalarKind::kUnsigned:
+            return static_cast<DstType>(decoded.unsignedValue);
     }
-    else if constexpr (std::is_signed_v<DstType>)
-    {
-        switch (decoded.kind)
-        {
-            case ScalarKind::kFloat:
-                return clampFloatToIntegral<DstType>(decoded.floatValue);
-            case ScalarKind::kSigned:
-                return static_cast<DstType>(std::clamp(decoded.signedValue,
-                                                       static_cast<int64_t>(std::numeric_limits<DstType>::lowest()),
-                                                       static_cast<int64_t>(std::numeric_limits<DstType>::max())));
-            case ScalarKind::kUnsigned:
-                return decoded.unsignedValue > static_cast<uint64_t>(std::numeric_limits<DstType>::max())
-                           ? std::numeric_limits<DstType>::max()
-                           : static_cast<DstType>(decoded.unsignedValue);
-        }
-    }
-    else
-    {
-        switch (decoded.kind)
-        {
-            case ScalarKind::kFloat:
-                return clampFloatToIntegral<DstType>(decoded.floatValue);
-            case ScalarKind::kSigned:
-                return decoded.signedValue < 0
-                           ? 0
-                           : static_cast<DstType>(std::min<uint64_t>(static_cast<uint64_t>(decoded.signedValue),
-                                                                     std::numeric_limits<DstType>::max()));
-            case ScalarKind::kUnsigned:
-                return static_cast<DstType>(std::min<uint64_t>(decoded.unsignedValue,
-                                                               std::numeric_limits<DstType>::max()));
-        }
-    }
-
     return DstType{};
 }
 

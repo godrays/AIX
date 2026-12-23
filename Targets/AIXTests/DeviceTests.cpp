@@ -2656,6 +2656,52 @@ TEST_CASE("Device - comparison masks for every dtype, broadcasts, layouts and pa
     });
 }
 
+TEST_CASE("Device - typed fill preserves Int64 values in constructors and strided views")
+{
+    forSelectionDevices([](Device* d)
+    {
+        constexpr int64_t n = (int64_t{1} << 54) + 1;
+        const auto options = device(d).dtype(DataType::kInt64);
+        const auto scalar = tensor(n, options);
+        const Tensor values(n, {5}, options);
+        values.value().slice(0, 1, 5, 2).fill(-n);
+        const TensorValue existing(Shape{}, d, DataType::kInt64);
+        existing.fill(n);
+        d->synchronize();
+
+        CHECK(scalar.value().item<int64_t>() == n);
+        CHECK(existing.item<int64_t>() == n);
+        for (size_t i = 0; i < 5; ++i)
+            CHECK(values.value().data<int64_t>()[i] == (i % 2 ? -n : n));
+    });
+}
+
+TEST_CASE("Device - rank-zero tensors preserve integer precision and broadcast with singletons")
+{
+    forSelectionDevices([](Device* d)
+    {
+        const TensorValue scalar(int64_t{16777217}, d, DataType::kInt32);
+        const TensorValue singleton({1}, d, DataType::kInt32);
+        singleton.fill(0);
+        const auto mask = scalar == 16777217;
+        const auto selected = where(mask, scalar, singleton);
+        const auto empty = where(mask, scalar, TensorValue({0}, d, DataType::kInt32));
+        const auto mixed = where(mask, uint8_t{255}, int8_t{-1});
+        d->synchronize();
+
+        CHECK(scalar.shape().empty());
+        CHECK(scalar.size() == 1);
+        CHECK(scalar.item<int32_t>() == 16777217);
+        CHECK(mask.item<uint8_t>() == 1);
+        REQUIRE(selected.shape() == Shape{1});
+        CHECK(selected.data<int32_t>()[0] == 16777217);
+        CHECK(empty.shape() == Shape{0});
+        CHECK(empty.size() == 0);
+        REQUIRE(mixed.dataType() == DataType::kInt16);
+        CHECK(mixed.item<int16_t>() == 255);
+    });
+}
+
 TEST_CASE("Device - comparison scalar precision, IEEE predicates and invalid descriptors")
 {
     forSelectionDevices([](Device* d)
@@ -3203,6 +3249,8 @@ TEST_CASE("DeviceMetal fusion flushes valid work after a rejected Float64 fill")
 
     const double scalar = 2.0;
     TensorValue unsupported(Shape{}, &device, DataType::kFloat64);
+    CHECK_THROWS_AS(TensorValue(scalar, &device), std::invalid_argument);
+    CHECK_THROWS_AS(value.fill(scalar), std::invalid_argument);
     CHECK_THROWS_AS(TensorValue(2.f, &device, DataType::kFloat64), std::invalid_argument);
     CHECK_THROWS_AS(device.fill(&scalar, DataType::kFloat64, value.deviceParams()), std::invalid_argument);
     CHECK_THROWS_AS(device.fillMin(unsupported.deviceParams()), std::invalid_argument);
@@ -3357,6 +3405,27 @@ TEST_CASE("DeviceMetal fusion comparison and where dispatches, live masks and sc
     const auto changed = where(x >= 2, x, -1);
     check(changed, tensor({-1.f, -1.f, 2.f, 4.f}), 1);
     CHECK(d.fuseKernelCacheStats().second == misses + 1);
+}
+
+TEST_CASE("DeviceMetal fusion converts scalar fills like standalone fills")
+{
+    FusionTestDevice d;
+    const TensorValue x({0.f, 1.f}, {2}, &d);
+    auto check = [&]<typename T>(auto source, T expected)
+    {
+        const TensorValue standalone(source, &d, getDataType<T>());
+        d.synchronize();
+        const auto result = where(x > 0, TensorValue(source, &d, getDataType<T>()), T{});
+        d.flushPendingFusedWork();
+        REQUIRE(d.pendingDispatches() == 1);
+        d.synchronize();
+        CHECK(standalone.item<T>() == expected);
+        CHECK(result.template data<T>()[1] == expected);
+    };
+    check(300, int8_t{44});
+    check(-1, uint8_t{255});
+    check(uint8_t{255}, int8_t{-1});
+    check(300.f, int8_t{127});
 }
 
 TEST_CASE("DeviceMetal fusion keeps Int64 predicates exact with every selected dtype")
