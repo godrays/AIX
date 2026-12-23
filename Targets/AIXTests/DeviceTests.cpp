@@ -23,6 +23,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <locale>
@@ -254,6 +255,20 @@ TEST_CASE("FuseEngine requires maxBufferSlots in config")
     DOCTEST_CHECK_NOTHROW(aix::fuse::FuseEngine(validConfig, callbacks));
 }
 
+TEST_CASE("FuseEngine rejects records exceeding the operand capacity before planning")
+{
+    using namespace aix::fuse;
+    FuseCallbacks callbacks;
+    callbacks.emitFused = [](const FusedSubgraphDescriptor&) { return false; };
+    callbacks.emitSingle = [](const OpRecord&) { FAIL("Invalid record reached fallback"); };
+    callbacks.finishFlush = [] {};
+    FuseEngine engine(FuseConfig{.maxBufferSlots = 31}, callbacks);
+    OpRecord op(OpType::Where, DeviceTensorParams{});
+    op.inputCount = 4;
+    CHECK_THROWS_AS(engine.record(std::move(op)), std::invalid_argument);
+    engine.flush();
+}
+
 TEST_CASE("FuseEngine emits non-contiguous fallback ops once when strided fusion is disabled")
 {
     std::vector<aix::fuse::OpType> emittedOps;
@@ -337,6 +352,75 @@ TEST_CASE("FuseEngine replays a declined group with its fill before a transposed
     CHECK(stats.fillsAbsorbed == 0);
     CHECK(stats.fallbackOps == 3);
     CHECK(stats.dispatchesSaved == 1);
+}
+
+TEST_CASE("FuseEngine resolves a third scalar once and restores it for a later single read")
+{
+    using namespace aix::fuse;
+    DeviceRef device;
+    const Shape shape{4};
+    const TensorValue src(shape, &device), dst(shape, &device), scalar(Shape{}, &device);
+    const TensorValue mask(shape, &device, DataType::kUInt8);
+    std::vector<OpType> singles;
+    std::vector<float> restored;
+    std::vector<FusedSubgraphDescriptor> groups;
+    FuseCallbacks callbacks;
+    callbacks.emitFused = [&](const FusedSubgraphDescriptor& desc)
+    {
+        groups.push_back(desc);
+        return true;
+    };
+    callbacks.emitSingle = [&](const OpRecord& op)
+    {
+        singles.push_back(op.type);
+        if (op.type == OpType::Fill)
+        {
+            REQUIRE(op.scalarData.size() == sizeof(float));
+            std::memcpy(&restored.emplace_back(), op.scalarData.data(), sizeof(float));
+        }
+    };
+    callbacks.finishFlush = [] {};
+    FuseConfig config;
+    config.maxBufferSlots = 3; // One external input, one output, one scalar block.
+    FuseEngine engine(config, callbacks);
+    const float value = 4.f;
+    const auto broadcast = scalar.broadcastTo(shape).deviceParams();
+    engine.recordFill(&value, DataType::kFloat32, scalar.deviceParams());
+    engine.record({CompareOp::kLess, src.deviceParams(), src.deviceParams(), mask.deviceParams()});
+    engine.record({OpType::Where, mask.deviceParams(), src.deviceParams(), broadcast, dst.deviceParams()});
+    engine.flush();
+    REQUIRE(groups.size() == 1);
+    REQUIRE(groups[0].ops.size() == 2);
+    CHECK(groups[0].ops[1].inputs[0].index == 1);
+    CHECK(groups[0].ops[1].inputs[2].scalarOffset == 0);
+    CHECK(groups[0].scalarData.size() == sizeof(float));
+    CHECK(singles.empty());
+
+    engine.record({OpType::Where, mask.deviceParams(), src.deviceParams(), broadcast, dst.deviceParams()});
+    engine.flush();
+    engine.record({OpType::Where, mask.deviceParams(), src.deviceParams(), broadcast, dst.deviceParams()});
+    engine.flush();
+    CHECK(singles == std::vector<OpType>{OpType::Fill, OpType::Where, OpType::Where});
+    engine.record(OpType::Negate, src.deviceParams(), dst.deviceParams());
+    engine.record(OpType::Negate, dst.deviceParams(), src.deviceParams());
+    engine.flush();
+    CHECK(groups.size() == 1);
+    CHECK(singles.size() == 5);
+
+    // A new fill to the same allocation supersedes the previously restored scalar.
+    const float replacement = -3.f;
+    engine.recordFill(&replacement, DataType::kFloat32, scalar.deviceParams());
+    engine.record({CompareOp::kLess, src.deviceParams(), src.deviceParams(), mask.deviceParams()});
+    engine.record({OpType::Where, mask.deviceParams(), src.deviceParams(), broadcast, dst.deviceParams()});
+    engine.flush();
+    REQUIRE(groups.size() == 2);
+    CHECK(singles.size() == 5);
+    engine.record({OpType::Where, mask.deviceParams(), src.deviceParams(), broadcast, dst.deviceParams()});
+    engine.flush();
+    REQUIRE(singles.size() == 7);
+    CHECK(singles[5] == OpType::Fill);
+    CHECK(singles[6] == OpType::Where);
+    CHECK(restored == std::vector<float>{value, replacement});
 }
 
 bool testSub(Device* testDevice, size_t n)
@@ -3099,17 +3183,43 @@ TEST_CASE("DeviceMetal fusion recovers from a partial flush without repeating an
 namespace
 {
 
+struct FusionTrace
+{
+    std::vector<fuse::FusedSubgraphDescriptor> groups;
+    std::vector<fuse::OpType> singles;
+    bool decline{false};
+    bool failAfterEncoding{false};
+};
+
 class FusionTestDevice : public metal::DeviceMetal
 {
 public:
-    FusionTestDevice()
+    explicit FusionTestDevice(FusionTrace* trace = nullptr, bool enabled = true, size_t maxSlots = 31)
     {
-        // Enable diagnostics with the backend's normal configuration and dispatch callbacks.
         auto config = m_fuseEngine->config();
         config.diagnostics = true;
+        config.elementwiseFusion = enabled;
+        config.maxBufferSlots = maxSlots;
         fuse::FuseCallbacks callbacks;
-        callbacks.emitFused = std::bind_front(&FusionTestDevice::emitFused, this);
-        callbacks.emitSingle = std::bind_front(&FusionTestDevice::emitSingle, this);
+        callbacks.emitFused = [this, trace](const fuse::FusedSubgraphDescriptor& desc)
+        {
+            if (trace)
+            {
+                trace->groups.push_back(desc);
+                if (trace->decline)
+                    return false;
+            }
+            const bool encoded = emitFused(desc);
+            if (encoded && trace && trace->failAfterEncoding)
+                throw std::runtime_error("Test failure after encoding");
+            return encoded;
+        };
+        callbacks.emitSingle = [this, trace](const fuse::OpRecord& op)
+        {
+            if (trace)
+                trace->singles.push_back(op.type);
+            emitSingle(op);
+        };
         callbacks.finishFlush = std::bind_front(&FusionTestDevice::finishFlush, this);
         callbacks.getKernelCacheStats = std::bind_front(&FusionTestDevice::getKernelCacheStats, this);
         m_fuseEngine = std::make_unique<fuse::FuseEngine>(config, std::move(callbacks));
@@ -3127,6 +3237,422 @@ public:
 };
 
 } // anonymous namespace
+
+TEST_CASE("DeviceMetal fusion comparison and where dispatches, live masks and scalar cache")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    FusionTestDevice d(&trace);
+    const auto x = tensor({-3.f, 0.f, 2.f, 4.f}, device(&d));
+    const auto y = tensor({4.f, -1.f, 2.f, 3.f}, device(&d));
+    const auto a = tensor({1.f, 2.f, 3.f, 4.f}, device(&d));
+    const auto b = tensor({5.f, 6.f, 7.f, 8.f}, device(&d));
+    d.synchronize();
+    trace = {};
+    const auto mask = x > y;
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() == 1);
+    CHECK(trace.singles == std::vector<OpType>{OpType::Compare});
+    d.synchronize();
+    const auto plain = where(mask, a, b);
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() == 1);
+    CHECK(trace.singles == std::vector<OpType>{OpType::Compare, OpType::Where});
+    CheckVectorApproxValues(plain, tensor({5.f, 2.f, 7.f, 4.f}));
+
+    auto check = [&](const Tensor& output, const Tensor& expected, size_t outputs)
+    {
+        d.flushPendingFusedWork();
+        CHECK(d.pendingDispatches() == 1);
+        CHECK(d.diagnostics().fallbackOps == 0);
+        REQUIRE(trace.groups.size() == 1);
+        const auto& group = trace.groups.front();
+        REQUIRE(group.ops.size() == 2);
+        CHECK(group.ops[0].type == OpType::Compare);
+        CHECK(group.ops[0].dtype == DataType::kUInt8);
+        CHECK(group.ops[1].type == OpType::Where);
+        CHECK(group.ops[1].inputCount == 3);
+        REQUIRE(group.outputBuffers.size() == outputs);
+        CHECK(group.outputBuffers.back().data == output.value().data());
+        CheckVectorApproxValues(output, expected);
+        trace = {};
+    };
+    const auto expected = tensor({5.f, 2.f, 7.f, 4.f});
+    const auto pair = where(x > y, a, b);
+    check(pair, expected, 1);
+    const auto live = x > y;
+    const auto selected = where(live, a, b);
+    check(selected, expected, 2);
+    constexpr uint8_t wanted[]{0, 1, 0, 1};
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(live.value().data<uint8_t>()[i] == wanted[i]);
+    const auto tracked = tensor({1.f, 2.f, 3.f, 4.f}, device(&d).requireGrad(true));
+    d.synchronize();
+    const auto saved = where(x > y, tracked, b);
+    check(saved, expected, 2);
+    CheckVectorApproxValues(grad(saved, tracked, a), tensor({0.f, 2.f, 0.f, 4.f}));
+    trace = {};
+
+    const auto relu = where(x > 0, x, 0);
+    check(relu, tensor({0.f, 0.f, 2.f, 4.f}), 1);
+    const auto [hits, misses] = d.fuseKernelCacheStats();
+    const auto second = where(x > 2, x, -1);
+    check(second, tensor({-1.f, -1.f, -1.f, 4.f}), 1);
+    CHECK(d.fuseKernelCacheStats() == std::pair{hits + 1, misses});
+    const auto changed = where(x >= 2, x, -1);
+    check(changed, tensor({-1.f, -1.f, 2.f, 4.f}), 1);
+    CHECK(d.fuseKernelCacheStats().second == misses + 1);
+}
+
+TEST_CASE("DeviceMetal fusion keeps Int64 predicates exact with every selected dtype")
+{
+    FusionTrace trace;
+    FusionTestDevice d(&trace);
+    constexpr int64_t n = (int64_t{1} << 54) + 1;
+    constexpr int64_t data[]{n, n - 1, n + 1, INT64_MIN};
+    const TensorValue x(data, 4, DataType::kInt64, {4}, &d, DataType::kInt64);
+    const TensorValue flags({0.f, 1.f, 2.f, 255.f}, {4}, &d, DataType::kUInt8);
+    for (size_t t = 1; t < DataTypeCount; ++t)
+    {
+        CAPTURE(t);
+        const auto dtype = static_cast<DataType>(t);
+        const TensorValue a({1.f, 2.f, 3.f, 4.f}, {4}, &d, dtype);
+        const TensorValue b({5.f, 6.f, 7.f, 8.f}, {4}, &d, dtype);
+        d.synchronize();
+        trace = {};
+        const auto out = where(x >= n, a, b);
+        d.flushPendingFusedWork();
+        REQUIRE(d.pendingDispatches() == 1);
+        REQUIRE(trace.groups.size() == 1);
+        const auto& group = trace.groups.front();
+        REQUIRE(group.ops.size() == 2);
+        CHECK(group.ops[0].inputs[1].dtype == DataType::kInt64);
+        CHECK(group.ops[0].inputs[1].scalarOffset == 0);
+        CHECK(group.ops[1].dtype == dtype);
+        CHECK(group.outputBuffers.size() == 1);
+        const auto values = out.to(DataType::kFloat32);
+        d.synchronize();
+        constexpr float expected[]{1, 6, 3, 8};
+        for (size_t i = 0; i < 4; ++i)
+            CHECK(values.data<float>()[i] == expected[i]);
+
+        // The predicate is a normal UInt8 value when used as a branch.
+        const auto bytes = where(flags, a < b, a == b);
+        d.flushPendingFusedWork();
+        REQUIRE(d.pendingDispatches() == 1);
+        d.synchronize();
+        for (size_t i = 0; i < 4; ++i)
+            CHECK(bytes.data<uint8_t>()[i] == (i != 0));
+    }
+    const auto exact = where(x > n, INT64_MIN, INT64_MAX);
+    d.flushPendingFusedWork();
+    REQUIRE(d.pendingDispatches() == 1);
+    d.synchronize();
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(exact.data<int64_t>()[i] == (i == 2 ? INT64_MIN : INT64_MAX));
+    trace = {};
+    const auto mixed = where(flags > uint8_t{1}, n, INT64_MIN);
+    d.flushPendingFusedWork();
+    REQUIRE(d.pendingDispatches() == 1);
+    REQUIRE(trace.groups.size() == 1);
+    const auto& op = trace.groups.front().ops.back();
+    CHECK(op.inputs[1].scalarOffset == 8);
+    CHECK(op.inputs[2].scalarOffset == 16);
+    d.synchronize();
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(mixed.data<int64_t>()[i] == (i >= 2 ? n : INT64_MIN));
+}
+
+TEST_CASE("DeviceMetal fusion predicates preserve IEEE comparisons, nonfinite selection and signed zero")
+{
+    FusionTestDevice d;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    const float inputs[]{nan, -inf, -0.f, 0.f, inf, -1.f, 1.f, 2.f};
+    const float a[]{-0.f, inf, 2.f, 3.f, 4.f, nan, 8.f, 9.f};
+    const float b[]{1.f, nan, inf, -inf, -0.f, 0.f, 3.f, nan};
+    for (auto dtype : {DataType::kFloat32, DataType::kFloat16, DataType::kBFloat16})
+    {
+        CAPTURE(static_cast<int>(dtype));
+        const TensorValue x(inputs, 8, DataType::kFloat32, {8}, &d, dtype);
+        const TensorValue zero(0.f, {8}, &d, dtype);
+        const TensorValue lhs(a, 8, DataType::kFloat32, {8}, &d, dtype);
+        const TensorValue rhs(b, 8, DataType::kFloat32, {8}, &d, dtype);
+        d.synchronize();
+        const auto misses = d.fuseKernelCacheStats().second;
+        for (size_t op = 0; op < 6; ++op)
+        {
+            CAPTURE(op);
+            const auto mask = x.compare(zero, static_cast<CompareOp>(op));
+            const auto result = where(mask, lhs, rhs);
+            d.flushPendingFusedWork();
+            REQUIRE(d.pendingDispatches() == 1);
+            CHECK(d.fuseKernelCacheStats().second == misses + op + 1);
+            const auto values = result.to(DataType::kFloat32);
+            d.synchronize();
+            for (size_t i = 0; i < 8; ++i)
+            {
+                const float v = inputs[i];
+                const bool keep[]{v == 0, v != 0, v < 0, v <= 0, v > 0, v >= 0};
+                CHECK(mask.data<uint8_t>()[i] == static_cast<uint8_t>(keep[op]));
+                const float expected = keep[op] ? a[i] : b[i];
+                const float actual = values.data<float>()[i];
+                if (std::isnan(expected))
+                    CHECK(std::isnan(actual));
+                else
+                    CHECK(std::bit_cast<uint32_t>(actual) == std::bit_cast<uint32_t>(expected));
+            }
+        }
+    }
+}
+
+TEST_CASE("DeviceMetal fusion where aliases, exact binding budget and ordered fallback")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    bool enabled = true;
+    size_t slots = 8;
+    SUBCASE("exact four buffer and four layout slots") {}
+    SUBCASE("short by one layout slot")
+    {
+        slots = 7;
+    }
+    SUBCASE("disabled")
+    {
+        enabled = false;
+    }
+    SUBCASE("declined before encoding")
+    {
+        trace.decline = true;
+    }
+    FusionTestDevice d(&trace, enabled, slots);
+    const TensorValue x({1.f, 2.f, 3.f, 4.f}, {2, 2}, &d);
+    const TensorValue y({0.f, 3.f, 4.f, 2.f}, {2, 2}, &d);
+    d.synchronize();
+    const auto output = where(x > y, x, x.transpose(0, 1));
+    d.flushPendingFusedWork();
+    const bool attempted = enabled && slots == 8;
+    const bool fused = attempted && !trace.decline;
+    REQUIRE(trace.groups.size() == (attempted ? 1 : 0));
+    if (attempted)
+    {
+        const auto& group = trace.groups[0];
+        REQUIRE(group.inputBuffers.size() == 3);
+        REQUIRE(group.outputBuffers.size() == 1);
+        CHECK(group.inputBuffers[0].data == group.inputBuffers[2].data);
+        CHECK(group.inputBuffers[0].strides != group.inputBuffers[2].strides);
+        CHECK(group.ops.back().inputs[2].index == 2);
+    }
+    CHECK(d.pendingDispatches() == (fused ? 1 : 2));
+    if (fused)
+        CHECK(trace.singles.empty());
+    else
+        CHECK(trace.singles == std::vector<OpType>{OpType::Compare, OpType::Where});
+    d.synchronize();
+    constexpr float values[]{1, 3, 2, 4};
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(output.data<float>()[i] == values[i]);
+}
+
+TEST_CASE("DeviceMetal fusion where handles high-rank strided layouts")
+{
+    bool enabled = true;
+    SUBCASE("fused") {}
+    SUBCASE("fallback")
+    {
+        enabled = false;
+    }
+    FusionTestDevice d(nullptr, enabled);
+    // Two non-singleton axes separated by enough singleton axes to exceed 4 KiB
+    // if every shape and stride is sent to Metal as an inline constant.
+    Shape shape(256, 1);
+    shape.front() = 2;
+    shape.back() = 3;
+    const TensorValue src({1.f, 2.f, 3.f, 4.f, 5.f, 6.f}, shape, &d);
+    const auto x = src.transpose(0, 255);
+    REQUIRE_FALSE(x.isContiguous());
+    d.synchronize();
+    const auto result = where(x > 2, x, 0);
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() == (enabled ? 1 : 4));
+    d.synchronize();
+    constexpr float expected[]{0, 4, 0, 5, 3, 6};
+    for (size_t i = 0; i < 6; ++i)
+        CHECK(result.data<float>()[i] == expected[i]);
+
+    TensorValue coordinates(shape, &d, DataType::kInt64);
+    d.iota(coordinates.transpose(0, 255).deviceParams(), -2);
+    const auto mixed = where(x > 2, x.to(DataType::kInt32), -x);
+    d.synchronize();
+    constexpr int64_t indices[]{-2, 0, 2, -1, 1, 3};
+    constexpr float values[]{-1, 4, -2, 5, 3, 6};
+    for (size_t i = 0; i < 6; ++i)
+    {
+        CHECK(coordinates.data<int64_t>()[i] == indices[i]);
+        CHECK(mixed.data<float>()[i] == values[i]);
+    }
+}
+
+TEST_CASE("DeviceMetal fusion where honors flat descriptors with an offset")
+{
+    FusionTrace trace;
+    FusionTestDevice d(&trace);
+    TensorValue x({99.f, 1.f, 4.f, 2.f, 3.f}, {5}, &d);
+    TensorValue y({2.f, 3.f, 4.f, 1.f}, {4}, &d);
+    TensorValue mask(Shape{4}, &d, DataType::kUInt8);
+    TensorValue output(Shape{4}, &d);
+    d.synchronize();
+    trace = {};
+
+    // Contiguous descriptors may specify only the logical count and offset.
+    const DeviceTensorParams a{.data = x.data(), .offset = 1, .size = 4};
+    const DeviceTensorParams b{.data = y.data(), .size = 4};
+    const DeviceTensorParams flags{.data = mask.data(), .dtype = DataType::kUInt8, .size = 4, .storageBytes = 4};
+    const DeviceTensorParams dst{.data = output.data(), .size = 4, .storageBytes = 4 * sizeof(float)};
+    d.compare(a, b, flags, CompareOp::kGreater);
+    d.where(flags, a, b, dst);
+    d.flushPendingFusedWork();
+    REQUIRE(d.pendingDispatches() == 1);
+    REQUIRE(trace.groups.size() == 1);
+    CHECK_FALSE(trace.groups.front().allContiguous);
+    d.synchronize();
+    constexpr uint8_t expectedMask[]{0, 1, 0, 1};
+    constexpr float expected[]{2, 4, 4, 3};
+    for (size_t i = 0; i < 4; ++i)
+    {
+        CHECK(mask.data<uint8_t>()[i] == expectedMask[i]);
+        CHECK(output.data<float>()[i] == expected[i]);
+    }
+}
+
+TEST_CASE("DeviceMetal fusion where preserves third-input producer and reader hazards")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    FusionTestDevice d(&trace);
+    const TensorValue x({1.f, 2.f, 3.f, 4.f}, {2, 2}, &d);
+    TensorValue y({5.f, 6.f, 7.f, 8.f}, {2, 2}, &d);
+    const TensorValue mask({0.f, 2.f, 0.f, 255.f}, {2, 2}, &d, DataType::kUInt8);
+    d.synchronize();
+    const auto selected = where(mask, x, (x + y).transpose(0, 1));
+    const auto negated = -selected;
+    d.flushPendingFusedWork();
+    REQUIRE(trace.groups.size() == 1);
+    REQUIRE(trace.groups[0].outputBuffers.size() == 1);
+    CHECK(trace.singles == std::vector<OpType>{OpType::Where, OpType::Negate});
+    d.synchronize();
+    constexpr float first[]{-6, -2, -8, -4};
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(negated.data<float>()[i] == first[i]);
+    trace = {};
+    const auto result = -where(mask, x, y.transpose(0, 1));
+    y += x;
+    d.flushPendingFusedWork();
+    CHECK(trace.singles == std::vector<OpType>{OpType::Add});
+    CHECK(d.pendingDispatches() == 2);
+    d.synchronize();
+    constexpr float second[]{-5, -2, -6, -4};
+    for (size_t i = 0; i < 4; ++i)
+    {
+        CHECK(result.data<float>()[i] == second[i]);
+        CHECK(y.data<float>()[i] == 6 + 2 * i);
+    }
+}
+
+TEST_CASE("DeviceMetal fusion where replay and recovery do not repeat an in-place update")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    bool enabled = true;
+    SUBCASE("disabled")
+    {
+        enabled = false;
+    }
+    SUBCASE("declined")
+    {
+        trace.decline = true;
+    }
+    SUBCASE("throw after encoding")
+    {
+        trace.failAfterEncoding = true;
+    }
+    FusionTestDevice d(&trace, enabled);
+    TensorValue x({-2.f, 0.f, 3.f, 4.f}, {4}, &d);
+    d.synchronize();
+    x += where(x > 0, x, 7);
+    if (trace.failAfterEncoding)
+    {
+        CHECK_THROWS_AS(d.flushPendingFusedWork(), std::runtime_error);
+        CHECK(trace.singles.empty());
+        CHECK(d.pendingDispatches() == 1);
+        trace.failAfterEncoding = false;
+    }
+    else
+    {
+        d.flushPendingFusedWork();
+        CHECK(d.pendingDispatches() == 5);
+        CHECK(trace.singles ==
+              std::vector<OpType>{OpType::Fill, OpType::Compare, OpType::Fill, OpType::Where, OpType::Add});
+    }
+    const auto result = -x;
+    d.synchronize();
+    constexpr float expected[]{-5, -7, -6, -8};
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(result.data<float>()[i] == expected[i]);
+}
+
+TEST_CASE("DeviceMetal fusion coordinate views retain observable and reindexed intermediates")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    FusionTestDevice d(&trace);
+    const TensorValue x(7.f, {2, 2, 3}, &d);
+    const TensorValue y(2.f, {2, 2, 3}, &d);
+    d.synchronize();
+    trace = {};
+    const auto predicate = [&]
+    {
+        const auto row = detail::iota(2, INT64_MAX - 2, &d).reshape({2, 1});
+        const auto col = detail::iota(3, INT64_MAX - 2, &d).reshape({1, 3});
+        return row < col;
+    };
+    const auto live = predicate();
+    const auto result = where(live, x, y);
+    d.flushPendingFusedWork();
+    REQUIRE(d.pendingDispatches() == 1);
+    REQUIRE(trace.groups.size() == 1);
+    REQUIRE(trace.groups.front().outputBuffers.size() == 2);
+    CHECK(trace.groups.front().outputBuffers.front().data == live.data());
+    d.synchronize();
+    constexpr uint8_t expected[]{0, 1, 1, 0, 0, 1};
+    for (size_t i = 0; i < 6; ++i)
+        CHECK(live.data<uint8_t>()[i] == expected[i]);
+    for (size_t i = 0; i < 12; ++i)
+        CHECK(result.data<float>()[i] == (expected[i % 6] ? 7.f : 2.f));
+
+    trace = {};
+    const auto transposed = where(predicate().transpose(0, 1), x.transpose(1, 2), y.transpose(1, 2));
+    d.flushPendingFusedWork();
+    REQUIRE(d.pendingDispatches() == 2);
+    REQUIRE(trace.groups.size() == 1);
+    REQUIRE(trace.groups.front().outputBuffers.size() == 1);
+    CHECK(trace.groups.front().outputBuffers.front().dtype == DataType::kUInt8);
+    CHECK(trace.singles == std::vector<OpType>{OpType::Where});
+    d.synchronize();
+    for (size_t i = 0; i < 12; ++i)
+        CHECK(transposed.data<float>()[i] == (expected[i % 2 * 3 + i / 2 % 3] ? 7.f : 2.f));
+
+    trace = {};
+    const auto coords = detail::iota(3, -1, &d);
+    const auto shared = where(coords.reshape({3, 1}) < coords, 1, 0);
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() > 1);
+    d.synchronize();
+    for (int i = 0; i < 3; ++i)
+        CHECK(coords.data<int64_t>()[i] == i - 1);
+    for (size_t i = 0; i < 9; ++i)
+        CHECK(shared.data<int32_t>()[i] == (i / 3 < i % 3));
+}
 
 TEST_CASE("DeviceMetal - iota rejects overflow before dispatch and skips empty work")
 {

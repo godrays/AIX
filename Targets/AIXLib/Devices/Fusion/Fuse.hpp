@@ -13,11 +13,13 @@
 #include <AIX/Core/Core.hpp>
 // External includes
 // System includes
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -62,6 +64,9 @@ enum class OpType
     Triu,
     IndexSelect,
     IndexAdd,
+    Compare,
+    Where,
+    Iota,
 };
 
 inline bool isElementwiseOp(OpType t)
@@ -83,6 +88,9 @@ inline bool isElementwiseOp(OpType t)
         case OpType::Fill:
         case OpType::FillMin:
         case OpType::Cast:
+        case OpType::Compare:
+        case OpType::Where:
+        case OpType::Iota:
             return true;
         default:
             return false;
@@ -103,52 +111,94 @@ struct FuseConfig
 struct OpRecord
 {
     OpType type;
-    DeviceTensorParams input0;
-    DeviceTensorParams input1;
+    std::array<DeviceTensorParams, 3> inputs{};
+    size_t inputCount{0};
     DeviceTensorParams output;
     std::vector<uint8_t> scalarData;
     DataType scalarDType = DataType::kFloat32;
-    bool hasInput1 = false;
+    CompareOp comparison{CompareOp::kEqual};
+    int64_t start{0};
+
+    std::span<const DeviceTensorParams> operands() const
+    {
+        return {inputs.data(), inputCount};
+    }
 
     OpRecord() = default;
 
-    OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& out) : type(t), input0(in0), output(out)
+    OpRecord(OpType t, const DeviceTensorParams& out) : type(t), output(out) {}
+
+    OpRecord(int64_t first, const DeviceTensorParams& out) : type(OpType::Iota), output(out), start(first) {}
+
+    OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& out)
+        : type(t), inputs{in0}, inputCount(1), output(out)
     {
     }
 
     OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& in1, const DeviceTensorParams& out)
-        : type(t), input0(in0), input1(in1), output(out), hasInput1(true)
+        : type(t), inputs{in0, in1}, inputCount(2), output(out)
     {
     }
 
-    OpRecord(OpType t, const std::vector<uint8_t>& scalar, DataType sDType, const DeviceTensorParams& out)
-        : type(t), output(out), scalarData(scalar), scalarDType(sDType)
+    OpRecord(CompareOp op, const DeviceTensorParams& lhs, const DeviceTensorParams& rhs, const DeviceTensorParams& out)
+        : type(OpType::Compare), inputs{lhs, rhs}, inputCount(2), output(out), comparison(op)
+    {
+    }
+
+    OpRecord(OpType t, const DeviceTensorParams& in0, const DeviceTensorParams& in1, const DeviceTensorParams& in2,
+             const DeviceTensorParams& out)
+        : type(t), inputs{in0, in1, in2}, inputCount(3), output(out)
+    {
+    }
+
+    OpRecord(OpType t, std::vector<uint8_t> scalar, DataType sDType, const DeviceTensorParams& out)
+        : type(t), output(out), scalarData(std::move(scalar)), scalarDType(sDType)
     {
     }
 };
 
 struct FusedSubgraphDescriptor
 {
-    // Input indices address inputBuffers first, then the results of earlier ops.
-    // Output indices address outputBuffers. Scalar indices count elements of dtype in scalarData.
-    // SIZE_MAX means the corresponding binding is absent.
+    // Logical lane i maps to start + (i / divisor) % extent, independently of buffer strides.
+    struct Coordinate
+    {
+        int64_t start;
+        uint32_t divisor;
+        uint32_t extent;
+    };
+
+    // Each operand references an input buffer, an earlier result (numbered after inputBuffers),
+    // or a naturally aligned byte offset in scalarData. SIZE_MAX denotes an absent binding.
+    struct Input
+    {
+        DataType dtype{};
+        size_t index{SIZE_MAX};
+        size_t scalarOffset{SIZE_MAX};
+    };
+
     struct Op
     {
         OpType type;
-        size_t inputIndex0 = SIZE_MAX;
-        size_t inputIndex1 = SIZE_MAX;
-        size_t outputIndex = SIZE_MAX;
-        size_t scalarIndex0 = SIZE_MAX;
-        size_t scalarIndex1 = SIZE_MAX;
+        DataType dtype;
+        CompareOp comparison{CompareOp::kEqual};
+        std::array<Input, 3> inputs{};
+        size_t inputCount{0};
+        size_t outputIndex{SIZE_MAX};
+        size_t coordinateIndex{SIZE_MAX};
+
+        std::span<const Input> operands() const
+        {
+            return {inputs.data(), inputCount};
+        }
     };
 
     std::vector<Op> ops;
     std::vector<DeviceTensorParams> inputBuffers;
     std::vector<DeviceTensorParams> outputBuffers;
     std::vector<uint8_t> scalarData;
-    DataType dtype;
-    bool allContiguous;
-    size_t elementCount;
+    std::vector<Coordinate> coordinates;
+    bool allContiguous{true};
+    size_t elementCount{0};
 };
 
 struct FlushDiagnostics
@@ -195,6 +245,7 @@ public:
         }
     }
 
+    void record(OpRecord&& op);
     void record(OpType type, const DeviceTensorParams& input0, const DeviceTensorParams& output);
     void record(OpType type, const DeviceTensorParams& input0, const DeviceTensorParams& input1,
                 const DeviceTensorParams& output);
@@ -229,7 +280,6 @@ private:
     bool m_flushing{false};
     std::vector<OpRecord> m_pendingOps;
     std::unordered_set<void*> m_liveBuffers;
-    std::unordered_set<void*> m_emittedFillBuffers;
     std::unordered_map<void*, OpRecord> m_deferredFills;
     std::optional<FlushDiagnostics> m_diagnostics;
 };

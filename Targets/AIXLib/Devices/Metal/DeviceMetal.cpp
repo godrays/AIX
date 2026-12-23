@@ -413,6 +413,19 @@ void DeviceMetal::neg(const DeviceTensorParams& a1, const DeviceTensorParams& re
     m_fuseEngine->record(aix::fuse::OpType::Negate, a1, result);
 }
 
+void DeviceMetal::recordOrExecute(aix::fuse::OpRecord&& op)
+{
+    if (coversStorage(op.output))
+    {
+        m_fuseEngine->record(std::move(op));
+        return;
+    }
+
+    // Partial writes must preserve every other element in the allocation.
+    flushPendingFusedWork();
+    emitSingle(op);
+}
+
 void DeviceMetal::compare(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
                           const DeviceTensorParams& result, CompareOp op)
 {
@@ -423,19 +436,7 @@ void DeviceMetal::compare(const DeviceTensorParams& lhs, const DeviceTensorParam
     if (!isDeviceBuffer(lhs.data) || !isDeviceBuffer(rhs.data) || !isDeviceBuffer(result.data))
         throw std::invalid_argument("DeviceMetal::compare() requires buffers on this device.");
 
-    flushPendingFusedWork();
-    const auto* pso = m_compFuncPSOCompare[static_cast<size_t>(lhs.dtype)];
-    m_compEncoder->setComputePipelineState(pso);
-    m_compEncoder->setBuffer(m_allocMap.at(lhs.data), 0, 0);
-    m_compEncoder->setBuffer(m_allocMap.at(rhs.data), 0, 1);
-    m_compEncoder->setBuffer(m_allocMap.at(result.data), 0, 2);
-    bindElementwiseLayout(*m_compEncoder, lhs, 3);
-    bindElementwiseLayout(*m_compEncoder, rhs, 4);
-    bindElementwiseLayout(*m_compEncoder, result, 5);
-    m_compEncoder->setBytes(&op, sizeof(op), 6);
-    const auto w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
-    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
-    commitBatchQueue();
+    recordOrExecute({op, lhs, rhs, result});
 }
 
 void DeviceMetal::where(const DeviceTensorParams& condition, const DeviceTensorParams& lhs,
@@ -449,20 +450,7 @@ void DeviceMetal::where(const DeviceTensorParams& condition, const DeviceTensorP
         !isDeviceBuffer(result.data))
         throw std::invalid_argument("DeviceMetal::where() requires buffers on this device.");
 
-    flushPendingFusedWork();
-    const auto* pso = m_compFuncPSOWhere[static_cast<size_t>(result.dtype)];
-    m_compEncoder->setComputePipelineState(pso);
-    m_compEncoder->setBuffer(m_allocMap.at(condition.data), 0, 0);
-    m_compEncoder->setBuffer(m_allocMap.at(lhs.data), 0, 1);
-    m_compEncoder->setBuffer(m_allocMap.at(rhs.data), 0, 2);
-    m_compEncoder->setBuffer(m_allocMap.at(result.data), 0, 3);
-    bindElementwiseLayout(*m_compEncoder, condition, 4);
-    bindElementwiseLayout(*m_compEncoder, lhs, 5);
-    bindElementwiseLayout(*m_compEncoder, rhs, 6);
-    bindElementwiseLayout(*m_compEncoder, result, 7);
-    const auto w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
-    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
-    commitBatchQueue();
+    recordOrExecute({aix::fuse::OpType::Where, condition, lhs, rhs, result});
 }
 
 void DeviceMetal::iota(const DeviceTensorParams& result, int64_t start)
@@ -475,14 +463,7 @@ void DeviceMetal::iota(const DeviceTensorParams& result, int64_t start)
     if (!isDeviceBuffer(result.data))
         throw std::invalid_argument("DeviceMetal::iota() requires a buffer on this device.");
 
-    flushPendingFusedWork();
-    m_compEncoder->setComputePipelineState(m_compFuncPSOIota);
-    m_compEncoder->setBuffer(m_allocMap.at(result.data), 0, 0);
-    bindElementwiseLayout(*m_compEncoder, result, 1);
-    m_compEncoder->setBytes(&start, sizeof(start), 2);
-    const auto w = std::min(result.size, m_compFuncPSOIota->maxTotalThreadsPerThreadgroup());
-    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
-    commitBatchQueue();
+    recordOrExecute({start, result});
 }
 
 void DeviceMetal::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
@@ -1569,6 +1550,8 @@ void DeviceMetal::commit()
     // No need to track the allocations anymore for the buffer used in the last commit.
     for (const auto& [buf, bufPtr] : m_tempBuffers)
     {
+        // A fill can be absorbed after its last tensor handle was released.
+        m_fuseEngine->invalidateBuffer(bufPtr);
         m_allocMap.erase(bufPtr);
     }
 
@@ -1610,6 +1593,7 @@ void DeviceMetal::synchronize()
     // additional empty command buffer merely to reach the cache safely.
     for (const auto& [buffer, pointer] : m_tempBuffers)
     {
+        m_fuseEngine->invalidateBuffer(pointer);
         m_allocMap.erase(pointer);
         m_bufferCache->recycle(buffer);
     }
@@ -1630,7 +1614,9 @@ void DeviceMetal::commitBatchQueue()
 {
     if (++m_currentBatchSize >= MAX_CMD_BATCH_SIZE)
     {
-        commit();
+        // A nested flush returns immediately. The outer finishFlush submits the batch
+        // after every record that can still reference a retired allocation is encoded.
+        m_fuseEngine->flush();
     }
 }
 
@@ -1643,8 +1629,8 @@ MTL::Buffer* DeviceMetal::newBuffer(size_t size)
     // Reduce memory footprint if the current working set size exceeds the limit.
     if (m_currentWorkingSetSize * 2 >= m_maxWorkingSetSize)
     {
+        // A scalar upload can reach this limit during replay. Submit in finishFlush.
         m_fuseEngine->flush();
-        commit();
     }
 
     // Try to reuse a buffer from the MTL buffer cache if possible.
@@ -2115,55 +2101,82 @@ bool DeviceMetal::emitFused(const aix::fuse::FusedSubgraphDescriptor& subgraph)
 void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
 {
     auto iDType = static_cast<size_t>(op.output.dtype);
+    const auto& inputs = op.inputs;
 
     switch (op.type)
     {
+        case aix::fuse::OpType::Compare:
+        case aix::fuse::OpType::Where:
+        case aix::fuse::OpType::Iota:
+        {
+            const auto* pso = m_compFuncPSOWhere[iDType];
+            if (op.type == aix::fuse::OpType::Compare)
+                pso = m_compFuncPSOCompare[static_cast<size_t>(inputs[0].dtype)];
+            else if (op.type == aix::fuse::OpType::Iota)
+                pso = m_compFuncPSOIota;
+            m_compEncoder->setComputePipelineState(pso);
+            const auto count = static_cast<uint32_t>(op.inputCount + 1);
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                const auto& p = i < op.inputCount ? inputs[i] : op.output;
+                m_compEncoder->setBuffer(m_allocMap.at(p.data), 0, i);
+                bindElementwiseLayout(*m_compEncoder, p, count + i);
+            }
+            if (op.type == aix::fuse::OpType::Compare)
+                m_compEncoder->setBytes(&op.comparison, sizeof(op.comparison), 2 * count);
+            else if (op.type == aix::fuse::OpType::Iota)
+                m_compEncoder->setBytes(&op.start, sizeof(op.start), 2 * count);
+            const auto w = std::min(op.output.size, pso->maxTotalThreadsPerThreadgroup());
+            m_compEncoder->dispatchThreads({op.output.size, 1, 1}, {w, 1, 1});
+            commitBatchQueue();
+            break;
+        }
         case aix::fuse::OpType::Add:
-            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOAdd[iDType],
+            executeTripleArrayCmd(inputs[0], inputs[1], op.output, m_compFuncPSOAdd[iDType],
                                   m_compFuncPSOAddStrided[iDType], "add");
             break;
         case aix::fuse::OpType::Sub:
-            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOSub[iDType],
+            executeTripleArrayCmd(inputs[0], inputs[1], op.output, m_compFuncPSOSub[iDType],
                                   m_compFuncPSOSubStrided[iDType], "sub");
             break;
         case aix::fuse::OpType::Mul:
-            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOMul[iDType],
+            executeTripleArrayCmd(inputs[0], inputs[1], op.output, m_compFuncPSOMul[iDType],
                                   m_compFuncPSOMulStrided[iDType], "mul");
             break;
         case aix::fuse::OpType::Div:
-            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSODiv[iDType],
+            executeTripleArrayCmd(inputs[0], inputs[1], op.output, m_compFuncPSODiv[iDType],
                                   m_compFuncPSODivStrided[iDType], "div");
             break;
         case aix::fuse::OpType::Pow:
-            executeTripleArrayCmd(op.input0, op.input1, op.output, m_compFuncPSOPow[iDType],
+            executeTripleArrayCmd(inputs[0], inputs[1], op.output, m_compFuncPSOPow[iDType],
                                   m_compFuncPSOPowStrided[iDType], "pow");
             break;
         case aix::fuse::OpType::Negate:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOUnary[iDType], m_compFuncPSOUnaryStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOUnary[iDType], m_compFuncPSOUnaryStrided[iDType],
                                   "unary");
             break;
         case aix::fuse::OpType::Sqrt:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOSqrt[iDType], m_compFuncPSOSqrtStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOSqrt[iDType], m_compFuncPSOSqrtStrided[iDType],
                                   "sqrt");
             break;
         case aix::fuse::OpType::Sin:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOSin[iDType], m_compFuncPSOSinStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOSin[iDType], m_compFuncPSOSinStrided[iDType],
                                   "sin");
             break;
         case aix::fuse::OpType::Cos:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOCos[iDType], m_compFuncPSOCosStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOCos[iDType], m_compFuncPSOCosStrided[iDType],
                                   "cos");
             break;
         case aix::fuse::OpType::Tanh:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOTanh[iDType], m_compFuncPSOTanhStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOTanh[iDType], m_compFuncPSOTanhStrided[iDType],
                                   "tanh");
             break;
         case aix::fuse::OpType::Log:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOLog[iDType], m_compFuncPSOLogStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOLog[iDType], m_compFuncPSOLogStrided[iDType],
                                   "log");
             break;
         case aix::fuse::OpType::Exp:
-            executeDoubleArrayCmd(op.input0, op.output, m_compFuncPSOExp[iDType], m_compFuncPSOExpStrided[iDType],
+            executeDoubleArrayCmd(inputs[0], op.output, m_compFuncPSOExp[iDType], m_compFuncPSOExpStrided[iDType],
                                   "exp");
             break;
         case aix::fuse::OpType::Fill:
@@ -2210,7 +2223,11 @@ void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
     }
 }
 
-void DeviceMetal::finishFlush() {}
+void DeviceMetal::finishFlush()
+{
+    if (m_currentBatchSize >= MAX_CMD_BATCH_SIZE || m_currentWorkingSetSize * 2 >= m_maxWorkingSetSize)
+        commit();
+}
 
 std::pair<size_t, size_t> DeviceMetal::getKernelCacheStats() const
 {

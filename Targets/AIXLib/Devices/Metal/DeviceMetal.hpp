@@ -218,6 +218,7 @@ protected:
                                           const MTL::Size& threadsPerTG) const;
 
     void bindTensorLayout(const DeviceTensorParams& params, uint32_t bufferIndex);
+    void recordOrExecute(aix::fuse::OpRecord&& op);
 
     void clearContiguousTemps();
 

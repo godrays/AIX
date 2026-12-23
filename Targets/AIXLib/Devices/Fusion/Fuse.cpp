@@ -16,7 +16,6 @@
 #include <cstring>
 #include <limits>
 #include <queue>
-#include <set>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -27,48 +26,10 @@ namespace aix::fuse
 namespace
 {
 
-size_t requiredFusedBufferSlots(size_t materializedBufferCount, bool allContiguous, bool hasRuntimeScalars)
+size_t requiredFusedBufferSlots(const FusedSubgraphDescriptor& desc)
 {
-    size_t requiredBufferSlots = materializedBufferCount;
-    if (!allContiguous)
-        requiredBufferSlots += materializedBufferCount;
-    if (hasRuntimeScalars)
-        requiredBufferSlots += 1;
-    return requiredBufferSlots;
-}
-
-struct BufferBindingKey
-{
-    const void* data{nullptr};
-    aix::DataType dtype{aix::DataType::kFloat32};
-    size_t offset{0};
-
-    bool operator==(const BufferBindingKey& other) const
-    {
-        return data == other.data && dtype == other.dtype && offset == other.offset;
-    }
-};
-
-struct BufferBindingKeyHash
-{
-    size_t operator()(const BufferBindingKey& key) const
-    {
-        size_t hash = std::hash<const void*>{}(key.data);
-        auto combine = [&](size_t value) { hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2); };
-
-        combine(static_cast<size_t>(key.dtype));
-        combine(key.offset);
-        return hash;
-    }
-};
-
-BufferBindingKey makeBufferBindingKey(const DeviceTensorParams& params)
-{
-    return {
-        .data = params.data,
-        .dtype = params.dtype,
-        .offset = params.offset,
-    };
+    const size_t count = desc.inputBuffers.size() + desc.outputBuffers.size();
+    return count * (desc.allContiguous ? 1 : 2) + !desc.scalarData.empty() + !desc.coordinates.empty();
 }
 
 bool sameLaneMapping(const DeviceTensorParams& a, const DeviceTensorParams& b)
@@ -77,20 +38,28 @@ bool sameLaneMapping(const DeviceTensorParams& a, const DeviceTensorParams& b)
            ((a.isContiguous && b.isContiguous) || (a.shape == b.shape && a.strides == b.strides));
 }
 
-bool canFuseInput(const OpRecord& producer, const DeviceTensorParams& input)
+// Hazards are allocation-wide, but each distinct view needs its own shader indexing.
+size_t bindBuffer(std::vector<DeviceTensorParams>& buffers, const DeviceTensorParams& params)
 {
-    // Uniform fills are independent of the consumer's indexing, including broadcasts.
-    if (producer.type == OpType::Fill || producer.type == OpType::FillMin)
-        return true;
+    for (size_t i = 0; i < buffers.size(); ++i)
+    {
+        if (buffers[i].data == params.data && sameLaneMapping(buffers[i], params))
+            return i;
+    }
+    buffers.push_back(params);
+    return buffers.size() - 1;
+}
 
-    // Registers carry the producer's value at the same logical lane, not an arbitrary view of it.
-    return sameLaneMapping(producer.output, input);
+bool uniform(const OpRecord& op)
+{
+    return op.type == OpType::Fill || op.type == OpType::FillMin;
 }
 
 struct DagNode
 {
-    size_t input0Producer{SIZE_MAX};
-    size_t input1Producer{SIZE_MAX};
+    std::array<size_t, 3> producers{SIZE_MAX, SIZE_MAX, SIZE_MAX};
+    size_t coordinateDivisor{0};
+    bool repeatingPredicate{false};
     bool requiresMaterialization{false};
     bool encoded{false};
     std::vector<size_t> deps;
@@ -102,7 +71,52 @@ struct Dag
     std::vector<DagNode> nodes;
 };
 
-Dag buildDag(const std::vector<OpRecord>& ops)
+// Accept a dense source with broadcast axes on either side. Its physical index is then
+// (lane / trailingBroadcastSize) % source.size. Reject slices, permutations and gaps.
+size_t projectionDivisor(const DeviceTensorParams& source, const DeviceTensorParams& view)
+{
+    if (!source.isContiguous || source.offset || view.offset || !source.size || !view.size || view.size > UINT32_MAX ||
+        view.shape.size() != view.strides.size())
+        return 0;
+
+    size_t divisor = 1;
+    size_t dense = 1;
+    for (size_t i = view.shape.size(); i-- > 0;)
+    {
+        const size_t extent = view.shape[i];
+        if (extent == 1)
+            continue;
+        if (view.strides[i] == 0)
+        {
+            if (dense == 1)
+                divisor *= extent;
+            else if (dense != source.size)
+                return 0;
+        }
+        else if (view.strides[i] == dense)
+            dense *= extent;
+        else
+            return 0;
+    }
+    if (dense != source.size)
+        return 0;
+    return dense == 1 ? 1 : divisor;
+}
+
+bool canFuseInput(const OpRecord& producer, const DagNode& node, const DeviceTensorParams& input)
+{
+    if (uniform(producer) || node.coordinateDivisor)
+        return true;
+
+    // A predicate computed entirely from coordinates repeats over leading broadcast axes.
+    if (node.repeatingPredicate && projectionDivisor(producer.output, input) == 1)
+        return true;
+
+    // Other registers only carry the producer's value at the same logical lane.
+    return sameLaneMapping(producer.output, input);
+}
+
+Dag buildDag(const std::vector<OpRecord>& ops, const std::unordered_set<void*>& liveBuffers)
 {
     Dag dag;
     dag.nodes.resize(ops.size());
@@ -137,7 +151,7 @@ Dag buildDag(const std::vector<OpRecord>& ops)
             {
                 addDependency(access.writer);
                 const auto& output = ops[access.writer].output;
-                if (makeBufferBindingKey(output) == makeBufferBindingKey(input))
+                if (output.dtype == input.dtype && output.offset == input.offset)
                     producer = access.writer;
                 else
                     node.requiresMaterialization = true;
@@ -145,9 +159,8 @@ Dag buildDag(const std::vector<OpRecord>& ops)
             if (input.data != op.output.data)
                 access.readers.emplace_back(i, &input);
         };
-        addInput(op.input0, node.input0Producer);
-        if (op.hasInput1)
-            addInput(op.input1, node.input1Producer);
+        for (size_t j = 0; j < op.inputCount; ++j)
+            addInput(op.inputs[j], node.producers[j]);
 
         if (op.output.data != nullptr)
         {
@@ -171,6 +184,36 @@ Dag buildDag(const std::vector<OpRecord>& ops)
         }
     }
 
+    // A temporary coordinate can use its consumer's indexing if every use agrees on it.
+    // Retained or shared coordinates use ordinary producer and materialization checks.
+    for (size_t i = 0; i < ops.size(); ++i)
+    {
+        auto& node = dag.nodes[i];
+        const auto& op = ops[i];
+        if (op.type == OpType::Iota && node.consumers.size() == 1 && node.deps.empty() &&
+            !liveBuffers.contains(op.output.data))
+        {
+            const size_t consumer = node.consumers.front();
+            for (size_t j = 0; j < ops[consumer].inputCount; ++j)
+            {
+                if (dag.nodes[consumer].producers[j] != i)
+                    continue;
+                const size_t divisor = projectionDivisor(op.output, ops[consumer].inputs[j]);
+                if (!divisor || (node.coordinateDivisor && divisor != node.coordinateDivisor))
+                {
+                    node.coordinateDivisor = 0;
+                    break;
+                }
+                node.coordinateDivisor = divisor;
+            }
+        }
+        if (op.type == OpType::Compare)
+        {
+            const size_t lhs = node.producers[0], rhs = node.producers[1];
+            node.repeatingPredicate = lhs != SIZE_MAX && rhs != SIZE_MAX && dag.nodes[lhs].coordinateDivisor &&
+                                      dag.nodes[rhs].coordinateDivisor;
+        }
+    }
     return dag;
 }
 
@@ -345,8 +388,8 @@ template <typename DstType> DstType convertDecodedScalar(const DecodedScalar& de
 std::vector<uint8_t> convertScalarData(const std::vector<uint8_t>& scalarData, aix::DataType scalarDType,
                                        aix::DataType targetDType)
 {
-    if (scalarData.empty())
-        return {};
+    if (scalarData.empty() || scalarDType == targetDType)
+        return scalarData;
 
     const auto decoded = decodeScalar(scalarData, scalarDType);
     std::vector<uint8_t> converted(aix::Device::dataTypeSize(targetDType));
@@ -389,11 +432,43 @@ std::vector<uint8_t> convertScalarData(const std::vector<uint8_t>& scalarData, a
     return converted;
 }
 
+bool compatibleTypes(const OpRecord& op)
+{
+    if (op.type == OpType::Iota)
+        return op.inputCount == 0 && op.output.dtype == DataType::kInt64 && op.output.size <= UINT32_MAX;
+    if (op.type == OpType::Compare)
+        return op.inputCount == 2 && op.inputs[0].dtype == op.inputs[1].dtype && op.output.dtype == DataType::kUInt8 &&
+               op.comparison <= CompareOp::kGreaterEqual;
+    if (op.type == OpType::Where)
+        return op.inputCount == 3 && op.inputs[0].dtype == DataType::kUInt8 && op.inputs[1].dtype == op.output.dtype &&
+               op.inputs[2].dtype == op.output.dtype;
+    for (const auto& input : op.operands())
+    {
+        if (input.dtype != op.output.dtype)
+            return false;
+    }
+    return true;
+}
+
+FusedSubgraphDescriptor::Input appendScalar(FusedSubgraphDescriptor& desc, const OpRecord& fill)
+{
+    const auto dtype = fill.output.dtype;
+    const auto bytes = convertScalarData(fill.scalarData, fill.scalarDType, dtype);
+    const size_t size = Device::dataTypeSize(dtype);
+    assert(bytes.size() == size);
+    const size_t offset = (desc.scalarData.size() + size - 1) / size * size;
+    desc.scalarData.resize(offset);
+    desc.scalarData.insert(desc.scalarData.end(), bytes.begin(), bytes.end());
+    return {.dtype = dtype, .scalarOffset = offset};
+}
+
 std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops, const Dag& dag, const FuseConfig& config,
                                            const std::unordered_set<void*>& liveBuffers)
 {
     std::vector<PlannedSubgraph> subgraphs;
     std::vector<bool> visited(ops.size(), false);
+    std::vector<size_t> membership(ops.size(), SIZE_MAX);
+    std::vector<FusedSubgraphDescriptor::Input> sources(ops.size());
 
     for (size_t i = 0; i < ops.size(); ++i)
     {
@@ -409,8 +484,8 @@ std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops, con
         std::queue<size_t> worklist;
         worklist.push(i);
         bool valid = true;
-        size_t elementCount = ops[i].output.size;
-        DataType subgraphDtype = ops[i].output.dtype;
+        size_t elementCount = 0;
+        size_t period = 0;
 
         while (!worklist.empty() && valid)
         {
@@ -423,9 +498,14 @@ std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops, con
             const auto& op = ops[opIdx];
 
             const auto& node = dag.nodes[opIdx];
-            if (node.requiresMaterialization ||
-                (node.input0Producer != SIZE_MAX && !canFuseInput(ops[node.input0Producer], op.input0)) ||
-                (node.input1Producer != SIZE_MAX && !canFuseInput(ops[node.input1Producer], op.input1)))
+            bool materialize = node.requiresMaterialization;
+            for (size_t j = 0; j < op.inputCount; ++j)
+            {
+                const size_t producer = node.producers[j];
+                if (producer != SIZE_MAX && !canFuseInput(ops[producer], dag.nodes[producer], op.inputs[j]))
+                    materialize = true;
+            }
+            if (materialize)
             {
                 // Keep the storage dependency, but materialize the producer before a reindexed consumer.
                 // Leave a rejected consumer unvisited so it and its dependents use ordered fallback.
@@ -437,29 +517,25 @@ std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops, con
                 continue;
             }
 
-            if (!isElementwiseOp(op.type))
+            if (!isElementwiseOp(op.type) || !compatibleTypes(op))
             {
                 valid = false;
                 break;
             }
-            if (op.output.size != elementCount && op.type != OpType::Fill && op.type != OpType::FillMin)
+            if (node.repeatingPredicate)
+                period = std::max(period, op.output.size);
+            else if (!uniform(op) && !node.coordinateDivisor)
             {
-                if (elementCount == 1)
-                    elementCount = op.output.size;
-                else
+                if (elementCount != 0 && elementCount != op.output.size)
                 {
                     valid = false;
                     break;
                 }
-            }
-
-            if (op.type != OpType::Cast && op.output.dtype != subgraphDtype)
-            {
-                valid = false;
-                break;
+                elementCount = op.output.size;
             }
 
             subgraphOps.push_back(opIdx);
+            membership[opIdx] = i;
             visited[opIdx] = true;
 
             for (size_t dep : dag.nodes[opIdx].deps)
@@ -490,421 +566,126 @@ std::vector<PlannedSubgraph> analyzeFusion(const std::vector<OpRecord>& ops, con
         if (!valid || subgraphOps.empty())
             continue;
 
-        std::vector<size_t> sortedOps;
-        std::set<size_t> subgraphSet(subgraphOps.begin(), subgraphOps.end());
-        {
-            std::queue<size_t> q;
-            std::unordered_map<size_t, int> inDegree;
-            for (size_t idx : subgraphOps)
-            {
-                inDegree[idx] = 0;
-                for (size_t dep : dag.nodes[idx].deps)
-                {
-                    if (subgraphSet.contains(dep))
-                        inDegree[idx]++;
-                }
-                if (inDegree[idx] == 0)
-                    q.push(idx);
-            }
-            while (!q.empty())
-            {
-                size_t idx = q.front();
-                q.pop();
-                sortedOps.push_back(idx);
-                for (size_t consumer : dag.nodes[idx].consumers)
-                {
-                    if (subgraphSet.contains(consumer))
-                    {
-                        inDegree[consumer]--;
-                        if (inDegree[consumer] == 0)
-                            q.push(consumer);
-                    }
-                }
-            }
-        }
-
-        if (sortedOps.size() != subgraphOps.size())
-            continue;
-
-        bool dependsOnOutsidePendingOp = false;
-        for (size_t idx : sortedOps)
-        {
-            for (size_t dep : dag.nodes[idx].deps)
-            {
-                if (!subgraphSet.contains(dep))
-                {
-                    dependsOnOutsidePendingOp = true;
-                    break;
-                }
-            }
-            if (dependsOnOutsidePendingOp)
-                break;
-        }
-
-        if (dependsOnOutsidePendingOp)
-            continue;
-
-        FusedSubgraphDescriptor desc;
+        // Every dependency points to an earlier record, so recording order is topological.
+        std::sort(subgraphOps.begin(), subgraphOps.end());
+        const auto outside = [&](size_t idx) { return membership[idx] != i; };
+        PlannedSubgraph group;
+        auto& desc = group.descriptor;
+        if (!elementCount)
+            elementCount = period ? period : ops[i].output.size;
         desc.elementCount = elementCount;
-        desc.dtype = subgraphDtype;
-
-        std::unordered_map<BufferBindingKey, size_t, BufferBindingKeyHash> inputBufferIndex;
-        std::unordered_map<BufferBindingKey, size_t, BufferBindingKeyHash> outputBufferIndex;
-        std::unordered_map<size_t, size_t> opToDescriptorIndex;
-
-        auto appendScalar = [&](const std::vector<uint8_t>& scalarData, DataType scalarDType) -> size_t
-        {
-            assert(!scalarData.empty());
-            auto converted = convertScalarData(scalarData, scalarDType, desc.dtype);
-            auto scalarSize = aix::Device::dataTypeSize(desc.dtype);
-            assert(converted.size() == scalarSize);
-            size_t scalarIndex = desc.scalarData.size() / scalarSize;
-            desc.scalarData.insert(desc.scalarData.end(), converted.begin(), converted.end());
-            return scalarIndex;
-        };
-
-        auto getOrCreateInputBuffer = [&](const DeviceTensorParams& params) -> size_t
-        {
-            if (params.data == nullptr)
-                return SIZE_MAX;
-            auto key = makeBufferBindingKey(params);
-            auto it = inputBufferIndex.find(key);
-            if (it != inputBufferIndex.end())
-                return it->second;
-            size_t idx = desc.inputBuffers.size();
-            desc.inputBuffers.push_back(params);
-            inputBufferIndex[key] = idx;
-            return idx;
-        };
-
-        auto getOrCreateOutputBuffer = [&](const DeviceTensorParams& params) -> size_t
-        {
-            auto key = makeBufferBindingKey(params);
-            auto it = outputBufferIndex.find(key);
-            if (it != outputBufferIndex.end())
-                return it->second;
-            size_t idx = desc.outputBuffers.size();
-            desc.outputBuffers.push_back(params);
-            outputBufferIndex[key] = idx;
-            return idx;
-        };
-
-        auto needsExternalInput = [&](size_t consumerIdx, bool useInput1) -> bool
-        {
-            const auto& input = useInput1 ? ops[consumerIdx].input1 : ops[consumerIdx].input0;
-            if (input.data == nullptr)
-                return false;
-            size_t producerIdx = useInput1 ? dag.nodes[consumerIdx].input1Producer
-                                           : dag.nodes[consumerIdx].input0Producer;
-            return producerIdx == SIZE_MAX || !subgraphSet.contains(producerIdx);
-        };
-
-        auto getExistingInputBuffer = [&](const DeviceTensorParams& params) -> size_t
-        {
-            assert(params.data != nullptr);
-            auto key = makeBufferBindingKey(params);
-            auto it = inputBufferIndex.find(key);
-            assert(it != inputBufferIndex.end());
-            return it->second;
-        };
-
-        auto outputEscapesSubgraph = [&](size_t opIdx) -> bool
-        {
-            if (ops[opIdx].output.data && liveBuffers.contains(ops[opIdx].output.data))
-                return true;
-
-            const auto& consumers = dag.nodes[opIdx].consumers;
-            if (consumers.empty())
-                return true;
-
-            for (size_t consumerIdx : consumers)
-            {
-                if (!subgraphSet.contains(consumerIdx))
-                    return true;
-            }
-
-            return false;
-        };
-
-        std::unordered_set<size_t> absorbedFills;
-        std::unordered_map<size_t, size_t> fillConsumer;
-        if (config.absorbFills)
-        {
-            for (size_t idx : sortedOps)
-            {
-                // FillMin has no scalar payload. The backend emits the dtype-specific minimum.
-                if (ops[idx].type == OpType::Fill)
-                {
-                    bool outputStillLive = ops[idx].output.data && liveBuffers.contains(ops[idx].output.data);
-                    if (!outputStillLive && dag.nodes[idx].consumers.size() == 1)
-                    {
-                        size_t consumer = dag.nodes[idx].consumers[0];
-                        if (subgraphSet.contains(consumer) &&
-                            (dag.nodes[consumer].input0Producer == idx || dag.nodes[consumer].input1Producer == idx))
-                        {
-                            absorbedFills.insert(idx);
-                            fillConsumer[idx] = consumer;
-                        }
-                    }
-                }
-            }
-        }
-
-        std::unordered_set<BufferBindingKey, BufferBindingKeyHash> estimatedInputBuffers;
-        std::unordered_set<BufferBindingKey, BufferBindingKeyHash> estimatedOutputBuffers;
-        // Internal inputs use same-lane registers or uniform fills, even when a fill
-        // is broadcast to multiple consumers. Only external inputs need indexing.
-        const auto isDense = [elementCount](const DeviceTensorParams& params)
+        const auto isDense = [elementCount = desc.elementCount](const DeviceTensorParams& params)
         { return params.isContiguous && params.offset == 0 && params.size == elementCount; };
-        desc.allContiguous = true;
-        bool hasRuntimeScalars = false;
-        for (size_t idx : sortedOps)
+        // Resolve external inputs first. A group depending on pending fallback work cannot run early.
+        for (size_t idx : subgraphOps)
         {
             const auto& op = ops[idx];
-            if (needsExternalInput(idx, false))
+            const auto& node = dag.nodes[idx];
+            if (std::any_of(node.deps.begin(), node.deps.end(), outside))
             {
-                if (!isDense(op.input0))
-                    desc.allContiguous = false;
-                estimatedInputBuffers.insert(makeBufferBindingKey(op.input0));
+                valid = false;
+                break;
             }
-            if (op.hasInput1 && needsExternalInput(idx, true))
+            if ((node.repeatingPredicate && desc.elementCount % op.output.size != 0) ||
+                (node.coordinateDivisor && outside(node.consumers.front())))
             {
-                if (!isDense(op.input1))
-                    desc.allContiguous = false;
-                estimatedInputBuffers.insert(makeBufferBindingKey(op.input1));
+                valid = false;
+                break;
             }
-            const bool materialized = !absorbedFills.contains(idx) && op.output.data && outputEscapesSubgraph(idx);
-            const bool internalFill = !materialized && (op.type == OpType::Fill || op.type == OpType::FillMin);
-            if (!internalFill && !isDense(op.output))
-                desc.allContiguous = false;
-            if (materialized)
+            for (size_t j = 0; j < op.inputCount; ++j)
             {
-                estimatedOutputBuffers.insert(makeBufferBindingKey(op.output));
+                if (node.producers[j] == SIZE_MAX)
+                {
+                    const auto& input = op.inputs[j];
+                    desc.allContiguous &= isDense(input);
+                    bindBuffer(desc.inputBuffers, input);
+                }
             }
+        }
+        if (!valid || desc.inputBuffers.size() > config.maxBufferSlots)
+            continue;
+
+        // Assign final register and scalar indices once, omitting absorbed fills from the outset.
+        desc.ops.reserve(subgraphOps.size());
+        for (size_t idx : subgraphOps)
+        {
+            const auto& op = ops[idx];
+            const auto& node = dag.nodes[idx];
+            const bool materialized = liveBuffers.contains(op.output.data) || node.consumers.empty() ||
+                                      std::any_of(node.consumers.begin(), node.consumers.end(), outside);
+            if (config.absorbFills && op.type == OpType::Fill && !materialized && node.consumers.size() == 1)
+            {
+                const size_t consumer = node.consumers.front();
+                const auto& producers = dag.nodes[consumer].producers;
+                if (std::find(producers.begin(), producers.end(), idx) != producers.end())
+                {
+                    sources[idx] = appendScalar(desc, op);
+                    if (op.output.data != ops[consumer].output.data)
+                        group.deferredFillIndices.push_back(idx);
+                    continue;
+                }
+            }
+
+            FusedSubgraphDescriptor::Op result{.type = op.type, .dtype = op.output.dtype, .comparison = op.comparison};
+            for (size_t j = 0; j < op.inputCount; ++j)
+            {
+                const size_t producer = node.producers[j];
+                if (producer != SIZE_MAX)
+                    result.inputs[j] = sources[producer];
+                else
+                    result.inputs[j] = {.dtype = op.inputs[j].dtype,
+                                        .index = bindBuffer(desc.inputBuffers, op.inputs[j])};
+            }
+            result.inputCount = op.inputCount;
             if (op.type == OpType::Fill)
             {
-                hasRuntimeScalars = true;
+                result.inputCount = 1;
+                result.inputs[0] = appendScalar(desc, op);
             }
+            if (op.type == OpType::Iota)
+            {
+                const auto divisor = node.coordinateDivisor ? node.coordinateDivisor : 1;
+                result.coordinateIndex = desc.coordinates.size();
+                desc.coordinates.push_back({op.start, static_cast<uint32_t>(divisor),
+                                            static_cast<uint32_t>(op.output.size)});
+            }
+            if (materialized)
+            {
+                if (op.output.size > desc.elementCount)
+                {
+                    valid = false;
+                    break;
+                }
+                result.outputIndex = bindBuffer(desc.outputBuffers, op.output);
+            }
+            if (materialized || !(uniform(op) || node.coordinateDivisor || node.repeatingPredicate))
+                desc.allContiguous &= isDense(op.output);
+            sources[idx] = {.dtype = result.dtype, .index = desc.inputBuffers.size() + desc.ops.size()};
+            desc.ops.push_back(result);
         }
 
-        size_t estimatedMaterializedBufferCount = estimatedInputBuffers.size() + estimatedOutputBuffers.size();
-        size_t estimatedRequiredBufferSlots = requiredFusedBufferSlots(estimatedMaterializedBufferCount,
-                                                                       desc.allContiguous, hasRuntimeScalars);
-        if ((!config.supportsStridedFusion && !desc.allContiguous) ||
-            estimatedRequiredBufferSlots > config.maxBufferSlots)
-        {
+        if (!valid || desc.ops.empty() || (!config.supportsStridedFusion && !desc.allContiguous) ||
+            requiredFusedBufferSlots(desc) > config.maxBufferSlots)
             continue;
-        }
 
-        for (size_t idx : sortedOps)
-        {
-            const auto& op = ops[idx];
-            if (needsExternalInput(idx, false))
-            {
-                getOrCreateInputBuffer(op.input0);
-            }
-            if (op.hasInput1 && needsExternalInput(idx, true))
-            {
-                getOrCreateInputBuffer(op.input1);
-            }
-        }
-
-        size_t inputBufCount = desc.inputBuffers.size();
-
-        for (size_t idx : sortedOps)
-        {
-            FusedSubgraphDescriptor::Op descOp;
-            descOp.type = ops[idx].type;
-            opToDescriptorIndex[idx] = desc.ops.size();
-
-            const auto& op = ops[idx];
-
-            if (op.type == OpType::Fill || op.type == OpType::FillMin)
-            {
-                descOp.inputIndex0 = SIZE_MAX;
-                if (op.type == OpType::Fill)
-                {
-                    descOp.scalarIndex0 = appendScalar(op.scalarData, op.scalarDType);
-                }
-            }
-            else
-            {
-                size_t producerIdx = dag.nodes[idx].input0Producer;
-                if (producerIdx != SIZE_MAX && subgraphSet.contains(producerIdx))
-                {
-                    descOp.inputIndex0 = inputBufCount + opToDescriptorIndex[producerIdx];
-                }
-                else if (op.input0.data)
-                {
-                    descOp.inputIndex0 = getExistingInputBuffer(op.input0);
-                }
-                else
-                {
-                    descOp.inputIndex0 = SIZE_MAX;
-                }
-            }
-
-            if (op.hasInput1 && op.input1.data)
-            {
-                size_t producerIdx = dag.nodes[idx].input1Producer;
-                if (producerIdx != SIZE_MAX && subgraphSet.contains(producerIdx))
-                {
-                    descOp.inputIndex1 = inputBufCount + opToDescriptorIndex[producerIdx];
-                }
-                else
-                {
-                    descOp.inputIndex1 = getExistingInputBuffer(op.input1);
-                }
-            }
-            else if (op.hasInput1)
-            {
-                descOp.inputIndex1 = SIZE_MAX;
-            }
-
-            if (absorbedFills.contains(idx))
-            {
-                descOp.outputIndex = SIZE_MAX;
-            }
-            else if (outputEscapesSubgraph(idx))
-            {
-                descOp.outputIndex = getOrCreateOutputBuffer(op.output);
-            }
-            else
-            {
-                descOp.outputIndex = SIZE_MAX;
-            }
-
-            desc.ops.push_back(descOp);
-        }
-
-        for (auto& [fillIdx, consumerIdx] : fillConsumer)
-        {
-            auto descIdx = opToDescriptorIndex[consumerIdx];
-            auto& consumerOp = desc.ops[descIdx];
-            const auto& fillOp = ops[fillIdx];
-            auto fillKey = makeBufferBindingKey(fillOp.output);
-
-            if (consumerOp.inputIndex0 != SIZE_MAX && makeBufferBindingKey(ops[consumerIdx].input0) == fillKey)
-            {
-                consumerOp.inputIndex0 = SIZE_MAX;
-                consumerOp.scalarIndex0 = appendScalar(fillOp.scalarData, fillOp.scalarDType);
-            }
-            if (consumerOp.inputIndex1 != SIZE_MAX && makeBufferBindingKey(ops[consumerIdx].input1) == fillKey)
-            {
-                consumerOp.inputIndex1 = SIZE_MAX;
-                consumerOp.scalarIndex1 = appendScalar(fillOp.scalarData, fillOp.scalarDType);
-            }
-        }
-
-        if (!absorbedFills.empty())
-        {
-            std::vector<FusedSubgraphDescriptor::Op> finalOps;
-            std::unordered_map<size_t, size_t> oldToNew;
-            size_t newIdx = 0;
-            for (size_t j = 0; j < sortedOps.size(); ++j)
-            {
-                if (!absorbedFills.contains(sortedOps[j]))
-                {
-                    oldToNew[j] = newIdx++;
-                    finalOps.push_back(desc.ops[j]);
-                }
-            }
-
-            size_t inputBufCount = desc.inputBuffers.size();
-            for (auto& op : finalOps)
-            {
-                if (op.inputIndex0 != SIZE_MAX && op.inputIndex0 >= inputBufCount)
-                {
-                    size_t oldOpPos = op.inputIndex0 - inputBufCount;
-                    auto remapIt = oldToNew.find(oldOpPos);
-                    if (remapIt != oldToNew.end())
-                    {
-                        op.inputIndex0 = inputBufCount + remapIt->second;
-                    }
-                    else
-                    {
-                        op.inputIndex0 = SIZE_MAX;
-                    }
-                }
-                if (op.inputIndex1 != SIZE_MAX && op.inputIndex1 >= inputBufCount)
-                {
-                    size_t oldOpPos = op.inputIndex1 - inputBufCount;
-                    auto remapIt = oldToNew.find(oldOpPos);
-                    if (remapIt != oldToNew.end())
-                    {
-                        op.inputIndex1 = inputBufCount + remapIt->second;
-                    }
-                    else
-                    {
-                        op.inputIndex1 = SIZE_MAX;
-                    }
-                }
-            }
-
-            desc.ops = std::move(finalOps);
-        }
-
-        if (!desc.scalarData.empty())
-        {
-            auto scalarSize = aix::Device::dataTypeSize(desc.dtype);
-            std::vector<uint8_t> compactScalarData;
-            std::unordered_map<size_t, size_t> scalarRemap;
-
-            auto remapScalarIndex = [&](size_t& scalarIndex)
-            {
-                if (scalarIndex == SIZE_MAX)
-                    return;
-
-                auto remapIt = scalarRemap.find(scalarIndex);
-                if (remapIt != scalarRemap.end())
-                {
-                    scalarIndex = remapIt->second;
-                    return;
-                }
-
-                size_t byteOffset = scalarIndex * scalarSize;
-                assert(byteOffset + scalarSize <= desc.scalarData.size());
-                size_t newIndex = compactScalarData.size() / scalarSize;
-                compactScalarData.insert(compactScalarData.end(),
-                                         desc.scalarData.begin() + static_cast<std::ptrdiff_t>(byteOffset),
-                                         desc.scalarData.begin() +
-                                             static_cast<std::ptrdiff_t>(byteOffset + scalarSize));
-                scalarRemap[scalarIndex] = newIndex;
-                scalarIndex = newIndex;
-            };
-
-            for (auto& op : desc.ops)
-            {
-                remapScalarIndex(op.scalarIndex0);
-                remapScalarIndex(op.scalarIndex1);
-            }
-
-            desc.scalarData = std::move(compactScalarData);
-        }
-
-        if (!desc.ops.empty())
-        {
-            size_t totalBufferCount = desc.inputBuffers.size() + desc.outputBuffers.size();
-            size_t requiredBufferSlots = requiredFusedBufferSlots(totalBufferCount, desc.allContiguous,
-                                                                  !desc.scalarData.empty());
-            if (requiredBufferSlots > config.maxBufferSlots)
-                continue;
-
-            // A successful dispatch covers every original operation, including absorbed fills.
-            PlannedSubgraph group{std::move(desc), std::move(sortedOps), {}};
-            for (const auto& [fillIdx, consumerIdx] : fillConsumer)
-            {
-                if (ops[fillIdx].output.data != ops[consumerIdx].output.data)
-                    group.deferredFillIndices.push_back(fillIdx);
-            }
-            subgraphs.push_back(std::move(group));
-        }
+        // A successful dispatch covers every original operation, including absorbed fills.
+        group.opIndices = std::move(subgraphOps);
+        subgraphs.push_back(std::move(group));
     }
 
     return subgraphs;
 }
 
 } // anonymous namespace
+
+void FuseEngine::record(OpRecord&& op)
+{
+    if (op.inputCount > op.inputs.size())
+        throw std::invalid_argument("FuseEngine supports at most three operands per operation.");
+    m_pendingOps.push_back(std::move(op));
+    if (m_pendingOps.size() >= m_config.flushThreshold)
+        flush();
+}
 
 void FuseEngine::record(OpType type, const DeviceTensorParams& input0, const DeviceTensorParams& output)
 {
@@ -931,24 +712,12 @@ void FuseEngine::recordFill(const void* scalar, DataType scalarDType, const Devi
     std::vector<uint8_t> scalarBytes(scalarSize);
     std::memcpy(scalarBytes.data(), scalar, scalarSize);
 
-    DeviceTensorParams dummyInput;
-    m_pendingOps.emplace_back(OpType::Fill, dummyInput, output);
-    m_pendingOps.back().scalarData = std::move(scalarBytes);
-    m_pendingOps.back().scalarDType = scalarDType;
-    if (m_pendingOps.size() >= m_config.flushThreshold)
-    {
-        flush();
-    }
+    record({OpType::Fill, std::move(scalarBytes), scalarDType, output});
 }
 
 void FuseEngine::recordFillMin(const DeviceTensorParams& output)
 {
-    DeviceTensorParams dummyInput;
-    m_pendingOps.emplace_back(OpType::FillMin, dummyInput, output);
-    if (m_pendingOps.size() >= m_config.flushThreshold)
-    {
-        flush();
-    }
+    record({OpType::FillMin, output});
 }
 
 void FuseEngine::flush()
@@ -982,30 +751,27 @@ void FuseEngine::flush()
             ++m_diagnostics->fallbackOps;
     };
 
-    if (m_config.elementwiseFusion && m_pendingOps.size() >= 3)
+    // A later read can require a previously absorbed fill even in a one-record flush.
+    if (!m_deferredFills.empty())
     {
-        if (!m_deferredFills.empty())
+        for (const auto& op : m_pendingOps)
         {
-            auto emitDeferredFill = [&](void* buffer)
+            for (const auto& input : op.operands())
             {
-                if (!buffer)
-                    return;
-                auto fill = m_deferredFills.extract(buffer);
+                auto fill = m_deferredFills.extract(input.data);
                 if (fill)
-                {
                     emitSingle(fill.mapped());
-                    m_emittedFillBuffers.insert(buffer);
-                }
-            };
-            for (const auto& op : m_pendingOps)
-            {
-                emitDeferredFill(op.input0.data);
-                if (op.hasInput1)
-                    emitDeferredFill(op.input1.data);
             }
+            m_deferredFills.erase(op.output.data);
         }
+    }
 
-        auto liveDag = buildDag(m_pendingOps);
+    const bool comparisonPair = m_pendingOps.size() == 2 && m_pendingOps[0].type == OpType::Compare &&
+                                m_pendingOps[1].type == OpType::Where &&
+                                m_pendingOps[0].output.data == m_pendingOps[1].inputs[0].data;
+    if (m_config.elementwiseFusion && (m_pendingOps.size() >= 3 || comparisonPair))
+    {
+        auto liveDag = buildDag(m_pendingOps, m_liveBuffers);
         const auto groups = analyzeFusion(m_pendingOps, liveDag, m_config, m_liveBuffers);
         for (const auto& group : groups)
         {
@@ -1017,10 +783,8 @@ void FuseEngine::flush()
             for (size_t idx : group.deferredFillIndices)
             {
                 const auto& fill = m_pendingOps[idx];
-                if (fill.output.data && !m_emittedFillBuffers.contains(fill.output.data))
-                {
+                if (fill.output.data)
                     m_deferredFills[fill.output.data] = fill;
-                }
             }
 
             if (m_diagnostics)
@@ -1091,7 +855,6 @@ void FuseEngine::releaseBuffer(void* buffer)
 void FuseEngine::invalidateBuffer(void* buffer)
 {
     m_deferredFills.erase(buffer);
-    m_emittedFillBuffers.erase(buffer);
 }
 
 } // namespace aix::fuse
