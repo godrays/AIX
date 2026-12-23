@@ -50,6 +50,26 @@ TEST_CASE("TensorValue - comparison scalar operands, aliases, empty shapes and r
     CHECK_THROWS_AS(static_cast<void>(TensorValue{} < 0), std::invalid_argument);
 }
 
+TEST_CASE("TensorValue - where broadcasts all three operands and returns independent storage")
+{
+    const TensorValue mask({0.f, 2.f}, {2, 1, 1}, &testDevice, DataType::kUInt8);
+    const TensorValue x({1.f, 2.f}, {2, 1}, &testDevice, DataType::kInt8);
+    const TensorValue y({3.f, 4.f, 5.f}, {3}, &testDevice, DataType::kUInt8);
+    const auto z = where(mask, x, y);
+    REQUIRE(z.shape() == Shape{2, 2, 3});
+    REQUIRE(z.dataType() == DataType::kInt16);
+    constexpr int16_t expected[]{3, 4, 5, 3, 4, 5, 1, 1, 1, 2, 2, 2};
+    for (size_t i = 0; i < z.size(); ++i)
+        CHECK(z.data<int16_t>()[i] == expected[i]);
+    const auto allTrue = mask.select(0, 1).reshape({});
+    const auto copy = where(allTrue, x, x);
+    CHECK(copy.storage() != x.storage());
+    copy.fill(0.f);
+    CHECK(x.data<int8_t>()[0] == 1);
+    CHECK(where(allTrue, 5, 3).item<int32_t>() == 5);
+    CHECK_THROWS_AS(where(TensorValue{}, 0, 1), std::invalid_argument);
+}
+
 TEST_CASE("Simple TensorValue 1 dim - Add")
 {
     auto x = TensorValue({1.0, 2.0, 3.0}, {1, 3}, &testDevice);

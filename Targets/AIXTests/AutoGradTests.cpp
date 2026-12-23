@@ -21,6 +21,7 @@
 #include <functional>
 #include <future>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -4964,6 +4965,80 @@ TEST_CASE("Autograd primitive - self and shared-storage matmul")
         }
         product.backward(seed);
         check(left.grad(), right.grad(), x.grad());
+    });
+}
+
+TEST_CASE("Autograd primitive - where condition is constant and selected gradients track seeds")
+{
+    forFunctionalGradTypes([](FunctionalGradFixture f)
+    {
+        f.tolerance = 0.;
+        const auto condition = tensor({0.f, 2.f}, device(f.tracked.m_device).dtype(DataType::kUInt8).requireGrad(true));
+        const auto x = tensor({std::numeric_limits<float>::quiet_NaN(), 4.f}, f.tracked);
+        const auto y = tensor({3.f, std::numeric_limits<float>::infinity()}, f.tracked);
+        const auto seed = tensor({5.f, 7.f}, f.tracked);
+        auto z = where(condition, x, y);
+        f.check(z, {2}, {3, 4});
+        const auto& node = detail::GradAccess::node(z);
+        REQUIRE(node->m_inputs.size() == 2);
+        CHECK(node->m_savedValue.storage() == condition.value().storage());
+        const auto grads = grad(z, {x, y}, seed, createGraph(true));
+        f.check(grads[0], {2}, {0, 7});
+        f.check(grads[1], {2}, {5, 0});
+        f.check(grad(grads[0], seed, seed), {2}, {0, 7});
+        f.check(grad(grads[1], seed, seed), {2}, {5, 0});
+        f.check(grad(z, y, seed), {2}, {5, 0});
+        f.check(grad(where(condition, x, x), x, seed), {2}, {5, 7});
+        f.check(grad(where(condition, x, 0), x, seed), {2}, {0, 7});
+        f.check(grad(where(condition, 0, y), y, seed), {2}, {5, 0});
+
+        condition.grad().fill(13.f);
+        z.backward(seed);
+        z.backward(seed);
+        f.check(x.grad(), {2}, {0, 14});
+        f.check(y.grad(), {2}, {10, 0});
+        condition.device()->synchronize();
+        CHECK(condition.grad().data<uint8_t>()[0] == 13);
+        CHECK(condition.grad().data<uint8_t>()[1] == 13);
+        const auto onlyMask = where(condition, 1.f, 2.f);
+        CHECK_FALSE(onlyMask.isRequireGrad());
+        CHECK_FALSE(detail::GradAccess::node(onlyMask)->m_savedValue.storage());
+        NoGradGuard guard;
+        const auto suppressed = where(condition, x, y);
+        CHECK_FALSE(suppressed.isRequireGrad());
+        CHECK_FALSE(detail::GradAccess::node(suppressed)->m_savedValue.storage());
+        CHECK_THROWS_AS(grad(suppressed, x, seed), std::runtime_error);
+    });
+}
+
+TEST_CASE("Autograd primitive - where reduces broadcast gradients and restores mixed branch types")
+{
+    forFunctionalGradTypes([](FunctionalGradFixture f)
+    {
+        f.tolerance = 0.;
+        auto other = f;
+        other.tracked.m_dtype = f.tracked.m_dtype == DataType::kFloat32 ? DataType::kFloat16 : DataType::kFloat32;
+        const auto x = tensor({1.f, 2.f}, {2, 1}, f.tracked);
+        const auto y = tensor({3.f, 4.f, 5.f}, other.tracked);
+        const auto mask = y == 4;
+        const auto z = where(mask, x, y);
+        REQUIRE(z.shape() == Shape{2, 3});
+        CHECK(detail::GradAccess::node(z)->m_savedValue.shape() == Shape{3});
+        auto promoted = f;
+        promoted.tracked.m_dtype = f.tracked.m_dtype == DataType::kFloat64 ? DataType::kFloat64 : DataType::kFloat32;
+        promoted.check(z, {2, 3}, {3, 1, 5, 3, 2, 5});
+        const auto seed = tensor({1.f, 2.f, 3.f, 4.f, 5.f, 6.f}, {2, 3}, promoted.tracked);
+        const auto grads = grad(z, {x, y}, seed, createGraph(true));
+        f.check(grads[0], {2, 1}, {2, 5});
+        other.check(grads[1], {3}, {5, 0, 9});
+        promoted.check(grad(grads[0], seed, x), {2, 3}, {0, 1, 0, 0, 2, 0});
+        promoted.check(grad(grads[1], seed, y), {2, 3}, {3, 0, 5, 3, 0, 5});
+        const auto quadratic = where(x > 1, x * x, 0);
+        const auto first = grad(quadratic, x, onesLike(x), createGraph(true));
+        f.check(first, {2, 1}, {0, 4});
+        f.check(grad(first, x, onesLike(x)), {2, 1}, {0, 2});
+        const auto empty = where(mask, x, Tensor(Shape{0, 2, 3}, f.constant));
+        f.check(grad(empty, x, onesLike(empty)), {2, 1}, {0, 0});
     });
 }
 

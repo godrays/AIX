@@ -97,6 +97,8 @@ public:
 
     virtual void compare(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs, const DeviceTensorParams& result,
                          CompareOp op) = 0;
+    virtual void where(const DeviceTensorParams& condition, const DeviceTensorParams& lhs,
+                       const DeviceTensorParams& rhs, const DeviceTensorParams& result) = 0;
 
     virtual void emptyCache() = 0;
     virtual void synchronize() = 0;

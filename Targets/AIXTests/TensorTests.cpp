@@ -38,6 +38,25 @@ TEST_CASE("Tensor - comparison operators promote values and detach the mask")
     CHECK_THROWS_AS(static_cast<void>(x == ones({2, 1}, device(&other))), std::invalid_argument);
 }
 
+TEST_CASE("Tensor - where scalar branches, examples and invalid inputs")
+{
+    const auto x = tensor({-2.f, 0.f, 4.f});
+    const auto mask = x > 0;
+    CheckVectorApproxValues(aix::where(mask, x, 0), tensor({0.f, 0.f, 4.f}));
+    CheckVectorApproxValues(aix::where(x >= 0, x, -x), tensor({2.f, 0.f, 4.f}));
+    CheckVectorApproxValues(aix::where(mask, -1e10f, x), tensor({-2.f, 0.f, -1e10f}));
+    const auto mixed = where(mask, 1, 2.f);
+    CHECK(mixed.dataType() == DataType::kFloat32);
+    CHECK_FALSE(mixed.isRequireGrad());
+    CHECK_FALSE(detail::GradAccess::node(mixed)->m_savedValue.storage());
+    CheckVectorApproxValues(mixed, tensor({2.f, 2.f, 1.f}));
+    CHECK_THROWS_AS(where(x, 1, 2), std::invalid_argument);
+    CHECK_THROWS_AS(where(mask, Tensor{}, 2), std::invalid_argument);
+    CHECK_THROWS_AS(where(mask, x, ones({2})), std::invalid_argument);
+    DeviceRef other;
+    CHECK_THROWS_AS(where(mask, ones({3}, device(&other)), 2), std::invalid_argument);
+}
+
 TEST_CASE("Tensor - name")
 {
     auto tensor = aix::tensor({1.0, 2.0}, {2}, {.m_requireGrad = false});

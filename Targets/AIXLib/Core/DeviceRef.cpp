@@ -61,6 +61,21 @@ static void compareGeneric(const DeviceTensorParams& lhs, const DeviceTensorPara
 }
 
 template <typename T>
+static void whereGeneric(const DeviceTensorParams& condition, const DeviceTensorParams& lhs,
+                         const DeviceTensorParams& rhs, const DeviceTensorParams& result)
+{
+    const auto* mask = static_cast<const uint8_t*>(condition.data);
+    const auto* a = static_cast<const T*>(lhs.data);
+    const auto* b = static_cast<const T*>(rhs.data);
+    auto* dst = static_cast<T*>(result.data);
+    for (size_t i = 0; i < result.size; ++i)
+    {
+        dst[physicalIndex(i, result)] = mask[physicalIndex(i, condition)] != 0 ? a[physicalIndex(i, lhs)]
+                                                                               : b[physicalIndex(i, rhs)];
+    }
+}
+
+template <typename T>
 static void addGeneric(const DeviceTensorParams& a1, const DeviceTensorParams& a2, const DeviceTensorParams& result)
 {
     auto t1 = static_cast<const T*>(a1.data);
@@ -793,6 +808,18 @@ void DeviceRef::compare(const DeviceTensorParams& lhs, const DeviceTensorParams&
         compareGeneric<int16_t>,    compareGeneric<int8_t>,  compareGeneric<uint8_t>,
     };
     funcTable[static_cast<size_t>(lhs.dtype)](lhs, rhs, result, op);
+}
+
+void DeviceRef::where(const DeviceTensorParams& condition, const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
+                      const DeviceTensorParams& result)
+{
+    detail::validateWhere(condition, lhs, rhs, result);
+    static const auto funcTable = std::array{
+        whereGeneric<double>,     whereGeneric<float>,   whereGeneric<float16_t>,
+        whereGeneric<bfloat16_t>, whereGeneric<int64_t>, whereGeneric<int32_t>,
+        whereGeneric<int16_t>,    whereGeneric<int8_t>,  whereGeneric<uint8_t>,
+    };
+    funcTable[static_cast<size_t>(result.dtype)](condition, lhs, rhs, result);
 }
 
 void DeviceRef::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)

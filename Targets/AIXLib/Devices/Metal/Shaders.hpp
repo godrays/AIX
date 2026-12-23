@@ -590,6 +590,25 @@ template<typename T>
 }
 
 
+// Where
+// -----------------------------------------------------------------
+template<typename T>
+[[kernel]] void where(const device uchar* condition      [[buffer(0)]],
+                      const device T* lhs                [[buffer(1)]],
+                      const device T* rhs                [[buffer(2)]],
+                      device T* result                   [[buffer(3)]],
+                      const constant size_t* maskLayout  [[buffer(4)]],
+                      const constant size_t* lhsLayout   [[buffer(5)]],
+                      const constant size_t* rhsLayout   [[buffer(6)]],
+                      const constant size_t* dstLayout   [[buffer(7)]],
+                      uint index [[thread_position_in_grid]])
+{
+    bool keep = condition[physicalIndex(index, maskLayout)] != 0;
+    result[physicalIndex(index, dstLayout)] = keep ? lhs[physicalIndex(index, lhsLayout)]
+                                                   : rhs[physicalIndex(index, rhsLayout)];
+}
+
+
 // Add - Naive Implementation
 // -----------------------------------------------------------------
 template<typename T>
@@ -2459,6 +2478,30 @@ SpecializeCompare("i32",  int);
 SpecializeCompare("i16",  short);
 SpecializeCompare("i8",   char);
 SpecializeCompare("ui8",  uchar);
+
+
+// Where
+// -----------------------------------------------------------------
+#define SpecializeWhere(tname, type)  \
+    template [[ host_name("where_" tname) ]]  \
+    [[kernel]] void where(const device uchar* condition      [[buffer(0)]], \
+                          const device type* lhs             [[buffer(1)]], \
+                          const device type* rhs             [[buffer(2)]], \
+                          device type* result                [[buffer(3)]], \
+                          const constant size_t* maskLayout  [[buffer(4)]], \
+                          const constant size_t* lhsLayout   [[buffer(5)]], \
+                          const constant size_t* rhsLayout   [[buffer(6)]], \
+                          const constant size_t* dstLayout   [[buffer(7)]], \
+                          uint index [[thread_position_in_grid]])
+
+SpecializeWhere("f32",  float);
+SpecializeWhere("f16",  half);
+SpecializeWhere("bf16", bfloat);
+SpecializeWhere("i64",  long);
+SpecializeWhere("i32",  int);
+SpecializeWhere("i16",  short);
+SpecializeWhere("i8",   char);
+SpecializeWhere("ui8",  uchar);
 
 
 // Add

@@ -77,6 +77,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
         m_compFuncPSOUnaryStrided[i] = createComputeFuncPSO(defaultLibrary,
                                                             isNull ? nullKernelName : "unary_strided_" + dtypeStr);
         m_compFuncPSOCompare[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "compare_" + dtypeStr);
+        m_compFuncPSOWhere[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "where_" + dtypeStr);
         m_compFuncPSOFillMin[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "fillMin_" + dtypeStr);
         m_compFuncPSOFillMinStrided[i] = createComputeFuncPSO(defaultLibrary,
                                                               isNull ? nullKernelName : "fillMin_strided_" + dtypeStr);
@@ -240,6 +241,7 @@ DeviceMetal::~DeviceMetal()
         m_compFuncPSOUnary[i]->release();
         m_compFuncPSOUnaryStrided[i]->release();
         m_compFuncPSOCompare[i]->release();
+        m_compFuncPSOWhere[i]->release();
         m_compFuncPSOFillMin[i]->release();
         m_compFuncPSOFillMinStrided[i]->release();
         m_compFuncPSOSqrt[i]->release();
@@ -429,6 +431,33 @@ void DeviceMetal::compare(const DeviceTensorParams& lhs, const DeviceTensorParam
     bindElementwiseLayout(*m_compEncoder, rhs, 4);
     bindElementwiseLayout(*m_compEncoder, result, 5);
     m_compEncoder->setBytes(&op, sizeof(op), 6);
+    const auto w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
+    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
+    commitBatchQueue();
+}
+
+void DeviceMetal::where(const DeviceTensorParams& condition, const DeviceTensorParams& lhs,
+                        const DeviceTensorParams& rhs, const DeviceTensorParams& result)
+{
+    detail::validateWhere(condition, lhs, rhs, result);
+    validateDataType(result.dtype);
+    if (result.size == 0)
+        return;
+    if (!isDeviceBuffer(condition.data) || !isDeviceBuffer(lhs.data) || !isDeviceBuffer(rhs.data) ||
+        !isDeviceBuffer(result.data))
+        throw std::invalid_argument("DeviceMetal::where() requires buffers on this device.");
+
+    flushPendingFusedWork();
+    const auto* pso = m_compFuncPSOWhere[static_cast<size_t>(result.dtype)];
+    m_compEncoder->setComputePipelineState(pso);
+    m_compEncoder->setBuffer(m_allocMap.at(condition.data), 0, 0);
+    m_compEncoder->setBuffer(m_allocMap.at(lhs.data), 0, 1);
+    m_compEncoder->setBuffer(m_allocMap.at(rhs.data), 0, 2);
+    m_compEncoder->setBuffer(m_allocMap.at(result.data), 0, 3);
+    bindElementwiseLayout(*m_compEncoder, condition, 4);
+    bindElementwiseLayout(*m_compEncoder, lhs, 5);
+    bindElementwiseLayout(*m_compEncoder, rhs, 6);
+    bindElementwiseLayout(*m_compEncoder, result, 7);
     const auto w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
     m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
     commitBatchQueue();

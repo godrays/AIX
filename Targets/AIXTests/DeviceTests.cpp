@@ -2639,6 +2639,97 @@ TEST_CASE("Device - comparison scalar precision, IEEE predicates and invalid des
     });
 }
 
+TEST_CASE("Device - where honors the layout of every operand for all dtypes")
+{
+    forSelectionDevices([](Device* d)
+    {
+        const TensorValue flags({7.f, 0.f, 2.f, 255.f, 7.f, 2.f, 0.f, 0.f, 7.f, 0.f, 255.f, 2.f}, {3, 4}, d,
+                                DataType::kUInt8);
+        const auto condition = flags.slice(1, 1, 4).transpose(0, 1);
+        for (size_t t = 0; t < DataTypeCount; ++t)
+        {
+            CAPTURE(t);
+            const auto dtype = static_cast<DataType>(t);
+            if (d->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
+            {
+                const TensorValue unsupported(Shape{3, 3}, d, dtype);
+                CHECK_THROWS_AS(where(condition, unsupported, unsupported), std::invalid_argument);
+                continue;
+            }
+            const TensorValue base({10.f, 1.f, 2.f, 3.f, 10.f, 4.f, 5.f, 6.f, 10.f, 7.f, 8.f, 9.f}, {3, 4}, d, dtype);
+            const auto x = base.slice(1, 1, 4);
+            const auto y = x.transpose(0, 1);
+            const auto result = where(condition, x, y);
+            CHECK(result.storage() != x.storage());
+            CHECK(result.storage() != condition.storage());
+            CHECK(result.dataType() == dtype);
+            CHECK(result.device() == d);
+            REQUIRE(result.shape() == Shape{3, 3});
+            TensorValue guards(73.f, {3, 7}, d, dtype);
+            const auto dst = guards.slice(1, 1, 7, 2);
+            d->where(condition.deviceParams(), x.deviceParams(), y.deviceParams(), dst.deviceParams());
+            const auto values = result.to(DataType::kFloat32);
+            const auto written = guards.to(DataType::kFloat32);
+            d->synchronize();
+            constexpr float expected[]{1.f, 2.f, 7.f, 4.f, 5.f, 6.f, 7.f, 6.f, 9.f};
+            for (size_t i = 0; i < 9; ++i)
+                CHECK(values.data<float>()[i] == expected[i]);
+            for (size_t i = 0; i < guards.size(); ++i)
+            {
+                const size_t col = i % 7;
+                const float wanted = col % 2 ? expected[i / 7 * 3 + col / 2] : 73.f;
+                CHECK(written.data<float>()[i] == wanted);
+            }
+        }
+    });
+}
+
+TEST_CASE("Device - where selects exact scalars and nonfinite values and rejects invalid operands")
+{
+    forSelectionDevices([](Device* d)
+    {
+        const TensorValue condition({0.f, 2.f, 0.f, 255.f, 1.f, 0.f, 1.f}, {7}, d, DataType::kUInt8);
+        const auto exact = where(condition, INT64_MIN, INT64_MAX);
+        REQUIRE(exact.dataType() == DataType::kInt64);
+        d->synchronize();
+        for (size_t i = 0; i < 7; ++i)
+            CHECK(exact.data<int64_t>()[i] == (condition.data<uint8_t>()[i] ? INT64_MIN : INT64_MAX));
+        for (auto dtype : {DataType::kFloat64, DataType::kFloat32, DataType::kFloat16, DataType::kBFloat16})
+        {
+            if (d->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
+                continue;
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+            const float inf = std::numeric_limits<float>::infinity();
+            const TensorValue a({nan, 4.f, inf, -0.f, -inf, 1.f, nan}, {7}, d, dtype);
+            const TensorValue b({3.f, inf, -0.f, nan, 2.f, inf, 2.f}, {7}, d, dtype);
+            const auto selected = where(condition, a, b).to(DataType::kFloat32);
+            d->synchronize();
+            const auto* v = selected.data<float>();
+            CHECK(v[0] == 3.f);
+            CHECK(v[1] == 4.f);
+            CHECK(v[2] == 0.f);
+            CHECK(std::signbit(v[2]));
+            CHECK(v[3] == 0.f);
+            CHECK(std::signbit(v[3]));
+            CHECK(v[4] == -inf);
+            CHECK(v[5] == inf);
+            CHECK(std::isnan(v[6]));
+        }
+        const TensorValue x(1.f, {7}, d);
+        const auto p = x.deviceParams();
+        const auto m = condition.deviceParams();
+        CHECK_THROWS_AS(d->where(p, p, p, p), std::invalid_argument);
+        CHECK_THROWS_AS(d->where(m, p, m, p), std::invalid_argument);
+        CHECK_THROWS_AS(where(x, condition, 1), std::invalid_argument);
+        CHECK_THROWS_AS(where(condition, x, TensorValue(Shape{3}, d)), std::invalid_argument);
+        DeviceRef other;
+        CHECK_THROWS_AS(where(condition, x, TensorValue(Shape{7}, &other)), std::invalid_argument);
+        const auto empty = where(condition, TensorValue(Shape{2, 0, 7}, d), x);
+        CHECK(empty.shape() == Shape{2, 0, 7});
+        CHECK(empty.size() == 0);
+    });
+}
+
 TEST_CASE("Device - binary and fill writes respect destination offsets and strides")
 {
     DeviceRef reference;

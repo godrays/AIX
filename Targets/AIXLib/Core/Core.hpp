@@ -170,7 +170,8 @@ enum class GradOp : std::uint8_t
     kCat,
     kMax,
     kToDataType,
-    kToDevice
+    kToDevice,
+    kWhere
 };
 
 using CustomBackward = std::function<TensorList(const GradInputs&)>;
@@ -263,6 +264,17 @@ inline void validateComparison(const DeviceTensorParams& lhs, const DeviceTensor
         lhs.size != result.size || rhs.size != result.size || lhs.shape != result.shape || rhs.shape != result.shape ||
         op > CompareOp::kGreaterEqual)
         throw std::invalid_argument("compare() requires matching inputs, a UInt8 destination and a valid comparison.");
+}
+
+inline void validateWhere(const DeviceTensorParams& condition, const DeviceTensorParams& lhs,
+                          const DeviceTensorParams& rhs, const DeviceTensorParams& result)
+{
+    if (condition.dtype != DataType::kUInt8 || static_cast<size_t>(result.dtype) >= DataTypeCount ||
+        lhs.dtype != result.dtype || rhs.dtype != result.dtype || condition.size != result.size ||
+        lhs.size != result.size || rhs.size != result.size || condition.shape != result.shape ||
+        lhs.shape != result.shape || rhs.shape != result.shape)
+        throw std::invalid_argument("where() requires a UInt8 condition, matching value types and equal logical "
+                                    "shapes.");
 }
 
 } // namespace detail
@@ -2103,7 +2115,7 @@ public:
     ssize_t m_dim0{0};
     ssize_t m_dim1{0};
     bool m_keepDim{false};
-    TensorValue m_indices;
+    TensorValue m_savedValue; // Non-differentiable indices or where condition.
     std::optional<ssize_t> m_start;
     std::optional<ssize_t> m_end;
     detail::CustomBackward m_customBackward{};
@@ -2751,7 +2763,7 @@ public:
         if (!result.isRequireGrad())
             return result;
         result.m_data->m_dim0 = dim;
-        result.m_data->m_indices = indices.value();
+        result.m_data->m_savedValue = indices.value();
         return result;
     }
 
@@ -3112,6 +3124,11 @@ struct GradAccess
         return source.makeUnaryResult(std::move(value), op);
     }
 
+    static Tensor makeBinaryResult(const Tensor& lhs, const Tensor& rhs, TensorValue&& value, GradOp op)
+    {
+        return Tensor::makeBinaryResult(lhs, rhs, std::move(value), op);
+    }
+
     static Tensor wrap(TensorValue value, bool requireGrad, GradOp op)
     {
         auto node = std::make_shared<TensorNode>(std::move(value), requireGrad);
@@ -3250,6 +3267,58 @@ template <typename L, typename R>
 auto operator>=(const L& lhs, const R& rhs)
 {
     return detail::compare(lhs, rhs, CompareOp::kGreaterEqual);
+}
+
+template <detail::TensorOperand T, typename L, typename R>
+    requires(std::same_as<T, L> || detail::Scalar<L>) && (std::same_as<T, R> || detail::Scalar<R>)
+T where(const T& condition, const L& trueValue, const R& falseValue)
+{
+    const auto& mask = detail::operandValue(condition);
+    if (mask.dataType() != DataType::kUInt8)
+        throw std::invalid_argument("where() requires a UInt8 condition.");
+
+    // Validate all tensor operands before issuing casts or scalar fills.
+    auto shape = mask.shape();
+    auto include = [&]<typename V>(const V& branch)
+    {
+        if constexpr (std::same_as<T, V>)
+        {
+            if (detail::operandValue(branch).device() != mask.device())
+                throw std::invalid_argument("where() requires all tensors on the same device.");
+            if (branch.shape() != shape)
+                shape = TensorValue::broadcastShapes(shape, branch.shape());
+        }
+    };
+    include(trueValue);
+    include(falseValue);
+    const auto dtype = promoteDataType(detail::operandType(trueValue), detail::operandType(falseValue));
+    auto normalize = [&]<typename V>(const V& branch) -> T
+    {
+        if constexpr (detail::Scalar<V>)
+        {
+            auto value = detail::scalarOperand(branch, mask.device(), dtype).broadcastTo(shape);
+            if constexpr (std::same_as<T, Tensor>)
+                return detail::GradAccess::wrap(std::move(value), false, detail::GradOp::kLeaf);
+            else
+                return value;
+        }
+        else
+            return branch.to(dtype).broadcastTo(shape);
+    };
+    const auto lhs = normalize(trueValue);
+    const auto rhs = normalize(falseValue);
+    TensorValue result(shape, mask.device(), dtype);
+    mask.device()->where(mask.broadcastTo(shape).deviceParams(), detail::operandValue(lhs).deviceParams(),
+                         detail::operandValue(rhs).deviceParams(), result.deviceParams());
+    if constexpr (std::same_as<T, Tensor>)
+    {
+        auto output = detail::GradAccess::makeBinaryResult(lhs, rhs, std::move(result), detail::GradOp::kWhere);
+        if (output.isRequireGrad())
+            detail::GradAccess::node(output)->m_savedValue = mask.shallowCopy();
+        return output;
+    }
+    else
+        return result;
 }
 
 // Some convenience method definitions.

@@ -121,6 +121,8 @@ inline TensorList dispatch(const TensorNode& node, const GradInputs& g)
             return gradfuncs::permute(g, node.m_dims);
         case GradOp::kMatmul:
             return gradfuncs::matmul(g);
+        case GradOp::kWhere:
+            return gradfuncs::where(g, node.m_savedValue);
         case GradOp::kTril:
             return gradfuncs::tril(g, node.m_dim0);
         case GradOp::kTriu:
@@ -130,9 +132,9 @@ inline TensorList dispatch(const TensorNode& node, const GradInputs& g)
         case GradOp::kSliceScatter:
             return gradfuncs::sliceScatter(g, node.m_dim0, node.m_start, node.m_end, node.m_dim1);
         case GradOp::kIndexSelect:
-            return gradfuncs::indexSelect(g, node.m_dim0, node.m_indices);
+            return gradfuncs::indexSelect(g, node.m_dim0, node.m_savedValue);
         case GradOp::kIndexScatter:
-            return gradfuncs::indexScatter(g, node.m_dim0, node.m_indices);
+            return gradfuncs::indexScatter(g, node.m_dim0, node.m_savedValue);
         case GradOp::kCat:
             return gradfuncs::cat(g, node.m_dim0);
         case GradOp::kMax:

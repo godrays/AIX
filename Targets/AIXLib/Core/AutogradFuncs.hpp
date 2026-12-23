@@ -56,7 +56,7 @@ inline Tensor indexScatter(const Tensor& source, const Shape& shape, ssize_t dim
         return result;
     const auto& node = GradAccess::node(result);
     node->m_dim0 = dim < 0 ? static_cast<ssize_t>(shape.size()) + dim : dim;
-    node->m_indices = indices;
+    node->m_savedValue = indices;
     return result;
 }
 
@@ -223,6 +223,15 @@ inline TensorList matmul(const GradInputs& g)
     const auto& d = g.gradOutputs[0];
     return {g.needsGrad[0] ? d.matmul(b.transpose(0, 1)) : Tensor{},
             g.needsGrad[1] ? a.transpose(0, 1).matmul(d) : Tensor{}};
+}
+
+inline TensorList where(const GradInputs& g, const TensorValue& condition)
+{
+    const auto mask = detail::GradAccess::wrap(condition.shallowCopy(), false, detail::GradOp::kLeaf);
+    const auto& d = g.gradOutputs[0];
+    const Tensor zero(0.f, {}, device(d.device()).dtype(d.dataType()));
+    return {g.needsGrad[0] ? aix::where(mask, d, zero) : Tensor{},
+            g.needsGrad[1] ? aix::where(mask, zero, d) : Tensor{}};
 }
 
 inline TensorList tril(const GradInputs& g, ssize_t diagonal)

@@ -100,6 +100,9 @@ public:
     void compare(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs, const DeviceTensorParams& result,
                  CompareOp op) override;
 
+    void where(const DeviceTensorParams& condition, const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
+               const DeviceTensorParams& result) override;
+
     void fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result) override;
 
     void fillMin(const DeviceTensorParams& result) override;
@@ -262,6 +265,7 @@ protected:
     MTL::ComputePipelineState* m_compFuncPSOUnary[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOUnaryStrided[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOCompare[aix::DataTypeCount]{nullptr};
+    MTL::ComputePipelineState* m_compFuncPSOWhere[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOSqrt[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOSqrtStrided[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOSin[aix::DataTypeCount]{nullptr};
