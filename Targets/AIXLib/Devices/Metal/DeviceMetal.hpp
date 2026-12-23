@@ -143,10 +143,6 @@ public:
     void sliceSet(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim, size_t start, size_t end,
                   size_t step) override;
 
-    void tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal) override;
-
-    void triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal) override;
-
     void indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst, const DeviceTensorParams& indices,
                      size_t dim) override;
 
@@ -319,8 +315,6 @@ protected:
     MTL::ComputePipelineState* m_compFuncPSOMaxToContiguousInnerVec[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOMaxToContiguousOuter[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOSliceSet[aix::DataTypeCount]{nullptr};
-    MTL::ComputePipelineState* m_compFuncPSOTril[aix::DataTypeCount]{nullptr};
-    MTL::ComputePipelineState* m_compFuncPSOTriu[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOIndexSelect[aix::DataTypeCount]{nullptr};
     MTL::ComputePipelineState* m_compFuncPSOIndexAdd[aix::DataTypeCount]{nullptr};
     std::vector<std::pair<MTL::Buffer*, void*>> m_tempBuffers;

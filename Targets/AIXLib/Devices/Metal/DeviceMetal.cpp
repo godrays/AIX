@@ -162,8 +162,6 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
                                                                            : "maxToContiguousOuter_" + dtypeStr);
         m_compFuncPSOSliceSet[i] = createComputeFuncPSO(defaultLibrary,
                                                         isNull ? nullKernelName : "sliceSet_" + dtypeStr);
-        m_compFuncPSOTril[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "tril_" + dtypeStr);
-        m_compFuncPSOTriu[i] = createComputeFuncPSO(defaultLibrary, isNull ? nullKernelName : "triu_" + dtypeStr);
         m_compFuncPSOIndexSelect[i] = createComputeFuncPSO(defaultLibrary,
                                                            isNull ? nullKernelName : "indexSelect_" + dtypeStr);
         m_compFuncPSOIndexAdd[i] = createComputeFuncPSO(defaultLibrary,
@@ -285,8 +283,6 @@ DeviceMetal::~DeviceMetal()
         m_compFuncPSOMaxToContiguousInnerVec[i]->release();
         m_compFuncPSOMaxToContiguousOuter[i]->release();
         m_compFuncPSOSliceSet[i]->release();
-        m_compFuncPSOTril[i]->release();
-        m_compFuncPSOTriu[i]->release();
         m_compFuncPSOIndexSelect[i]->release();
         m_compFuncPSOIndexAdd[i]->release();
     }
@@ -1342,84 +1338,6 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
 
     // Use dispatch threads which is the most efficient but requires non-uniform grid size feature support in HW.
     m_compEncoder->dispatchThreads({src.size, 1, 1}, {w, 1, 1});
-
-    // Free operation is delayed until the commit is done.
-    freeTemporaryBuffer(bufSrc);
-    commitBatchQueue();
-}
-
-void DeviceMetal::tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
-{
-    flushPendingFusedWork();
-    validateDataType(src.dtype);
-    validateDataType(dst.dtype);
-    // Result buffer has to be allocated in advance and has to be a GPU memory.
-    if (!isDeviceBuffer(dst.data))
-        throw std::invalid_argument("DeviceMetal::tril() result must have GPU memory.");
-    if (src.dtype != dst.dtype)
-        throw std::invalid_argument("DeviceMetal::tril() source and result data types must match.");
-
-    assert(src.size == dst.size);
-    assert(src.shape == dst.shape);
-    assert(src.size > 0);
-
-    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufDst = m_allocMap[dst.data];
-    auto compFuncPSO = m_compFuncPSOTril[static_cast<size_t>(src.dtype)];
-
-    // Serialize resources and states to be used by the GPU.
-    m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc, 0, 0);
-    m_compEncoder->setBuffer(bufDst, 0, 1);
-    bindTensorLayout(src, 2);
-    bindTensorLayout(dst, 3);
-    m_compEncoder->setBytes(&diagonal, sizeof(diagonal), 4);
-    m_compEncoder->setBytes(&dst.size, sizeof(dst.size), 5);
-
-    // Calculate maximum thread group dimensions
-    NS::UInteger w = std::min(dst.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
-
-    // Use dispatch threads which is the most efficient but requires non-uniform grid size feature support in HW.
-    m_compEncoder->dispatchThreads({dst.size, 1, 1}, {w, 1, 1});
-
-    // Free operation is delayed until the commit is done.
-    freeTemporaryBuffer(bufSrc);
-    commitBatchQueue();
-}
-
-void DeviceMetal::triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
-{
-    flushPendingFusedWork();
-    validateDataType(src.dtype);
-    validateDataType(dst.dtype);
-    // Result buffer has to be allocated in advance and has to be a GPU memory.
-    if (!isDeviceBuffer(dst.data))
-        throw std::invalid_argument("DeviceMetal::triu() result must have GPU memory.");
-    if (src.dtype != dst.dtype)
-        throw std::invalid_argument("DeviceMetal::triu() source and result data types must match.");
-
-    assert(src.size == dst.size);
-    assert(src.shape == dst.shape);
-    assert(src.size > 0);
-
-    auto bufSrc = getReadOnlyMTLBuffer(src.data, src.size, dataTypeSize(src.dtype));
-    auto bufDst = m_allocMap[dst.data];
-    auto compFuncPSO = m_compFuncPSOTriu[static_cast<size_t>(src.dtype)];
-
-    // Serialize resources and states to be used by the GPU.
-    m_compEncoder->setComputePipelineState(compFuncPSO);
-    m_compEncoder->setBuffer(bufSrc, 0, 0);
-    m_compEncoder->setBuffer(bufDst, 0, 1);
-    bindTensorLayout(src, 2);
-    bindTensorLayout(dst, 3);
-    m_compEncoder->setBytes(&diagonal, sizeof(diagonal), 4);
-    m_compEncoder->setBytes(&dst.size, sizeof(dst.size), 5);
-
-    // Calculate maximum thread group dimensions
-    NS::UInteger w = std::min(dst.size, compFuncPSO->maxTotalThreadsPerThreadgroup());
-
-    // Use dispatch threads which is the most efficient but requires non-uniform grid size feature support in HW.
-    m_compEncoder->dispatchThreads({dst.size, 1, 1}, {w, 1, 1});
 
     // Free operation is delayed until the commit is done.
     freeTemporaryBuffer(bufSrc);

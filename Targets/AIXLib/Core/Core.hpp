@@ -124,6 +124,7 @@ static DataType promoteDataTypeToFloat(DataType dtype)
 // clang-format on
 
 // Forward declarations
+class TensorValue;
 class Tensor;
 using Tensors = std::span<const Tensor>;
 using TensorList = std::vector<Tensor>;
@@ -257,6 +258,13 @@ struct DeviceTensorParams
 namespace detail
 {
 
+template <typename T>
+concept Scalar = std::integral<T> || std::same_as<T, float> || std::same_as<T, double> || std::same_as<T, float16_t> ||
+                 std::same_as<T, bfloat16_t>;
+
+template <typename T>
+concept TensorOperand = std::same_as<T, Tensor> || std::same_as<T, TensorValue>;
+
 inline void validateComparison(const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
                                const DeviceTensorParams& result, CompareOp op)
 {
@@ -284,7 +292,13 @@ inline void validateIota(size_t size, int64_t start)
         throw std::overflow_error("iota() range exceeds Int64 storage or values.");
 }
 
+inline TensorValue iota(size_t length, int64_t start, Device* device);
+
 } // namespace detail
+
+template <detail::TensorOperand T, typename L, typename R>
+    requires(std::same_as<T, L> || detail::Scalar<L>) && (std::same_as<T, R> || detail::Scalar<R>)
+T where(const T& condition, const L& trueValue, const R& falseValue);
 
 // TODO: Global parameters needs to move to a global context.
 static DeviceRef defaultDevice;
@@ -1559,26 +1573,12 @@ public:
 
     TensorValue tril(ssize_t diagonal = 0) const
     {
-        if (m_shape.size() < 2)
-        {
-            throw std::invalid_argument("Tensor must have at least two dimensions for tril operation.");
-        }
-
-        TensorValue result(m_shape, m_device, m_dType);
-        device()->tril(deviceParams(), result.deviceParams(), diagonal);
-        return result;
+        return triangular(diagonal, CompareOp::kLessEqual);
     }
 
     TensorValue triu(ssize_t diagonal = 0) const
     {
-        if (m_shape.size() < 2)
-        {
-            throw std::invalid_argument("Tensor must have at least two dimensions for triu operation.");
-        }
-
-        TensorValue result(m_shape, m_device, m_dType);
-        device()->triu(deviceParams(), result.deviceParams(), diagonal);
-        return result;
+        return triangular(diagonal, CompareOp::kGreaterEqual);
     }
 
     static TensorValue cat(const std::vector<TensorValue>& tensors, ssize_t dim)
@@ -1642,6 +1642,26 @@ public:
     inline friend std::ostream& operator<<(std::ostream& os, const TensorValue& tensor);
 
 private:
+    TensorValue triangular(ssize_t diagonal, CompareOp op) const
+    {
+        if (m_shape.size() < 2)
+            throw std::invalid_argument("Triangular operations require at least two dimensions.");
+        if (std::find(m_shape.begin(), m_shape.end(), 0) != m_shape.end())
+            return TensorValue(m_shape, m_device, m_dType);
+
+        // Shift only toward negative coordinates. This also handles the minimum signed diagonal.
+        const size_t rows = m_shape[m_shape.size() - 2];
+        const size_t cols = m_shape.back();
+        const auto rowStart = std::min<int64_t>(diagonal, 0);
+        const auto colStart = -std::max<int64_t>(diagonal, 0);
+        detail::validateIota(rows, rowStart);
+        detail::validateIota(cols, colStart);
+        const auto row = detail::iota(rows, rowStart, m_device).reshape({rows, 1});
+        const auto col = detail::iota(cols, colStart, m_device).reshape({1, cols});
+        const auto mask = col.compare(row, op);
+        return where(mask, *this, TensorValue(0.f, {}, m_device, m_dType));
+    }
+
     template <typename T> inline TensorValue arithmeticOpFunc(const T& func, const TensorValue& other) const
     {
         if (shape() != other.shape() || dataType() != other.dataType())
@@ -3159,10 +3179,6 @@ struct GradAccess
     }
 };
 
-template <typename T>
-concept Scalar = std::integral<T> || std::same_as<T, float> || std::same_as<T, double> || std::same_as<T, float16_t> ||
-                 std::same_as<T, bfloat16_t>;
-
 // Map C++ integer literals (including long on LP64) to an exact AIX scalar type.
 template <Scalar T> auto scalarValue(T value)
 {
@@ -3192,9 +3208,6 @@ template <Scalar T> TensorValue scalarOperand(T value, Device* device, DataType 
     device->fill(&scalar, getDataType<decltype(scalarValue(value))>(), result.deviceParams());
     return result;
 }
-
-template <typename T>
-concept TensorOperand = std::same_as<T, Tensor> || std::same_as<T, TensorValue>;
 
 inline const TensorValue& operandValue(const Tensor& tensor)
 {

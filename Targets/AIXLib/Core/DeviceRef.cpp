@@ -610,64 +610,6 @@ static void indexAddGeneric(const DeviceTensorParams& src, const DeviceTensorPar
     }
 }
 
-template <typename T>
-static void trilGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
-{
-    auto tSrc = static_cast<const T*>(src.data);
-    auto tDst = static_cast<T*>(dst.data);
-
-    size_t shapeSize = src.shape.size();
-    size_t rows = src.shape[shapeSize - 2]; // Rows in the last 2-dim tensor.
-    size_t cols = src.shape[shapeSize - 1]; // Columns in the last 2-dim tensor.
-
-    for (size_t i = 0; i < dst.size; ++i)
-    {
-        // Calculate the row and column indices for the last 2-dim slice.
-        size_t row = (i / cols) % rows;
-        size_t col = i % cols;
-        size_t dstOffset = physicalIndex(i, dst.offset, dst.shape, dst.strides);
-
-        // Zero out the elements above the specified diagonal.
-        if (static_cast<ssize_t>(col) > static_cast<ssize_t>(row) + diagonal)
-        {
-            tDst[dstOffset] = 0;
-        }
-        else
-        {
-            tDst[dstOffset] = tSrc[physicalIndex(i, src.offset, src.shape, src.strides)];
-        }
-    }
-}
-
-template <typename T>
-static void triuGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
-{
-    auto tSrc = static_cast<const T*>(src.data);
-    auto tDst = static_cast<T*>(dst.data);
-
-    size_t shapeSize = src.shape.size();
-    size_t rows = src.shape[shapeSize - 2]; // Rows in the last 2-dim tensor.
-    size_t cols = src.shape[shapeSize - 1]; // Columns in the last 2-dim tensor.
-
-    for (size_t i = 0; i < dst.size; ++i)
-    {
-        // Calculate the row and column indices for the last 2-dim slice.
-        size_t row = (i / cols) % rows;
-        size_t col = i % cols;
-        size_t dstOffset = physicalIndex(i, dst.offset, dst.shape, dst.strides);
-
-        // Zero out the elements above the specified diagonal.
-        if (static_cast<ssize_t>(col) < static_cast<ssize_t>(row) + diagonal)
-        {
-            tDst[dstOffset] = 0;
-        }
-        else
-        {
-            tDst[dstOffset] = tSrc[physicalIndex(i, src.offset, src.shape, src.strides)];
-        }
-    }
-}
-
 // Helper Methods
 
 static size_t flattenIndex(const Stride& indices, const Stride& strides)
@@ -1136,28 +1078,6 @@ void DeviceRef::sliceSet(const DeviceTensorParams& src, const DeviceTensorParams
     };
     // Call the appropriate function from the table.
     funcTable[static_cast<size_t>(src.dtype)](src, dst, dim, start, end, step);
-}
-
-void DeviceRef::tril(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
-{
-    static const auto funcTable = std::array{
-        trilGeneric<double>,     trilGeneric<float>,   trilGeneric<float16_t>,
-        trilGeneric<bfloat16_t>, trilGeneric<int64_t>, trilGeneric<int32_t>,
-        trilGeneric<int16_t>,    trilGeneric<int8_t>,  trilGeneric<uint8_t>,
-    };
-    // Call the appropriate function from the table.
-    funcTable[static_cast<size_t>(src.dtype)](src, dst, diagonal);
-}
-
-void DeviceRef::triu(const DeviceTensorParams& src, const DeviceTensorParams& dst, ssize_t diagonal)
-{
-    static const auto funcTable = std::array{
-        triuGeneric<double>,     triuGeneric<float>,   triuGeneric<float16_t>,
-        triuGeneric<bfloat16_t>, triuGeneric<int64_t>, triuGeneric<int32_t>,
-        triuGeneric<int16_t>,    triuGeneric<int8_t>,  triuGeneric<uint8_t>,
-    };
-    // Call the appropriate function from the table.
-    funcTable[static_cast<size_t>(src.dtype)](src, dst, diagonal);
 }
 
 void DeviceRef::indexSelect(const DeviceTensorParams& src, const DeviceTensorParams& dst,

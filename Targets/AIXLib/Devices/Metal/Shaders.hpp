@@ -2338,72 +2338,6 @@ template<typename T, typename T2>
 }
 
 
-// Tril - Naive Implementation
-// -----------------------------------------------------------------
-template<typename T, typename T2, typename T3>
-[[kernel]] void tril(const device T* src             [[buffer(0)]],
-                     device T* dst                   [[buffer(1)]],
-                     const constant T2* srcLayout   [[buffer(2)]],
-                     const constant T2* dstLayout   [[buffer(3)]],
-                     constant T3& diagonal          [[buffer(4)]],
-                     constant T2& size              [[buffer(5)]],
-                     uint index [[thread_position_in_grid]])
-{
-    if (index >= size) return;
-
-    size_t shapeSize = layoutRank(dstLayout);
-    const constant T2* shape = layoutShape(dstLayout);
-    size_t rows = shape[shapeSize - 2];      // Rows in the last 2-dim tensor.
-    size_t cols = shape[shapeSize - 1];      // Columns in the last 2-dim tensor.
-    size_t row = (index / cols) % rows;
-    size_t col = index % cols;
-    size_t dstIndex = physicalIndex(index, dstLayout);
-
-    // Zero out the elements above the specified diagonal.
-    if (static_cast<int64_t>(col) > static_cast<int64_t>(row) + diagonal)
-    {
-        dst[dstIndex] = 0;
-    }
-    else
-    {
-        dst[dstIndex] = src[physicalIndex(index, srcLayout)];
-    }
-}
-
-
-// Triu - Naive Implementation
-// -----------------------------------------------------------------
-template<typename T, typename T2, typename T3>
-[[kernel]] void triu(const device T* src             [[buffer(0)]],
-                     device T* dst                   [[buffer(1)]],
-                     const constant T2* srcLayout   [[buffer(2)]],
-                     const constant T2* dstLayout   [[buffer(3)]],
-                     constant T3& diagonal          [[buffer(4)]],
-                     constant T2& size              [[buffer(5)]],
-                     uint index [[thread_position_in_grid]])
-{
-    if (index >= size) return;
-
-    size_t shapeSize = layoutRank(dstLayout);
-    const constant T2* shape = layoutShape(dstLayout);
-    size_t rows = shape[shapeSize - 2];      // Rows in the last 2-dim tensor.
-    size_t cols = shape[shapeSize - 1];      // Columns in the last 2-dim tensor.
-    size_t row = (index / cols) % rows;
-    size_t col = index % cols;
-    size_t dstIndex = physicalIndex(index, dstLayout);
-
-    // Zero out the elements below the specified diagonal.
-    if (static_cast<int64_t>(col) < static_cast<int64_t>(row) + diagonal)
-    {
-        dst[dstIndex] = 0;
-    }
-    else
-    {
-        dst[dstIndex] = src[physicalIndex(index, srcLayout)];
-    }
-}
-
-
 // IndexSelect - Naive Implementation
 // -----------------------------------------------------------------
 template<typename T, typename T2, typename T3>
@@ -3528,50 +3462,6 @@ SpecializeSliceSet("i32",  int   , size_t);
 SpecializeSliceSet("i16",  short , size_t);
 SpecializeSliceSet("i8",   char  , size_t);
 SpecializeSliceSet("ui8",  uchar , size_t);
-
-
-// Tril
-// -----------------------------------------------------------------
-#define SpecializeTril(tname, type1, type2, type3)  \
-    template [[ host_name("tril_" tname) ]]  \
-    [[kernel]] void tril(const device type1* src           [[buffer(0)]], \
-                         device type1* dst                 [[buffer(1)]], \
-                         const constant type2* srcLayout  [[buffer(2)]], \
-                         const constant type2* dstLayout  [[buffer(3)]], \
-                         constant type3& diagonal         [[buffer(4)]], \
-                         constant type2& size             [[buffer(5)]], \
-                         uint index [[thread_position_in_grid]])
-
-SpecializeTril("f32",  float , size_t, int64_t);
-SpecializeTril("f16",  half  , size_t, int64_t);
-SpecializeTril("bf16", bfloat, size_t, int64_t);
-SpecializeTril("i64",  long  , size_t, int64_t);
-SpecializeTril("i32",  int   , size_t, int64_t);
-SpecializeTril("i16",  short , size_t, int64_t);
-SpecializeTril("i8",   char  , size_t, int64_t);
-SpecializeTril("ui8",  uchar , size_t, int64_t);
-
-
-// Triu
-// -----------------------------------------------------------------
-#define SpecializeTriu(tname, type1, type2, type3)  \
-    template [[ host_name("triu_" tname) ]]  \
-    [[kernel]] void triu(const device type1* src           [[buffer(0)]], \
-                         device type1* dst                 [[buffer(1)]], \
-                         const constant type2* srcLayout  [[buffer(2)]], \
-                         const constant type2* dstLayout  [[buffer(3)]], \
-                         constant type3& diagonal         [[buffer(4)]], \
-                         constant type2& size             [[buffer(5)]], \
-                         uint index [[thread_position_in_grid]])
-
-SpecializeTriu("f32",  float , size_t, int64_t);
-SpecializeTriu("f16",  half  , size_t, int64_t);
-SpecializeTriu("bf16", bfloat, size_t, int64_t);
-SpecializeTriu("i64",  long  , size_t, int64_t);
-SpecializeTriu("i32",  int   , size_t, int64_t);
-SpecializeTriu("i16",  short , size_t, int64_t);
-SpecializeTriu("i8",   char  , size_t, int64_t);
-SpecializeTriu("ui8",  uchar , size_t, int64_t);
 
 
 // Index Select

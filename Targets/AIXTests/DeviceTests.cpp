@@ -2814,6 +2814,57 @@ TEST_CASE("Device - where selects exact scalars and nonfinite values and rejects
     });
 }
 
+TEST_CASE("Device - triangular operations preserve all dtypes, special values and logical indices")
+{
+    forSelectionDevices([](Device* d)
+    {
+        constexpr ssize_t diagonals[]{std::numeric_limits<ssize_t>::lowest(), -4, -1, 0, 1, 2, 4,
+                                      std::numeric_limits<ssize_t>::max()};
+        for (size_t t = 0; t < DataTypeCount; ++t)
+        {
+            CAPTURE(t);
+            const auto dtype = static_cast<DataType>(t);
+            if (d->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
+            {
+                const TensorValue x(Shape{2, 3}, d, dtype);
+                CHECK_THROWS_AS(x.triu(), std::invalid_argument);
+                CHECK_THROWS_AS(x.tril(), std::invalid_argument);
+                d->synchronize();
+                continue;
+            }
+            const float inf = std::numeric_limits<float>::infinity();
+            const bool fp = !isIntegralDataType(dtype);
+            const TensorValue base({9.f, fp ? -0.f : 1.f, 9.f, fp ? inf : 2.f, 9.f, fp ? -inf : 3.f, 9.f,
+                                    fp ? std::numeric_limits<float>::quiet_NaN() : 4.f, 9.f, 5.f, 9.f, 6.f},
+                                   {3, 4}, d, dtype);
+            const auto view = base.slice(1, 1, 4, 2).transpose(0, 1).broadcastTo({2, 2, 2, 3});
+            const size_t bytes = Device::dataTypeSize(dtype);
+            const uint8_t zero[sizeof(double)]{};
+            for (const auto k : diagonals)
+            {
+                CAPTURE(k);
+                for (bool upper : {false, true})
+                {
+                    CAPTURE(upper);
+                    const auto out = upper ? view.triu(k) : view.tril(k);
+                    REQUIRE(out.shape() == view.shape());
+                    REQUIRE(out.dataType() == dtype);
+                    CHECK(out.device() == d);
+                    CHECK(out.storage() != base.storage());
+                    d->synchronize();
+                    for (size_t i = 0; i < out.size(); ++i)
+                    {
+                        const ssize_t column = i % 3, row = i / 3 % 2;
+                        const bool keep = upper ? column - row >= k : column - row <= k;
+                        const auto* source = base.data<uint8_t>() + (4 * column + 2 * row + 1) * bytes;
+                        CHECK(std::memcmp(out.data<uint8_t>() + i * bytes, keep ? source : zero, bytes) == 0);
+                    }
+                }
+            }
+        }
+    });
+}
+
 TEST_CASE("Device - iota is exact at both limits and respects destination strides")
 {
     forSelectionDevices([](Device* d)
@@ -3230,6 +3281,10 @@ public:
     {
         return m_currentBatchSize;
     }
+    void submitOnNextAllocation()
+    {
+        m_maxWorkingSetSize = 2 * (m_currentWorkingSetSize + 1);
+    }
     const auto& diagnostics() const
     {
         return m_fuseEngine->lastFlushDiagnostics();
@@ -3482,13 +3537,16 @@ TEST_CASE("DeviceMetal fusion where handles high-rank strided layouts")
 
     TensorValue coordinates(shape, &d, DataType::kInt64);
     d.iota(coordinates.transpose(0, 255).deviceParams(), -2);
+    const auto upper = x.triu(1);
     const auto mixed = where(x > 2, x.to(DataType::kInt32), -x);
     d.synchronize();
     constexpr int64_t indices[]{-2, 0, 2, -1, 1, 3};
+    constexpr float triangle[]{0, 4, 0, 5, 0, 6};
     constexpr float values[]{-1, 4, -2, 5, 3, 6};
     for (size_t i = 0; i < 6; ++i)
     {
         CHECK(coordinates.data<int64_t>()[i] == indices[i]);
+        CHECK(upper.data<float>()[i] == triangle[i]);
         CHECK(mixed.data<float>()[i] == values[i]);
     }
 }
@@ -3601,6 +3659,178 @@ TEST_CASE("DeviceMetal fusion where replay and recovery do not repeat an in-plac
         CHECK(result.data<float>()[i] == expected[i]);
 }
 
+TEST_CASE("DeviceMetal fusion triangular dispatches and runtime parameters")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    FusionTestDevice d(&trace);
+    const auto opt = device(&d);
+    // A four-lane group crosses both rows and matrices in this shape.
+    const Shape shape{4, 3, 5};
+    const auto x = ones(shape, opt);
+    const auto residual = Tensor(3.f, shape, opt);
+    d.synchronize();
+    trace = {};
+    auto check = [&](const Tensor& output, ssize_t diagonal, bool upper, float scale, float bias, size_t inputs)
+    {
+        d.flushPendingFusedWork();
+        REQUIRE(d.pendingDispatches() == 1);
+        REQUIRE(trace.groups.size() == 1);
+        REQUIRE(trace.singles.empty());
+        const auto& group = trace.groups.front();
+        REQUIRE(group.coordinates.size() == 2);
+        CHECK(group.inputBuffers.size() == inputs);
+        REQUIRE(group.outputBuffers.size() == 1);
+        CHECK(group.outputBuffers.front().data == output.value().data());
+        CHECK(group.allContiguous);
+        REQUIRE(group.ops.size() >= 4);
+        CHECK(group.ops[0].type == OpType::Iota);
+        CHECK(group.ops[1].type == OpType::Iota);
+        CHECK(group.ops[2].type == OpType::Compare);
+        CHECK(group.ops[3].type == OpType::Where);
+        for (size_t i = 0; i + 1 < group.ops.size(); ++i)
+            CHECK(group.ops[i].outputIndex == SIZE_MAX);
+        CHECK(group.ops.back().outputIndex == 0);
+        const auto rows = output.shape()[output.shape().size() - 2], cols = output.shape().back();
+        CHECK(group.coordinates[0].start == std::min<int64_t>(diagonal, 0));
+        CHECK(group.coordinates[0].extent == rows);
+        CHECK(group.coordinates[0].divisor == (rows == 1 ? 1 : cols));
+        CHECK(group.coordinates[1].start == -std::max<int64_t>(diagonal, 0));
+        CHECK(group.coordinates[1].extent == cols);
+        CHECK(group.coordinates[1].divisor == 1);
+        d.synchronize();
+        for (size_t i = 0; i < output.value().size(); ++i)
+        {
+            const auto delta = static_cast<ssize_t>(i % cols) - static_cast<ssize_t>(i / cols % rows);
+            const bool keep = upper ? delta >= diagonal : delta <= diagonal;
+            const float expected = ((keep ? 1.f : 0.f) + bias) * scale;
+            CHECK(std::bit_cast<uint32_t>(output.value().data<float>()[i]) == std::bit_cast<uint32_t>(expected));
+        }
+        trace = {};
+    };
+
+    const auto upper = x.triu();
+    check(upper, 0, true, 1.f, 0.f, 1);
+    const auto [hits, misses] = d.fuseKernelCacheStats();
+    constexpr ssize_t offsets[]{-1, 2, std::numeric_limits<ssize_t>::lowest(), std::numeric_limits<ssize_t>::max()};
+    for (auto k : offsets)
+    {
+        const auto shifted = x.triu(k);
+        check(shifted, k, true, 1.f, 0.f, 1);
+    }
+    CHECK(d.fuseKernelCacheStats() == std::pair{hits + 4, misses});
+    const auto lower = x.tril(-1);
+    check(lower, -1, false, 1.f, 0.f, 1);
+    CHECK(d.fuseKernelCacheStats().second == misses + 1);
+    const auto chain = x.triu(1) + residual;
+    check(chain, 1, true, 1.f, 3.f, 2);
+    const auto mask = ones({5, 5}, opt).triu(1) * -1e10f;
+    check(mask, 1, true, -1e10f, 0.f, 0);
+    const auto larger = ones({5, 4}, opt);
+    d.synchronize();
+    trace = {};
+    const auto before = d.fuseKernelCacheStats();
+    const auto resized = larger.triu(-2);
+    check(resized, -2, true, 1.f, 0.f, 1);
+    CHECK(d.fuseKernelCacheStats() == std::pair{before.first + 1, before.second});
+    for (const Shape& dims : {Shape{1, 1}, Shape{2, 1, 5}, Shape{2, 3, 1}, Shape{3, 1, 1}, Shape{3, 3}})
+    {
+        const auto input = ones(dims, opt);
+        d.synchronize();
+        trace = {};
+        const auto out = input.tril(-1);
+        check(out, -1, false, 1.f, 0.f, 1);
+    }
+}
+
+TEST_CASE("DeviceMetal fusion triangular fallback replays coordinates and writes once")
+{
+    using fuse::OpType;
+    FusionTrace trace;
+    bool enabled = true;
+    size_t slots = 4;
+    SUBCASE("exact input, output, scalar and coordinate slots") {}
+    SUBCASE("short by the coordinate slot")
+    {
+        slots = 3;
+    }
+    SUBCASE("disabled")
+    {
+        enabled = false;
+    }
+    SUBCASE("declined before encoding")
+    {
+        trace.decline = true;
+    }
+    FusionTestDevice d(&trace, enabled, slots);
+    TensorValue x({1.f, 2.f, 3.f, 4.f, 5.f, 6.f}, {2, 3}, &d);
+    d.synchronize();
+    x += x.tril(-1);
+    d.flushPendingFusedWork();
+    const bool attempted = enabled && slots == 4;
+    const bool fused = attempted && !trace.decline;
+    CHECK(trace.groups.size() == (attempted ? 1 : 0));
+    CHECK(d.pendingDispatches() == (fused ? 1 : 6));
+    if (fused)
+        CHECK(trace.singles.empty());
+    else
+        CHECK(trace.singles == std::vector<OpType>{OpType::Iota, OpType::Iota, OpType::Compare, OpType::Fill,
+                                                   OpType::Where, OpType::Add});
+    d.synchronize();
+    constexpr float expected[]{1, 2, 3, 8, 5, 6};
+    for (size_t i = 0; i < 6; ++i)
+        CHECK(x.data<float>()[i] == expected[i]);
+}
+
+TEST_CASE("DeviceMetal fusion triangular fallback keeps temporaries across a batch boundary")
+{
+    FusionTrace trace;
+    SUBCASE("disabled") {}
+    SUBCASE("declined")
+    {
+        trace.decline = true;
+    }
+    FusionTestDevice d(&trace, trace.decline);
+    TensorValue x(1.f, {2, 2}, &d);
+    const TensorValue increment(1.f, {2, 2}, &d);
+    d.synchronize();
+    trace.singles.clear();
+
+    // The first coordinate reaches the submission threshold. The other records
+    // still need the storage of all four temporaries after triu returns.
+    for (size_t i = 1; i < MAX_CMD_BATCH_SIZE; ++i)
+        x += increment;
+    const auto result = x.triu(1);
+    REQUIRE_NOTHROW(d.synchronize());
+    CHECK(trace.singles.size() == MAX_CMD_BATCH_SIZE + 4);
+    for (size_t i = 0; i < 4; ++i)
+    {
+        CHECK(x.data<float>()[i] == MAX_CMD_BATCH_SIZE);
+        CHECK(result.data<float>()[i] == (i == 1 ? MAX_CMD_BATCH_SIZE : 0));
+    }
+}
+
+TEST_CASE("DeviceMetal fusion triangular fallback keeps temporaries under allocation pressure")
+{
+    FusionTrace trace;
+    FusionTestDevice d(&trace, false);
+    TensorValue x(1.f, {2, 2}, &d);
+    d.synchronize();
+    trace.singles.clear();
+
+    x += x;
+    x.fill(3.f);
+    const auto result = x.tril(-1);
+    // Uploading the fill scalar reaches the working-set limit after the add.
+    d.submitOnNextAllocation();
+    REQUIRE_NOTHROW(d.flushPendingFusedWork());
+    CHECK(d.pendingDispatches() == 0);
+    CHECK(trace.singles.size() == 7);
+    d.synchronize();
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(result.data<float>()[i] == (i == 2 ? 3.f : 0.f));
+}
+
 TEST_CASE("DeviceMetal fusion coordinate views retain observable and reindexed intermediates")
 {
     using fuse::OpType;
@@ -3652,6 +3882,30 @@ TEST_CASE("DeviceMetal fusion coordinate views retain observable and reindexed i
         CHECK(coords.data<int64_t>()[i] == i - 1);
     for (size_t i = 0; i < 9; ++i)
         CHECK(shared.data<int32_t>()[i] == (i / 3 < i % 3));
+}
+
+TEST_CASE("DeviceMetal - triangular empty and invalid inputs do not dispatch")
+{
+    FusionTestDevice d;
+    for (const Shape& shape : {Shape{0, 4}, Shape{3, 0}, Shape{0, 2, 3}, Shape{4, 0, 3, 3}})
+    {
+        const Tensor input(shape, device(&d).dtype(DataType::kBFloat16));
+        for (const auto& out : {input.tril(), input.triu()})
+        {
+            CHECK(out.shape() == shape);
+            CHECK(out.value().storage() != input.value().storage());
+            CHECK(out.dataType() == input.dataType());
+            CHECK(out.device() == &d);
+        }
+    }
+    for (const Shape& shape : {Shape{}, Shape{0}, Shape{2}})
+    {
+        const Tensor input(shape, device(&d));
+        CHECK_THROWS_AS(input.triu(), std::invalid_argument);
+        CHECK_THROWS_AS(input.tril(), std::invalid_argument);
+    }
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() == 0);
 }
 
 TEST_CASE("DeviceMetal - iota rejects overflow before dispatch and skips empty work")

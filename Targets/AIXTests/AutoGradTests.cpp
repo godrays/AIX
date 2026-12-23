@@ -5056,6 +5056,36 @@ TEST_CASE("Autograd primitive - signed triangular masks")
     });
 }
 
+TEST_CASE("Autograd primitive - triangular batched gradients reconstruct predicates without a saved mask")
+{
+    forFunctionalGradTypes([](FunctionalGradFixture f)
+    {
+        f.tolerance = 0.;
+        const Shape shape{2, 2, 3};
+        const Tensor x(3.f, shape, f.tracked);
+        const auto seed = tensor({1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f, 9.f, 10.f, 11.f, 12.f}, shape, f.tracked);
+        const auto selected = x.triu(1);
+        const auto& node = detail::GradAccess::node(selected);
+        CHECK(node->m_gradOp == detail::GradOp::kTriu);
+        CHECK(node->m_dim0 == 1);
+        CHECK_FALSE(node->m_savedValue.storage());
+        REQUIRE(node->m_inputs.size() == 1);
+        const auto first = grad(selected, x, seed, createGraph(true));
+        f.check(first, shape, {0, 2, 3, 0, 0, 6, 0, 8, 9, 0, 0, 12});
+        f.check(grad(first, seed, x), shape, {0, 3, 3, 0, 0, 3, 0, 3, 3, 0, 0, 3});
+        const auto lower = x.tril(std::numeric_limits<ssize_t>::lowest());
+        CHECK_FALSE(detail::GradAccess::node(lower)->m_savedValue.storage());
+        f.check(grad(lower, x, seed), shape, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+        const auto full = x.tril(std::numeric_limits<ssize_t>::max());
+        f.check(grad(full, x, seed), shape, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+        const Tensor empty(Shape{0, 2, 3}, f.tracked);
+        const auto emptyGrad = grad(empty.triu(), empty, onesLike(empty));
+        CHECK(emptyGrad.shape() == empty.shape());
+        CHECK(emptyGrad.dataType() == empty.dataType());
+        CHECK(emptyGrad.device() == empty.device());
+    });
+}
+
 TEST_CASE("Autograd primitive - stepped slice and reciprocal scatter")
 {
     forFunctionalGradTypes([](const FunctionalGradFixture& f)

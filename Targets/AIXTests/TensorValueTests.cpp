@@ -3909,6 +3909,37 @@ TEST_CASE("TensorValue - Split")
     }
 }
 
+TEST_CASE("TensorValue - triangular boundaries, empty storage and rank validation")
+{
+    for (const Shape& shape : {Shape{}, Shape{0}, Shape{4}})
+    {
+        const TensorValue input(shape, &testDevice);
+        CHECK_THROWS_AS(input.triu(), std::invalid_argument);
+        CHECK_THROWS_AS(input.tril(), std::invalid_argument);
+    }
+    for (const Shape& shape : {Shape{0, 4}, Shape{2, 0}, Shape{0, 3, 4}, Shape{3, 0, 2, 1}})
+    {
+        const TensorValue input(shape, &testDevice, DataType::kInt16);
+        for (const auto& output : {input.triu(), input.tril()})
+        {
+            CHECK(output.shape() == input.shape());
+            CHECK(output.storage() != input.storage());
+            CHECK(output.device() == input.device());
+            CHECK(output.dataType() == input.dataType());
+            CHECK(output.size() == 0);
+        }
+    }
+    constexpr int64_t n = (int64_t{1} << 54) + 1;
+    constexpr int64_t data[]{INT64_MIN, n, n + 1, INT64_MAX, -n, -1};
+    const TensorValue input(data, 6, DataType::kInt64, {3, 2}, &testDevice, DataType::kInt64);
+    const auto upper = input.triu(std::numeric_limits<ssize_t>::lowest());
+    const auto lower = input.tril(std::numeric_limits<ssize_t>::max());
+    CHECK(upper.storage() != input.storage());
+    CHECK(lower.storage() != input.storage());
+    CHECK(std::memcmp(upper.data(), data, sizeof(data)) == 0);
+    CHECK(std::memcmp(lower.data(), data, sizeof(data)) == 0);
+}
+
 TEST_CASE("TensorValue - Tril")
 {
     auto ts = aix::TensorValue(5.0, &testDevice);

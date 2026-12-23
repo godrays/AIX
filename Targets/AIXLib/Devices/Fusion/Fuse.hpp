@@ -60,8 +60,6 @@ enum class OpType
     ArgmaxTo,
     ArgmaxIndicesTo,
     SliceSet,
-    Tril,
-    Triu,
     IndexSelect,
     IndexAdd,
     Compare,
