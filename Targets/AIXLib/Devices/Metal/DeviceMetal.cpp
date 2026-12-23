@@ -170,6 +170,7 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
                                                         isNull ? nullKernelName : "indexAdd_" + dtypeStr);
     }
 
+    m_compFuncPSOIota = createComputeFuncPSO(defaultLibrary, "iota");
     m_compFuncPSOArgmaxIndicesSet = createComputeFuncPSO(defaultLibrary, "argmaxIndicesSet");
     m_compFuncPSOMatMulRowM1[0] = createComputeFuncPSO(defaultLibrary, "matrixMulRowM1_4");
     m_compFuncPSOMatMulRowM1[1] = createComputeFuncPSO(defaultLibrary, "matrixMulRowM1Wide");
@@ -289,6 +290,7 @@ DeviceMetal::~DeviceMetal()
         m_compFuncPSOIndexSelect[i]->release();
         m_compFuncPSOIndexAdd[i]->release();
     }
+    m_compFuncPSOIota->release();
     m_compFuncPSOArgmaxIndicesSet->release();
     m_compFuncPSOArgmaxIndicesToSet->release();
     for (auto pso : m_compFuncPSOMatMulRowM1)
@@ -459,6 +461,26 @@ void DeviceMetal::where(const DeviceTensorParams& condition, const DeviceTensorP
     bindElementwiseLayout(*m_compEncoder, rhs, 6);
     bindElementwiseLayout(*m_compEncoder, result, 7);
     const auto w = std::min(result.size, pso->maxTotalThreadsPerThreadgroup());
+    m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
+    commitBatchQueue();
+}
+
+void DeviceMetal::iota(const DeviceTensorParams& result, int64_t start)
+{
+    if (result.dtype != DataType::kInt64)
+        throw std::invalid_argument("iota() requires an Int64 destination.");
+    detail::validateIota(result.size, start);
+    if (result.size == 0)
+        return;
+    if (!isDeviceBuffer(result.data))
+        throw std::invalid_argument("DeviceMetal::iota() requires a buffer on this device.");
+
+    flushPendingFusedWork();
+    m_compEncoder->setComputePipelineState(m_compFuncPSOIota);
+    m_compEncoder->setBuffer(m_allocMap.at(result.data), 0, 0);
+    bindElementwiseLayout(*m_compEncoder, result, 1);
+    m_compEncoder->setBytes(&start, sizeof(start), 2);
+    const auto w = std::min(result.size, m_compFuncPSOIota->maxTotalThreadsPerThreadgroup());
     m_compEncoder->dispatchThreads({result.size, 1, 1}, {w, 1, 1});
     commitBatchQueue();
 }

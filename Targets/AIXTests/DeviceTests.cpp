@@ -2730,6 +2730,45 @@ TEST_CASE("Device - where selects exact scalars and nonfinite values and rejects
     });
 }
 
+TEST_CASE("Device - iota is exact at both limits and respects destination strides")
+{
+    forSelectionDevices([](Device* d)
+    {
+        const auto empty = detail::iota(0, INT64_MAX, d);
+        CHECK(empty.shape() == Shape{0});
+        CHECK(empty.storage());
+        d->iota(empty.deviceParams(), INT64_MAX);
+        const auto last = detail::iota(1, INT64_MAX, d);
+        const auto first = detail::iota(3, INT64_MIN, d);
+        const auto near = detail::iota(3, INT64_MAX - 2, d);
+        const auto middle = detail::iota(5, -2, d);
+        CHECK(middle.device() == d);
+        REQUIRE(middle.dataType() == DataType::kInt64);
+        REQUIRE(middle.shape() == Shape{5});
+        TensorValue base(99.f, {2, 7}, d, DataType::kInt64);
+        const auto dst = base.slice(1, 1, 7, 2).transpose(0, 1);
+        d->iota(dst.deviceParams(), -3);
+        d->synchronize();
+        REQUIRE(last.shape() == Shape{1});
+        CHECK(last.data<int64_t>()[0] == INT64_MAX);
+        for (int64_t i = 0; i < 3; ++i)
+        {
+            CHECK(first.data<int64_t>()[i] == INT64_MIN + i);
+            CHECK(near.data<int64_t>()[i] == INT64_MAX - 2 + i);
+        }
+        for (int64_t i = 0; i < 5; ++i)
+            CHECK(middle.data<int64_t>()[i] == i - 2);
+        constexpr int64_t expected[]{99, -3, 99, -1, 99, 1, 99, 99, -2, 99, 0, 99, 2, 99};
+        for (size_t i = 0; i < base.size(); ++i)
+            CHECK(base.data<int64_t>()[i] == expected[i]);
+
+        CHECK_THROWS_AS(detail::iota(2, INT64_MAX, d), std::overflow_error);
+        CHECK_THROWS_AS(detail::iota(SIZE_MAX, INT64_MIN, d), std::overflow_error);
+        CHECK_THROWS_AS(d->iota(near.deviceParams(), INT64_MAX - 1), std::overflow_error);
+        CHECK_THROWS_AS(d->iota(TensorValue(Shape{2}, d).deviceParams(), 0), std::invalid_argument);
+    });
+}
+
 TEST_CASE("Device - binary and fill writes respect destination offsets and strides")
 {
     DeviceRef reference;
@@ -3088,6 +3127,23 @@ public:
 };
 
 } // anonymous namespace
+
+TEST_CASE("DeviceMetal - iota rejects overflow before dispatch and skips empty work")
+{
+    FusionTestDevice d;
+    const auto empty = detail::iota(0, INT64_MAX, &d);
+    d.iota(empty.deviceParams(), INT64_MIN);
+    const TensorValue pair(Shape{2}, &d, DataType::kInt64);
+    CHECK_THROWS_AS(d.iota(pair.deviceParams(), INT64_MAX), std::overflow_error);
+    CHECK_THROWS_AS(detail::iota(2, INT64_MAX, &d), std::overflow_error);
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() == 0);
+    const auto last = detail::iota(1, INT64_MAX, &d);
+    d.flushPendingFusedWork();
+    CHECK(d.pendingDispatches() == 1);
+    d.synchronize();
+    CHECK(last.data<int64_t>()[0] == INT64_MAX);
+}
 
 TEST_CASE("DeviceMetal fusion applies a temporary fillMin mask to scores")
 {

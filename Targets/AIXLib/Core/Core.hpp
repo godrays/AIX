@@ -277,6 +277,13 @@ inline void validateWhere(const DeviceTensorParams& condition, const DeviceTenso
                                     "shapes.");
 }
 
+inline void validateIota(size_t size, int64_t start)
+{
+    // Check storage first so size - 1 is representable and the signed subtraction is safe.
+    if (size > SIZE_MAX / sizeof(int64_t) || (size != 0 && start > INT64_MAX - static_cast<int64_t>(size - 1)))
+        throw std::overflow_error("iota() range exceeds Int64 storage or values.");
+}
+
 } // namespace detail
 
 // TODO: Global parameters needs to move to a global context.
@@ -2058,6 +2065,20 @@ private:
     Device* m_device{nullptr};
     std::shared_ptr<TensorStorage> m_storage; // The flat array of tensor elements.
 };
+
+namespace detail
+{
+
+inline TensorValue iota(size_t length, int64_t start, Device* device)
+{
+    validateIota(length, start);
+    TensorValue result(Shape{length}, device, DataType::kInt64);
+    if (length != 0)
+        device->iota(result.deviceParams(), start);
+    return result;
+}
+
+} // namespace detail
 
 class TensorNode
 {

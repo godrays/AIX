@@ -609,6 +609,17 @@ template<typename T>
 }
 
 
+// Iota
+// -----------------------------------------------------------------
+[[kernel]] void iota(device long* result               [[buffer(0)]],
+                     const constant size_t* dstLayout [[buffer(1)]],
+                     constant long& start             [[buffer(2)]],
+                     uint index [[thread_position_in_grid]])
+{
+    result[physicalIndex(index, dstLayout)] = start + long(index);
+}
+
+
 // Add - Naive Implementation
 // -----------------------------------------------------------------
 template<typename T>

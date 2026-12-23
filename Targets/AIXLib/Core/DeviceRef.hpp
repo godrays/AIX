@@ -40,6 +40,7 @@ public:
                  CompareOp op) override;
     void where(const DeviceTensorParams& condition, const DeviceTensorParams& lhs, const DeviceTensorParams& rhs,
                const DeviceTensorParams& result) override;
+    void iota(const DeviceTensorParams& result, int64_t start) override;
 
     void fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result) override;
     void fillMin(const DeviceTensorParams& result) override;

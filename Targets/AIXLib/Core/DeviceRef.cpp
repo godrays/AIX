@@ -822,6 +822,16 @@ void DeviceRef::where(const DeviceTensorParams& condition, const DeviceTensorPar
     funcTable[static_cast<size_t>(result.dtype)](condition, lhs, rhs, result);
 }
 
+void DeviceRef::iota(const DeviceTensorParams& result, int64_t start)
+{
+    if (result.dtype != DataType::kInt64)
+        throw std::invalid_argument("iota() requires an Int64 destination.");
+    detail::validateIota(result.size, start);
+    auto* dst = static_cast<int64_t*>(result.data);
+    for (size_t i = 0; i < result.size; ++i)
+        dst[physicalIndex(i, result)] = start + static_cast<int64_t>(i);
+}
+
 void DeviceRef::fill(const void* scalar, DataType scalarDType, const DeviceTensorParams& result)
 {
     // Define a function pointer type for the conversion copy functions.
