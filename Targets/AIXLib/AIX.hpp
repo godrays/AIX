@@ -12,6 +12,7 @@
 // Project includes
 #include <AIX/Core/Autograd.hpp>
 #include <AIX/Devices/Devices.hpp>
+#include <AIX/Library/Triangular.hpp>
 #include <AIX/Library/NN/Module.hpp>
 #include <AIX/Library/NN/Sequential.hpp>
 #include <AIX/Library/NN/Linear.hpp>

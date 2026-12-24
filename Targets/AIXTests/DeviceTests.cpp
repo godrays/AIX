@@ -1113,8 +1113,8 @@ bool testTril(Device* testDevice)
         ssize_t diagonal = (std::rand() % static_cast<ssize_t>(shape.size() * 2)) - static_cast<ssize_t>(shape.size());
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto refResult = array.value().tril(diagonal);
-        auto deviceResult = array.to(*testDevice).value().tril(diagonal);
+        auto refResult = aix::tril(array.value(), diagonal);
+        auto deviceResult = aix::tril(array.to(*testDevice).value(), diagonal);
         testDevice->synchronize();
 
         // Compare results with the true/reference results.
@@ -1148,8 +1148,8 @@ bool testTriu(Device* testDevice)
         ssize_t diagonal = (std::rand() % static_cast<ssize_t>(shape.size() * 2)) - static_cast<ssize_t>(shape.size());
 
         auto array = (1 + aix::randn(shape)).to(dtype);
-        auto refResult = array.value().triu(diagonal);
-        auto deviceResult = array.to(*testDevice).value().triu(diagonal);
+        auto refResult = aix::triu(array.value(), diagonal);
+        auto deviceResult = aix::triu(array.to(*testDevice).value(), diagonal);
         testDevice->synchronize();
 
         // Compare results with the true/reference results.
@@ -2873,8 +2873,8 @@ TEST_CASE("Device - triangular operations preserve all dtypes, special values an
             if (d->type() == DeviceType::kGPU_METAL && dtype == DataType::kFloat64)
             {
                 const TensorValue x(Shape{2, 3}, d, dtype);
-                CHECK_THROWS_AS(x.triu(), std::invalid_argument);
-                CHECK_THROWS_AS(x.tril(), std::invalid_argument);
+                CHECK_THROWS_AS(aix::triu(x), std::invalid_argument);
+                CHECK_THROWS_AS(aix::tril(x), std::invalid_argument);
                 d->synchronize();
                 continue;
             }
@@ -2892,7 +2892,7 @@ TEST_CASE("Device - triangular operations preserve all dtypes, special values an
                 for (bool upper : {false, true})
                 {
                     CAPTURE(upper);
-                    const auto out = upper ? view.triu(k) : view.tril(k);
+                    const auto out = upper ? aix::triu(view, k) : aix::tril(view, k);
                     REQUIRE(out.shape() == view.shape());
                     REQUIRE(out.dataType() == dtype);
                     CHECK(out.device() == d);
@@ -2908,6 +2908,24 @@ TEST_CASE("Device - triangular operations preserve all dtypes, special values an
                 }
             }
         }
+    });
+}
+
+TEST_CASE("Device - triangular selection preserves exact Int64 values and leaves the input unchanged")
+{
+    forSelectionDevices([](Device* d)
+    {
+        constexpr int64_t n = (int64_t{1} << 54) + 1;
+        constexpr int64_t data[]{INT64_MIN, n, INT64_MAX, -n, n + 1, -1};
+        const TensorValue x(data, 6, DataType::kInt64, {2, 3}, d, DataType::kInt64);
+        const auto upper = aix::triu(x, 1);
+        const auto lower = aix::tril(x);
+        d->synchronize();
+        constexpr int64_t above[]{0, n, INT64_MAX, 0, 0, -1};
+        constexpr int64_t below[]{INT64_MIN, 0, 0, -n, n + 1, 0};
+        CHECK(std::memcmp(upper.data(), above, sizeof(above)) == 0);
+        CHECK(std::memcmp(lower.data(), below, sizeof(below)) == 0);
+        CHECK(std::memcmp(x.data(), data, sizeof(data)) == 0);
     });
 }
 
@@ -3606,7 +3624,7 @@ TEST_CASE("DeviceMetal fusion where handles high-rank strided layouts")
 
     TensorValue coordinates(shape, &d, DataType::kInt64);
     d.iota(coordinates.transpose(0, 255).deviceParams(), -2);
-    const auto upper = x.triu(1);
+    const auto upper = aix::triu(x, 1);
     const auto mixed = where(x > 2, x.to(DataType::kInt32), -x);
     d.synchronize();
     constexpr int64_t indices[]{-2, 0, 2, -1, 1, 3};
@@ -3778,28 +3796,28 @@ TEST_CASE("DeviceMetal fusion triangular dispatches and runtime parameters")
         trace = {};
     };
 
-    const auto upper = x.triu();
+    const auto upper = aix::triu(x);
     check(upper, 0, true, 1.f, 0.f, 1);
     const auto [hits, misses] = d.fuseKernelCacheStats();
     constexpr ssize_t offsets[]{-1, 2, std::numeric_limits<ssize_t>::lowest(), std::numeric_limits<ssize_t>::max()};
     for (auto k : offsets)
     {
-        const auto shifted = x.triu(k);
+        const auto shifted = aix::triu(x, k);
         check(shifted, k, true, 1.f, 0.f, 1);
     }
     CHECK(d.fuseKernelCacheStats() == std::pair{hits + 4, misses});
-    const auto lower = x.tril(-1);
+    const auto lower = aix::tril(x, -1);
     check(lower, -1, false, 1.f, 0.f, 1);
     CHECK(d.fuseKernelCacheStats().second == misses + 1);
-    const auto chain = x.triu(1) + residual;
+    const auto chain = aix::triu(x, 1) + residual;
     check(chain, 1, true, 1.f, 3.f, 2);
-    const auto mask = ones({5, 5}, opt).triu(1) * -1e10f;
+    const auto mask = aix::triu(ones({5, 5}, opt), 1) * -1e10f;
     check(mask, 1, true, -1e10f, 0.f, 0);
     const auto larger = ones({5, 4}, opt);
     d.synchronize();
     trace = {};
     const auto before = d.fuseKernelCacheStats();
-    const auto resized = larger.triu(-2);
+    const auto resized = aix::triu(larger, -2);
     check(resized, -2, true, 1.f, 0.f, 1);
     CHECK(d.fuseKernelCacheStats() == std::pair{before.first + 1, before.second});
     for (const Shape& dims : {Shape{1, 1}, Shape{2, 1, 5}, Shape{2, 3, 1}, Shape{3, 1, 1}, Shape{3, 3}})
@@ -3807,9 +3825,17 @@ TEST_CASE("DeviceMetal fusion triangular dispatches and runtime parameters")
         const auto input = ones(dims, opt);
         d.synchronize();
         trace = {};
-        const auto out = input.tril(-1);
+        const auto out = aix::tril(input, -1);
         check(out, -1, false, 1.f, 0.f, 1);
     }
+
+    // Each check synchronizes, so backward must fuse independently of the forward pass.
+    const auto tracked = ones(shape, device(&d).requireGrad(true));
+    d.synchronize();
+    trace = {};
+    const auto selected = aix::tril(tracked, -1);
+    check(selected, -1, false, 1.f, 0.f, 1);
+    check(grad(selected, tracked, residual), -1, false, 3.f, 0.f, 1);
 }
 
 TEST_CASE("DeviceMetal fusion triangular fallback replays coordinates and writes once")
@@ -3834,7 +3860,7 @@ TEST_CASE("DeviceMetal fusion triangular fallback replays coordinates and writes
     FusionTestDevice d(&trace, enabled, slots);
     TensorValue x({1.f, 2.f, 3.f, 4.f, 5.f, 6.f}, {2, 3}, &d);
     d.synchronize();
-    x += x.tril(-1);
+    x += aix::tril(x, -1);
     d.flushPendingFusedWork();
     const bool attempted = enabled && slots == 4;
     const bool fused = attempted && !trace.decline;
@@ -3869,7 +3895,7 @@ TEST_CASE("DeviceMetal fusion triangular fallback keeps temporaries across a bat
     // still need the storage of all four temporaries after triu returns.
     for (size_t i = 1; i < MAX_CMD_BATCH_SIZE; ++i)
         x += increment;
-    const auto result = x.triu(1);
+    const auto result = aix::triu(x, 1);
     REQUIRE_NOTHROW(d.synchronize());
     CHECK(trace.singles.size() == MAX_CMD_BATCH_SIZE + 4);
     for (size_t i = 0; i < 4; ++i)
@@ -3889,7 +3915,7 @@ TEST_CASE("DeviceMetal fusion triangular fallback keeps temporaries under alloca
 
     x += x;
     x.fill(3.f);
-    const auto result = x.tril(-1);
+    const auto result = aix::tril(x, -1);
     // Uploading the fill scalar reaches the working-set limit after the add.
     d.submitOnNextAllocation();
     REQUIRE_NOTHROW(d.flushPendingFusedWork());
@@ -3959,7 +3985,7 @@ TEST_CASE("DeviceMetal - triangular empty and invalid inputs do not dispatch")
     for (const Shape& shape : {Shape{0, 4}, Shape{3, 0}, Shape{0, 2, 3}, Shape{4, 0, 3, 3}})
     {
         const Tensor input(shape, device(&d).dtype(DataType::kBFloat16));
-        for (const auto& out : {input.tril(), input.triu()})
+        for (const auto& out : {aix::tril(input), aix::triu(input)})
         {
             CHECK(out.shape() == shape);
             CHECK(out.value().storage() != input.value().storage());
@@ -3970,8 +3996,8 @@ TEST_CASE("DeviceMetal - triangular empty and invalid inputs do not dispatch")
     for (const Shape& shape : {Shape{}, Shape{0}, Shape{2}})
     {
         const Tensor input(shape, device(&d));
-        CHECK_THROWS_AS(input.triu(), std::invalid_argument);
-        CHECK_THROWS_AS(input.tril(), std::invalid_argument);
+        CHECK_THROWS_AS(aix::triu(input), std::invalid_argument);
+        CHECK_THROWS_AS(aix::tril(input), std::invalid_argument);
     }
     d.flushPendingFusedWork();
     CHECK(d.pendingDispatches() == 0);
@@ -4762,9 +4788,9 @@ TEST_CASE("DeviceMetal stride tril parity with transposed source")
     CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = refSrc.tril(-1);
+    auto expected = aix::tril(refSrc, -1);
     auto expectedSource = refSrc.contiguous();
-    auto actual = metalSrc.tril(-1);
+    auto actual = aix::tril(metalSrc, -1);
     device->synchronize();
 
     CHECK(actual.storage() != metalSrc.storage());
@@ -4785,9 +4811,9 @@ TEST_CASE("DeviceMetal stride triu parity with transposed source")
     CHECK_FALSE(refSrc.isContiguous());
     CHECK_FALSE(metalSrc.isContiguous());
 
-    auto expected = refSrc.triu(1);
+    auto expected = aix::triu(refSrc, 1);
     auto expectedSource = refSrc.contiguous();
-    auto actual = metalSrc.triu(1);
+    auto actual = aix::triu(metalSrc, 1);
     device->synchronize();
 
     CHECK(actual.storage() != metalSrc.storage());

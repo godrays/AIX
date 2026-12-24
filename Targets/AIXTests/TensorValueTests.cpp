@@ -3914,13 +3914,13 @@ TEST_CASE("TensorValue - triangular boundaries, empty storage and rank validatio
     for (const Shape& shape : {Shape{}, Shape{0}, Shape{4}})
     {
         const TensorValue input(shape, &testDevice);
-        CHECK_THROWS_AS(input.triu(), std::invalid_argument);
-        CHECK_THROWS_AS(input.tril(), std::invalid_argument);
+        CHECK_THROWS_AS(aix::triu(input), std::invalid_argument);
+        CHECK_THROWS_AS(aix::tril(input), std::invalid_argument);
     }
     for (const Shape& shape : {Shape{0, 4}, Shape{2, 0}, Shape{0, 3, 4}, Shape{3, 0, 2, 1}})
     {
         const TensorValue input(shape, &testDevice, DataType::kInt16);
-        for (const auto& output : {input.triu(), input.tril()})
+        for (const auto& output : {aix::triu(input), aix::tril(input)})
         {
             CHECK(output.shape() == input.shape());
             CHECK(output.storage() != input.storage());
@@ -3932,8 +3932,8 @@ TEST_CASE("TensorValue - triangular boundaries, empty storage and rank validatio
     constexpr int64_t n = (int64_t{1} << 54) + 1;
     constexpr int64_t data[]{INT64_MIN, n, n + 1, INT64_MAX, -n, -1};
     const TensorValue input(data, 6, DataType::kInt64, {3, 2}, &testDevice, DataType::kInt64);
-    const auto upper = input.triu(std::numeric_limits<ssize_t>::lowest());
-    const auto lower = input.tril(std::numeric_limits<ssize_t>::max());
+    const auto upper = aix::triu(input, std::numeric_limits<ssize_t>::lowest());
+    const auto lower = aix::tril(input, std::numeric_limits<ssize_t>::max());
     CHECK(upper.storage() != input.storage());
     CHECK(lower.storage() != input.storage());
     CHECK(std::memcmp(upper.data(), data, sizeof(data)) == 0);
@@ -3952,28 +3952,28 @@ TEST_CASE("TensorValue - Tril")
 
     SUBCASE("Shape{1,1} - diagonal=default")
     {
-        auto t = t11.tril();
+        auto t = aix::tril(t11);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({5.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{1,1} - diagonal=0")
     {
-        auto t = t11.tril(0);
+        auto t = aix::tril(t11, 0);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({5.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{1,1} - diagonal=1")
     {
-        auto t = t11.tril(1);
+        auto t = aix::tril(t11, 1);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({5.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{1,1} - diagonal=-1")
     {
-        auto t = t11.tril(-1);
+        auto t = aix::tril(t11, -1);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({0.0}, t.shape()).value());
     }
@@ -3982,42 +3982,42 @@ TEST_CASE("TensorValue - Tril")
 
     SUBCASE("Shape{2,3} - diagonal=0")
     {
-        auto t = t23.tril(0);
+        auto t = aix::tril(t23, 0);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 0.0, 0.0, 4.0, 5.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=1")
     {
-        auto t = t23.tril(1);
+        auto t = aix::tril(t23, 1);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 0.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=2")
     {
-        auto t = t23.tril(2);
+        auto t = aix::tril(t23, 2);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=-1")
     {
-        auto t = t23.tril(-1);
+        auto t = aix::tril(t23, -1);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 4.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=-2")
     {
-        auto t = t23.tril(-2);
+        auto t = aix::tril(t23, -2);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=-3")
     {
-        auto t = t23.tril(-3);
+        auto t = aix::tril(t23, -3);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
@@ -4026,42 +4026,42 @@ TEST_CASE("TensorValue - Tril")
 
     SUBCASE("Shape{3,2} - diagonal=0")
     {
-        auto t = t32.tril(0);
+        auto t = aix::tril(t32, 0);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 0.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=1")
     {
-        auto t = t32.tril(1);
+        auto t = aix::tril(t32, 1);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=2")
     {
-        auto t = t32.tril(2);
+        auto t = aix::tril(t32, 2);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=-1")
     {
-        auto t = t32.tril(-1);
+        auto t = aix::tril(t32, -1);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 3.0, 0.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=-2")
     {
-        auto t = t32.tril(-2);
+        auto t = aix::tril(t32, -2);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 5.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=-3")
     {
-        auto t = t32.tril(-3);
+        auto t = aix::tril(t32, -3);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
@@ -4070,56 +4070,56 @@ TEST_CASE("TensorValue - Tril")
 
     SUBCASE("Shape{3,3} - diagonal=0")
     {
-        auto t = t33.tril(0);
+        auto t = aix::tril(t33, 0);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 0.0, 0.0, 4.0, 5.0, 0.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=1")
     {
-        auto t = t33.tril(1);
+        auto t = aix::tril(t33, 1);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 0.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=2")
     {
-        auto t = t33.tril(2);
+        auto t = aix::tril(t33, 2);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=3")
     {
-        auto t = t33.tril(3);
+        auto t = aix::tril(t33, 3);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-1")
     {
-        auto t = t33.tril(-1);
+        auto t = aix::tril(t33, -1);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 7.0, 8.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-2")
     {
-        auto t = t33.tril(-2);
+        auto t = aix::tril(t33, -2);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-3")
     {
-        auto t = t33.tril(-3);
+        auto t = aix::tril(t33, -3);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-4")
     {
-        auto t = t33.tril(-4);
+        auto t = aix::tril(t33, -4);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
@@ -4128,52 +4128,52 @@ TEST_CASE("TensorValue - Tril")
 
     SUBCASE("Shape{2,2,2} - diagonal=0")
     {
-        auto t = t222.tril(0);
+        auto t = aix::tril(t222, 0);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 0.0, 3.0, 4.0, 5.0, 0.0, 7.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=1")
     {
-        auto t = t222.tril(1);
+        auto t = aix::tril(t222, 1);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=2")
     {
-        auto t = t222.tril(1);
+        auto t = aix::tril(t222, 2);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=-1")
     {
-        auto t = t222.tril(-1);
+        auto t = aix::tril(t222, -1);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 7.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=-2")
     {
-        auto t = t222.tril(-2);
+        auto t = aix::tril(t222, -2);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=-3")
     {
-        auto t = t222.tril(-3);
+        auto t = aix::tril(t222, -3);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Invalid use cases.")
     {
-        CHECK_THROWS_AS({ ts.tril(); }, std::invalid_argument);
-        CHECK_THROWS_AS({ ts.tril(0); }, std::invalid_argument);
-        CHECK_THROWS_AS({ t1.tril(); }, std::invalid_argument);
-        CHECK_THROWS_AS({ t1.tril(0); }, std::invalid_argument);
+        CHECK_THROWS_AS(aix::tril(ts), std::invalid_argument);
+        CHECK_THROWS_AS(aix::tril(ts, 0), std::invalid_argument);
+        CHECK_THROWS_AS(aix::tril(t1), std::invalid_argument);
+        CHECK_THROWS_AS(aix::tril(t1, 0), std::invalid_argument);
     }
 }
 
@@ -4189,28 +4189,28 @@ TEST_CASE("TensorValue - Triu")
 
     SUBCASE("Shape{1,1} - diagonal=default")
     {
-        auto t = t11.triu();
+        auto t = aix::triu(t11);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({5.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{1,1} - diagonal=0")
     {
-        auto t = t11.triu(0);
+        auto t = aix::triu(t11, 0);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({5.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{1,1} - diagonal=1")
     {
-        auto t = t11.triu(1);
+        auto t = aix::triu(t11, 1);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{1,1} - diagonal=-1")
     {
-        auto t = t11.triu(-1);
+        auto t = aix::triu(t11, -1);
         CHECK(t.shape() == Shape{1, 1});
         CheckVectorApproxValues(t, aix::tensor({5.0}, t.shape()).value());
     }
@@ -4219,42 +4219,42 @@ TEST_CASE("TensorValue - Triu")
 
     SUBCASE("Shape{2,3} - diagonal=0")
     {
-        auto t = t23.triu(0);
+        auto t = aix::triu(t23, 0);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 0.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=1")
     {
-        auto t = t23.triu(1);
+        auto t = aix::triu(t23, 1);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 2.0, 3.0, 0.0, 0.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=2")
     {
-        auto t = t23.triu(2);
+        auto t = aix::triu(t23, 2);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 3.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=-1")
     {
-        auto t = t23.triu(-1);
+        auto t = aix::triu(t23, -1);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=-2")
     {
-        auto t = t23.triu(-2);
+        auto t = aix::triu(t23, -2);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,3} - diagonal=-3")
     {
-        auto t = t23.triu(-3);
+        auto t = aix::triu(t23, -3);
         CHECK(t.shape() == Shape{2, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
@@ -4263,42 +4263,42 @@ TEST_CASE("TensorValue - Triu")
 
     SUBCASE("Shape{3,2} - diagonal=0")
     {
-        auto t = t32.triu(0);
+        auto t = aix::triu(t32, 0);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 0.0, 4.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=1")
     {
-        auto t = t32.triu(1);
+        auto t = aix::triu(t32, 1);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 2.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=2")
     {
-        auto t = t32.triu(2);
+        auto t = aix::triu(t32, 2);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=-1")
     {
-        auto t = t32.triu(-1);
+        auto t = aix::triu(t32, -1);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 0.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=-2")
     {
-        auto t = t32.triu(-2);
+        auto t = aix::triu(t32, -2);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,2} - diagonal=-3")
     {
-        auto t = t32.triu(-3);
+        auto t = aix::triu(t32, -3);
         CHECK(t.shape() == Shape{3, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, t.shape()).value());
     }
@@ -4307,56 +4307,56 @@ TEST_CASE("TensorValue - Triu")
 
     SUBCASE("Shape{3,3} - diagonal=0")
     {
-        auto t = t33.triu(0);
+        auto t = aix::triu(t33, 0);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 0.0, 5.0, 6.0, 0.0, 0.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=1")
     {
-        auto t = t33.triu(1);
+        auto t = aix::triu(t33, 1);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 2.0, 3.0, 0.0, 0.0, 6.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=2")
     {
-        auto t = t33.triu(2);
+        auto t = aix::triu(t33, 2);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=3")
     {
-        auto t = t33.triu(3);
+        auto t = aix::triu(t33, 3);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-1")
     {
-        auto t = t33.triu(-1);
+        auto t = aix::triu(t33, -1);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 0.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-2")
     {
-        auto t = t33.triu(-2);
+        auto t = aix::triu(t33, -2);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-3")
     {
-        auto t = t33.triu(-3);
+        auto t = aix::triu(t33, -3);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{3,3} - diagonal=-4")
     {
-        auto t = t33.triu(-4);
+        auto t = aix::triu(t33, -4);
         CHECK(t.shape() == Shape{3, 3});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}, t.shape()).value());
     }
@@ -4365,52 +4365,52 @@ TEST_CASE("TensorValue - Triu")
 
     SUBCASE("Shape{2,2,2} - diagonal=0")
     {
-        auto t = t222.triu(0);
+        auto t = aix::triu(t222, 0);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 0.0, 4.0, 5.0, 6.0, 0.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=1")
     {
-        auto t = t222.triu(1);
+        auto t = aix::triu(t222, 1);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 2.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=2")
     {
-        auto t = t222.triu(2);
+        auto t = aix::triu(t222, 2);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=-1")
     {
-        auto t = t222.triu(-1);
+        auto t = aix::triu(t222, -1);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=-2")
     {
-        auto t = t222.triu(-2);
+        auto t = aix::triu(t222, -2);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Shape{2,2,2} - diagonal=-3")
     {
-        auto t = t222.triu(-3);
+        auto t = aix::triu(t222, -3);
         CHECK(t.shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t, aix::tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0}, t.shape()).value());
     }
 
     SUBCASE("Invalid use cases.")
     {
-        CHECK_THROWS_AS({ ts.triu(); }, std::invalid_argument);
-        CHECK_THROWS_AS({ ts.triu(0); }, std::invalid_argument);
-        CHECK_THROWS_AS({ t1.triu(); }, std::invalid_argument);
-        CHECK_THROWS_AS({ t1.triu(0); }, std::invalid_argument);
+        CHECK_THROWS_AS(aix::triu(ts), std::invalid_argument);
+        CHECK_THROWS_AS(aix::triu(ts, 0), std::invalid_argument);
+        CHECK_THROWS_AS(aix::triu(t1), std::invalid_argument);
+        CHECK_THROWS_AS(aix::triu(t1, 0), std::invalid_argument);
     }
 }
 

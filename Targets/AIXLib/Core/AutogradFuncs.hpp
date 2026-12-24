@@ -234,16 +234,6 @@ inline TensorList where(const GradInputs& g, const TensorValue& condition)
             g.needsGrad[1] ? aix::where(mask, zero, d) : Tensor{}};
 }
 
-inline TensorList tril(const GradInputs& g, ssize_t diagonal)
-{
-    return {g.needsGrad[0] ? g.gradOutputs[0].tril(diagonal) : Tensor{}};
-}
-
-inline TensorList triu(const GradInputs& g, ssize_t diagonal)
-{
-    return {g.needsGrad[0] ? g.gradOutputs[0].triu(diagonal) : Tensor{}};
-}
-
 inline TensorList slice(const GradInputs& g, ssize_t dim, std::optional<ssize_t> start, std::optional<ssize_t> end,
                         ssize_t step)
 {

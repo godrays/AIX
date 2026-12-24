@@ -36,6 +36,7 @@ set(AIX_PUBLIC_HEADERS
         Devices/Devices.hpp
         Devices/Fusion/Fuse.hpp
         Library/Complex.hpp
+        Library/Triangular.hpp
         Library/NN/Activations.hpp
         Library/NN/Linear.hpp
         Library/NN/Losses.hpp

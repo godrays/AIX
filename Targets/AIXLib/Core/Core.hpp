@@ -142,6 +142,7 @@ enum class GradOp : std::uint8_t
     kUnsupported,
     kIdentity,
     kCustom,
+    kComposite,
     kAdd,
     kSub,
     kMul,
@@ -162,8 +163,6 @@ enum class GradOp : std::uint8_t
     kTranspose,
     kPermute,
     kMatmul,
-    kTril,
-    kTriu,
     kSlice,
     kSliceScatter,
     kIndexSelect,
@@ -293,12 +292,7 @@ inline void validateIota(size_t size, int64_t start)
         throw std::overflow_error("iota() range exceeds Int64 storage or values.");
 }
 
-inline TensorValue iota(size_t length, int64_t start, Device* device);
-
 } // namespace detail
-
-template <detail::TensorOperand T, detail::CompatibleOperands<T> L, detail::CompatibleOperands<T> R>
-T where(const T& condition, const L& trueValue, const R& falseValue);
 
 // TODO: Global parameters needs to move to a global context.
 static DeviceRef defaultDevice;
@@ -1563,16 +1557,6 @@ public:
         return tensors;
     }
 
-    TensorValue tril(ssize_t diagonal = 0) const
-    {
-        return triangular(diagonal, CompareOp::kLessEqual);
-    }
-
-    TensorValue triu(ssize_t diagonal = 0) const
-    {
-        return triangular(diagonal, CompareOp::kGreaterEqual);
-    }
-
     static TensorValue cat(const std::vector<TensorValue>& tensors, ssize_t dim)
     {
         if (tensors.empty())
@@ -1634,26 +1618,6 @@ public:
     inline friend std::ostream& operator<<(std::ostream& os, const TensorValue& tensor);
 
 private:
-    TensorValue triangular(ssize_t diagonal, CompareOp op) const
-    {
-        if (m_shape.size() < 2)
-            throw std::invalid_argument("Triangular operations require at least two dimensions.");
-        if (std::find(m_shape.begin(), m_shape.end(), 0) != m_shape.end())
-            return TensorValue(m_shape, m_device, m_dType);
-
-        // Shift only toward negative coordinates. This also handles the minimum signed diagonal.
-        const size_t rows = m_shape[m_shape.size() - 2];
-        const size_t cols = m_shape.back();
-        const auto rowStart = std::min<int64_t>(diagonal, 0);
-        const auto colStart = -std::max<int64_t>(diagonal, 0);
-        detail::validateIota(rows, rowStart);
-        detail::validateIota(cols, colStart);
-        const auto row = detail::iota(rows, rowStart, m_device).reshape({rows, 1});
-        const auto col = detail::iota(cols, colStart, m_device).reshape({1, cols});
-        const auto mask = col.compare(row, op);
-        return where(mask, *this, TensorValue(0.f, m_device, m_dType));
-    }
-
     template <typename T> inline TensorValue arithmeticOpFunc(const T& func, const TensorValue& other) const
     {
         if (shape() != other.shape() || dataType() != other.dataType())
@@ -2759,24 +2723,6 @@ public:
         return tensors;
     }
 
-    Tensor tril(ssize_t diagonal = 0) const
-    {
-        auto result = makeUnaryResult(value().tril(diagonal), detail::GradOp::kTril);
-        if (!result.isRequireGrad())
-            return result;
-        result.m_data->m_dim0 = diagonal;
-        return result;
-    }
-
-    Tensor triu(ssize_t diagonal = 0) const
-    {
-        auto result = makeUnaryResult(value().triu(diagonal), detail::GradOp::kTriu);
-        if (!result.isRequireGrad())
-            return result;
-        result.m_data->m_dim0 = diagonal;
-        return result;
-    }
-
     Tensor indexSelect(ssize_t dim, const Tensor& indices) const
     {
         if (indices.shape().size() > 1)
@@ -3155,6 +3101,16 @@ struct GradAccess
     static Tensor makeUnaryResult(const Tensor& source, TensorValue&& value, GradOp op)
     {
         return source.makeUnaryResult(std::move(value), op);
+    }
+
+    // Trusted Library rules supply fresh storage and treat borrowed GradInputs as read-only.
+    template <typename Backward>
+    static Tensor makeCompositeResult(const Tensor& source, TensorValue&& value, Backward&& backward)
+    {
+        auto result = makeUnaryResult(source, std::move(value), GradOp::kComposite);
+        if (result.isRequireGrad())
+            node(result)->m_customBackward = std::forward<Backward>(backward);
+        return result;
     }
 
     static Tensor makeBinaryResult(const Tensor& lhs, const Tensor& rhs, TensorValue&& value, GradOp op)

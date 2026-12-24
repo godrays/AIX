@@ -79,6 +79,7 @@ inline TensorList dispatch(const TensorNode& node, const GradInputs& g)
     {
         case GradOp::kIdentity:
             return gradfuncs::identity(g);
+        case GradOp::kComposite:
         case GradOp::kCustom:
             return node.m_customBackward(g);
         case GradOp::kAdd:
@@ -123,10 +124,6 @@ inline TensorList dispatch(const TensorNode& node, const GradInputs& g)
             return gradfuncs::matmul(g);
         case GradOp::kWhere:
             return gradfuncs::where(g, node.m_savedValue);
-        case GradOp::kTril:
-            return gradfuncs::tril(g, node.m_dim0);
-        case GradOp::kTriu:
-            return gradfuncs::triu(g, node.m_dim0);
         case GradOp::kSlice:
             return gradfuncs::slice(g, node.m_dim0, node.m_start, node.m_end, node.m_dim1);
         case GradOp::kSliceScatter:

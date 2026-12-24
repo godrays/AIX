@@ -1996,7 +1996,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{1,1} - diagonal=default")
     {
-        auto t = t11.tril() * t11;
+        auto t = aix::tril(t11) * t11;
         t.backward(onesLike(t));
         CHECK(t11.grad().shape() == Shape{1, 1});
         CheckVectorApproxValues(t11.grad(), aix::Tensor(10.0, t11.grad().shape()).value());
@@ -2004,7 +2004,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=default")
     {
-        auto t = t33.tril() * t33;
+        auto t = aix::tril(t33) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2013,7 +2013,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{1,1} - diagonal=1")
     {
-        auto t = t11.tril(1) * t11;
+        auto t = aix::tril(t11, 1) * t11;
         t.backward(onesLike(t));
         CHECK(t11.grad().shape() == Shape{1, 1});
         CheckVectorApproxValues(t11.grad(), aix::Tensor(10.0, t11.grad().shape()).value());
@@ -2021,7 +2021,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{1,1} - diagonal=-1")
     {
-        auto t = t11.tril(-1) * t11;
+        auto t = aix::tril(t11, -1) * t11;
         t.backward(onesLike(t));
         CHECK(t11.grad().shape() == Shape{1, 1});
         CheckVectorApproxValues(t11.grad(), aix::Tensor(0.0, t11.grad().shape()).value());
@@ -2029,7 +2029,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=0")
     {
-        auto t = t33.tril(0) * t33;
+        auto t = aix::tril(t33, 0) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2038,7 +2038,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=1")
     {
-        auto t = t33.tril(1) * t33;
+        auto t = aix::tril(t33, 1) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2047,7 +2047,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=2")
     {
-        auto t = t33.tril(2) * t33;
+        auto t = aix::tril(t33, 2) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2056,7 +2056,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=-1")
     {
-        auto t = t33.tril(-1) * t33;
+        auto t = aix::tril(t33, -1) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2065,7 +2065,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=-2")
     {
-        auto t = t33.tril(-2) * t33;
+        auto t = aix::tril(t33, -2) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2074,7 +2074,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{3,3} - diagonal=-3")
     {
-        auto t = t33.tril(-3) * t33;
+        auto t = aix::tril(t33, -3) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(t33.grad(),
@@ -2085,7 +2085,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{2,2,2} - diagonal=0")
     {
-        auto t = t222.tril(0) * t222;
+        auto t = aix::tril(t222, 0) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2094,7 +2094,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{2,2,2} - diagonal=1")
     {
-        auto t = t222.tril(1) * t222;
+        auto t = aix::tril(t222, 1) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2103,7 +2103,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{2,2,2} - diagonal=-1")
     {
-        auto t = t222.tril(-1) * t222;
+        auto t = aix::tril(t222, -1) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2112,7 +2112,7 @@ TEST_CASE("Auto Grad - tril")
 
     SUBCASE("Shape{2,2,2} - diagonal=-2")
     {
-        auto t = t222.tril(-2) * t222;
+        auto t = aix::tril(t222, -2) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2132,7 +2132,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{1,1} - diagonal=default")
     {
-        auto t = t11.triu() * t11;
+        auto t = aix::triu(t11) * t11;
         t.backward(onesLike(t));
         CHECK(t11.grad().shape() == Shape{1, 1});
         CheckVectorApproxValues(t11.grad(), aix::Tensor(10.0, t11.grad().shape()).value());
@@ -2140,7 +2140,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=default")
     {
-        auto t = t33.triu() * t33;
+        auto t = aix::triu(t33) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2149,7 +2149,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{1,1} - diagonal=1")
     {
-        auto t = t11.triu(1) * t11;
+        auto t = aix::triu(t11, 1) * t11;
         t.backward(onesLike(t));
         CHECK(t11.grad().shape() == Shape{1, 1});
         CheckVectorApproxValues(t11.grad(), aix::Tensor(0.0, t11.grad().shape()).value());
@@ -2157,7 +2157,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{1,1} - diagonal=-1")
     {
-        auto t = t11.triu(-1) * t11;
+        auto t = aix::triu(t11, -1) * t11;
         t.backward(onesLike(t));
         CHECK(t11.grad().shape() == Shape{1, 1});
         CheckVectorApproxValues(t11.grad(), aix::Tensor(10.0, t11.grad().shape()).value());
@@ -2165,7 +2165,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=0")
     {
-        auto t = t33.triu(0) * t33;
+        auto t = aix::triu(t33, 0) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2174,7 +2174,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=1")
     {
-        auto t = t33.triu(1) * t33;
+        auto t = aix::triu(t33, 1) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2183,7 +2183,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=2")
     {
-        auto t = t33.triu(2) * t33;
+        auto t = aix::triu(t33, 2) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(t33.grad(),
@@ -2192,7 +2192,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=-1")
     {
-        auto t = t33.triu(-1) * t33;
+        auto t = aix::triu(t33, -1) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2201,7 +2201,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=-2")
     {
-        auto t = t33.triu(-2) * t33;
+        auto t = aix::triu(t33, -2) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2210,7 +2210,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{3,3} - diagonal=-3")
     {
-        auto t = t33.triu(-3) * t33;
+        auto t = aix::triu(t33, -3) * t33;
         t.backward(onesLike(t));
         CHECK(t33.grad().shape() == Shape{3, 3});
         CheckVectorApproxValues(
@@ -2221,7 +2221,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{2,2,2} - diagonal=0")
     {
-        auto t = t222.triu(0) * t222;
+        auto t = aix::triu(t222, 0) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2230,7 +2230,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{2,2,2} - diagonal=1")
     {
-        auto t = t222.triu(1) * t222;
+        auto t = aix::triu(t222, 1) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2239,7 +2239,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{2,2,2} - diagonal=-1")
     {
-        auto t = t222.triu(-1) * t222;
+        auto t = aix::triu(t222, -1) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -2248,7 +2248,7 @@ TEST_CASE("Auto Grad - triu")
 
     SUBCASE("Shape{2,2,2} - diagonal=-2")
     {
-        auto t = t222.triu(-2) * t222;
+        auto t = aix::triu(t222, -2) * t222;
         t.backward(onesLike(t));
         CHECK(t222.grad().shape() == Shape{2, 2, 2});
         CheckVectorApproxValues(t222.grad(),
@@ -5042,21 +5042,43 @@ TEST_CASE("Autograd primitive - where reduces broadcast gradients and restores m
     });
 }
 
-TEST_CASE("Autograd primitive - signed triangular masks")
+TEST_CASE("Autograd composite - unrecorded reverse borrows handles and validates the result")
+{
+    const auto x = tensor({1.f, 2.f}, requireGrad(true));
+    const auto seed = tensor({3.f, 4.f}, requireGrad(true));
+    Tensor y;
+    y = detail::GradAccess::makeCompositeResult(x, -x.value(), [&](const GradInputs& g)
+    {
+        CHECK_FALSE(isGradEnabled());
+        CHECK(&g.inputs[0].value() == &x.value());
+        CHECK(&g.outputs[0].value() == &y.value());
+        CHECK(&g.gradOutputs[0].value() == &seed.value());
+        return TensorList{-g.gradOutputs[0]};
+    });
+    const auto dx = grad(y, x, seed, createGraph(false));
+    CHECK_FALSE(dx.isRequireGrad());
+    CheckVectorApproxValues(dx.value(), tensor({-3.f, -4.f}).value());
+
+    const auto malformed = detail::GradAccess::makeCompositeResult(x, -x.value(), [](const GradInputs&)
+    { return TensorList{tensor(1.f)}; });
+    CHECK_THROWS_WITH_AS(grad(malformed, x, seed), doctest::Contains("shape mismatch"), std::invalid_argument);
+}
+
+TEST_CASE("Autograd composite - signed triangular masks")
 {
     forFunctionalGradTypes([](FunctionalGradFixture f)
     {
         f.tolerance = 0.; // Both masks and their integer-weighted VJPs are exact.
         const Tensor x{1.f, {3, 3}, f.tracked}, seed{1.f, {3, 3}, f.tracked};
-        const auto lower = checkPrimitiveVjp(f, x.tril(-1), x, seed, {0, 0, 0, 1, 0, 0, 1, 1, 0});
-        const auto upper = checkPrimitiveVjp(f, x.triu(1), x, seed, {0, 1, 1, 0, 0, 1, 0, 0, 0});
+        const auto lower = checkPrimitiveVjp(f, aix::tril(x, -1), x, seed, {0, 0, 0, 1, 0, 0, 1, 1, 0});
+        const auto upper = checkPrimitiveVjp(f, aix::triu(x, 1), x, seed, {0, 1, 1, 0, 0, 1, 0, 0, 0});
         const auto weights = tensor({1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f, 9.f}, {3, 3}, f.constant).transpose(0, 1);
         f.check(grad(lower, seed, weights), {3, 3}, {0, 0, 0, 2, 0, 0, 3, 6, 0});
         f.check(grad(upper, seed, weights), {3, 3}, {0, 4, 7, 0, 0, 8, 0, 0, 0});
     });
 }
 
-TEST_CASE("Autograd primitive - triangular batched gradients reconstruct predicates without a saved mask")
+TEST_CASE("Autograd composite - triangular batched gradients reconstruct predicates without a saved mask")
 {
     forFunctionalGradTypes([](FunctionalGradFixture f)
     {
@@ -5064,25 +5086,62 @@ TEST_CASE("Autograd primitive - triangular batched gradients reconstruct predica
         const Shape shape{2, 2, 3};
         const Tensor x(3.f, shape, f.tracked);
         const auto seed = tensor({1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f, 9.f, 10.f, 11.f, 12.f}, shape, f.tracked);
-        const auto selected = x.triu(1);
+        const auto selected = aix::triu(x, 1);
         const auto& node = detail::GradAccess::node(selected);
-        CHECK(node->m_gradOp == detail::GradOp::kTriu);
-        CHECK(node->m_dim0 == 1);
+        CHECK(node->m_gradOp == detail::GradOp::kComposite);
+        CHECK(bool(node->m_customBackward));
         CHECK_FALSE(node->m_savedValue.storage());
         REQUIRE(node->m_inputs.size() == 1);
+        CHECK(node->m_inputs.front() == detail::GradAccess::node(x));
         const auto first = grad(selected, x, seed, createGraph(true));
         f.check(first, shape, {0, 2, 3, 0, 0, 6, 0, 8, 9, 0, 0, 12});
         f.check(grad(first, seed, x), shape, {0, 3, 3, 0, 0, 3, 0, 3, 3, 0, 0, 3});
-        const auto lower = x.tril(std::numeric_limits<ssize_t>::lowest());
+        const auto lower = aix::tril(x, std::numeric_limits<ssize_t>::lowest());
         CHECK_FALSE(detail::GradAccess::node(lower)->m_savedValue.storage());
         f.check(grad(lower, x, seed), shape, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
-        const auto full = x.tril(std::numeric_limits<ssize_t>::max());
+        const auto full = aix::tril(x, std::numeric_limits<ssize_t>::max());
         f.check(grad(full, x, seed), shape, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
         const Tensor empty(Shape{0, 2, 3}, f.tracked);
-        const auto emptyGrad = grad(empty.triu(), empty, onesLike(empty));
+        const auto emptyGrad = grad(aix::triu(empty), empty, onesLike(empty));
         CHECK(emptyGrad.shape() == empty.shape());
         CHECK(emptyGrad.dataType() == empty.dataType());
         CHECK(emptyGrad.device() == empty.device());
+    });
+}
+
+TEST_CASE("Autograd composite - triangular recording, suppression and repeated backward")
+{
+    CHECK_THROWS_AS(aix::triu(Tensor{}), std::invalid_argument);
+    CHECK_THROWS_AS(aix::tril(Tensor{}), std::invalid_argument);
+    forFunctionalGradTypes([](const FunctionalGradFixture& f)
+    {
+        const Shape shape{2, 3};
+        const Tensor x(3.f, shape, f.tracked);
+        const Tensor seed(2.f, shape, f.constant);
+        const auto constant = aix::triu(seed);
+        const auto& leaf = detail::GradAccess::node(constant);
+        CHECK_FALSE(constant.isRequireGrad());
+        CHECK(leaf->m_isLeaf);
+        CHECK(leaf->m_inputs.empty());
+        CHECK_FALSE(leaf->m_customBackward);
+
+        Tensor suppressed;
+        {
+            NoGradGuard guard;
+            suppressed = aix::tril(x, -1);
+        }
+        const auto& node = detail::GradAccess::node(suppressed);
+        CHECK_FALSE(suppressed.isRequireGrad());
+        CHECK(node->m_gradOp == detail::GradOp::kSuppressed);
+        CHECK(node->m_inputs.empty());
+        CHECK_FALSE(node->m_customBackward);
+        CHECK_THROWS_AS(suppressed.backward(seed), std::runtime_error);
+        CHECK_THROWS_AS(grad(suppressed, x, seed), std::runtime_error);
+
+        auto y = aix::tril(x, -1);
+        y.backward(seed);
+        y.backward(seed);
+        f.check(x.grad(), shape, {0, 0, 0, 4, 0, 0});
     });
 }
 
