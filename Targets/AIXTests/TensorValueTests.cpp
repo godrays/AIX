@@ -3929,7 +3929,7 @@ TEST_CASE("TensorValue - triangular boundaries, empty storage and rank validatio
             CHECK(output.size() == 0);
         }
     }
-    constexpr int64_t n = (int64_t{1} << 54) + 1;
+    constexpr int64_t n = (uint64_t{1} << 54u) + 1;
     constexpr int64_t data[]{INT64_MIN, n, n + 1, INT64_MAX, -n, -1};
     const TensorValue input(data, 6, DataType::kInt64, {3, 2}, &testDevice, DataType::kInt64);
     const auto upper = aix::triu(input, std::numeric_limits<ssize_t>::lowest());

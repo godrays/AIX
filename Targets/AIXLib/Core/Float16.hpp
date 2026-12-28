@@ -192,16 +192,17 @@ private:
             constexpr uint32_t float32Bits = 0xFF800000;
             return std::bit_cast<float>(float32Bits);
         }
-        const uint32_t float32Bits = m_mantissaTable[m_offsetTable[float16 >> 10] + (float16 & 0x3FF)] +
-                                     m_exponentTable[float16 >> 10];
+        const uint32_t signAndExponent = static_cast<uint32_t>(float16) >> 10u;
+        const uint32_t float32Bits = m_mantissaTable[m_offsetTable[signAndExponent] + (float16 & 0x3FFu)] +
+                                     m_exponentTable[signAndExponent];
         return std::bit_cast<float>(float32Bits);
     }
 
     static uint16_t f32Tof16(float float32)
     {
         const uint32_t float32Bits = std::bit_cast<uint32_t>(float32);
-        const uint16_t sign = static_cast<uint16_t>((float32Bits >> 16) & 0x8000u);
-        const uint32_t exponent = (float32Bits >> 23) & 0xFFu;
+        const uint16_t sign = static_cast<uint16_t>((float32Bits >> 16u) & 0x8000u);
+        const uint32_t exponent = (float32Bits >> 23u) & 0xFFu;
         const uint32_t mantissa = float32Bits & 0x007FFFFFu;
 
         if (exponent == 0xFFu)
@@ -211,7 +212,7 @@ private:
                 return static_cast<uint16_t>(sign | 0x7C00u);
             }
 
-            const uint16_t payload = static_cast<uint16_t>(mantissa >> 13);
+            const uint16_t payload = static_cast<uint16_t>(mantissa >> 13u);
             return static_cast<uint16_t>(sign | 0x7C00u | payload | 0x0200u);
         }
 
@@ -241,8 +242,8 @@ private:
             return static_cast<uint16_t>(sign | 0x7C00u);
         }
 
-        uint16_t halfBits = static_cast<uint16_t>(sign | (static_cast<uint16_t>(halfExponent) << 10) |
-                                                  (mantissa >> 13));
+        uint16_t halfBits = static_cast<uint16_t>(sign | (static_cast<uint32_t>(halfExponent) << 10u) |
+                                                  (mantissa >> 13u));
         const uint32_t roundBits = mantissa & 0x1FFFu;
         if (roundBits > 0x1000u || (roundBits == 0x1000u && (halfBits & 0x0001u)))
         {
@@ -741,14 +742,14 @@ private:
         // Preserve NaN values as NaN instead of allowing rounding to turn some payloads into infinity.
         if ((bits & 0x7F800000u) == 0x7F800000u && (bits & 0x007FFFFFu) != 0)
         {
-            return static_cast<uint16_t>((bits >> 16) | 0x0040u);
+            return static_cast<uint16_t>((bits >> 16u) | 0x0040u);
         }
 
-        auto bf16Bits = static_cast<uint16_t>(bits >> 16);
+        auto bf16Bits = static_cast<uint16_t>(bits >> 16u);
 
         // Implement round-to-nearest-even.
-        uint32_t roundingBits = bits & 0x0000FFFF;
-        if (roundingBits > 0x8000 || (roundingBits == 0x8000 && (bf16Bits & 1)))
+        uint32_t roundingBits = bits & 0x0000FFFFu;
+        if (roundingBits > 0x8000 || (roundingBits == 0x8000 && (bf16Bits & 1u)))
         {
             bf16Bits++;
         }
@@ -758,7 +759,7 @@ private:
 
     static float bf16Tof32(uint16_t bf16Bits)
     {
-        uint32_t bits = static_cast<uint32_t>(bf16Bits) << 16;
+        uint32_t bits = static_cast<uint32_t>(bf16Bits) << 16u;
         float value;
         // std::memcpy helps to bypass any aliasing issues here.
         std::memcpy(&value, &bits, sizeof(value));

@@ -227,7 +227,7 @@ static std::string fillMinLiteral(aix::DataType dtype)
 
 static void hashCombine(uint64_t& hash, uint64_t value)
 {
-    hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+    hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6u) + (hash >> 2u);
 }
 
 // A packed dispatch must never touch a partial vector at the end of a view.

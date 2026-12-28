@@ -1956,7 +1956,7 @@ void testReduceTo(Device* testDevice, uint32_t seed)
             }
             else
             {
-                values[j] = static_cast<float>(static_cast<int>(generator() >> 8) - 8388608) / 8388608.0f;
+                values[j] = static_cast<float>(static_cast<int>(generator() >> 8u) - 8388608) / 8388608.0f;
             }
         }
         auto srcTensor = TensorValue(values.data(), size, DataType::kFloat32, newShape, &refDevice, dtype);
@@ -2675,7 +2675,7 @@ TEST_CASE("Device - typed fill preserves Int64 values in constructors and stride
 {
     forSelectionDevices([](Device* d)
     {
-        constexpr int64_t n = (int64_t{1} << 54) + 1;
+        constexpr int64_t n = (uint64_t{1} << 54u) + 1;
         const auto options = device(d).dtype(DataType::kInt64);
         const auto scalar = tensor(n, options);
         const Tensor values(n, {5}, options);
@@ -2721,7 +2721,7 @@ TEST_CASE("Device - comparison scalar precision, IEEE predicates and invalid des
 {
     forSelectionDevices([](Device* d)
     {
-        constexpr int64_t n = (int64_t{1} << 54) + 1;
+        constexpr int64_t n = (uint64_t{1} << 54u) + 1;
         const int64_t values[]{n - 1, n, n + 1, INT64_MIN, INT64_MAX};
         const Tensor x(values, 5, DataType::kInt64, {5}, device(d).dtype(DataType::kInt64).requireGrad(true));
         const std::array masks{x == n, x != n, x<n, x <= n, x> n, x >= n, n == x, n != x, n<x, n <= x, n> x, n >= x};
@@ -2930,7 +2930,7 @@ TEST_CASE("Device - triangular selection preserves exact Int64 values and leaves
 {
     forSelectionDevices([](Device* d)
     {
-        constexpr int64_t n = (int64_t{1} << 54) + 1;
+        constexpr int64_t n = (uint64_t{1} << 54u) + 1;
         constexpr int64_t data[]{INT64_MIN, n, INT64_MAX, -n, n + 1, -1};
         const TensorValue x(data, 6, DataType::kInt64, {2, 3}, d, DataType::kInt64);
         const auto upper = aix::triu(x, 1);
@@ -3465,7 +3465,7 @@ TEST_CASE("DeviceMetal fusion keeps Int64 predicates exact with every selected d
 {
     FusionTrace trace;
     FusionTestDevice d(&trace);
-    constexpr int64_t n = (int64_t{1} << 54) + 1;
+    constexpr int64_t n = (uint64_t{1} << 54u) + 1;
     constexpr int64_t data[]{n, n - 1, n + 1, INT64_MIN};
     const TensorValue x(data, 4, DataType::kInt64, {4}, &d, DataType::kInt64);
     const TensorValue flags({0.f, 1.f, 2.f, 255.f}, {4}, &d, DataType::kUInt8);

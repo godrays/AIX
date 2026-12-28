@@ -2221,9 +2221,9 @@ size_t DeviceMetal::selectReductionThreads(const MTL::ComputePipelineState* pso,
     }
 
     size_t threads = simdWidth;
-    while ((threads << 1) <= desired)
+    while ((threads << 1u) <= desired)
     {
-        threads <<= 1;
+        threads <<= 1u;
     }
 
     return std::min(threads, hwLimit);

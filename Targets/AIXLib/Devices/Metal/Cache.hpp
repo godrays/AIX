@@ -57,7 +57,7 @@ public:
         // Find the closest buffer in the cached buffers with a similar size.
         auto it = m_cacheMap.lower_bound(size);
 
-        while (it != m_cacheMap.end() && it->first < std::min(size << 1, size + (vm_page_size << 1)))
+        while (it != m_cacheMap.end() && it->first < std::min(size << 1u, size + (vm_page_size << 1u)))
         {
             BufferHolder* bufHolder = it->second;
             if (bufHolder->buffer)
