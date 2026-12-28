@@ -476,6 +476,7 @@ inline Tensor grad(const Tensor& output, const std::same_as<Tensor> auto& input,
 
 inline std::function<Tensor(const Tensor&)> grad(std::function<Tensor(const Tensor&)> function)
 {
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) -- The returned lambda owns the moved std::function.
     return [function = std::move(function)](const Tensor& argument)
     {
         detail::validateReverseArgument(argument, "argument", 0);

@@ -4478,6 +4478,7 @@ TEST_CASE("Autograd functional - owning unary transform and formal argument iden
 
         const auto square = grad([](const Tensor& t) { return t * t; });
         // The recorded formal must connect back to a caller that already has history.
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) -- The lambda owns its copy of square.
         f.check(grad([square](const Tensor& t) { return square(t * t); })(x), 8.);
     });
 }
