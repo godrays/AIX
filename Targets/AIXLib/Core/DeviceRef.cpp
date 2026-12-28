@@ -11,6 +11,7 @@
 #include "Core.hpp"
 // External includes
 // System includes
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
@@ -330,50 +331,32 @@ static void argmaxIndicesGeneric(const DeviceTensorParams& a, const DeviceTensor
 template <typename T, typename T2>
 static void argmaxIndicesToGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim)
 {
-    if (src.size == 0)
-        return;
-
     auto tSrc = static_cast<const T*>(src.data);
     auto tDst = static_cast<T2*>(dst.data);
-    auto dstShape = dst.shape;
-    dstShape[dim] = 1;
-    size_t maxElementCount = 1;
-    for (auto i : dstShape)
-    {
-        maxElementCount *= i;
-    }
-
-    auto tmaxTemp = new T[maxElementCount]; // Temporary helper buffer to store max values for comparison.
-    auto tInitialized = new bool[maxElementCount]{};
-
-    // Initialize the temp buffer with the lowest value of the data type, T.
-    fillMinGeneric<T>({.data = tmaxTemp, .size = maxElementCount});
-
-    auto tDstTemp = new T2[maxElementCount]; // Temporary helper buffer to store index of max elements.
+    const size_t axisSize = src.shape[dim];
+    const size_t groupCount = src.size / axisSize;
     size_t innerSize = 1;
     for (size_t i = dim + 1; i < src.shape.size(); ++i)
         innerSize *= src.shape[i];
 
-    for (size_t index = 0; index < src.size; ++index)
+    for (size_t group = 0; group < groupCount; ++group)
     {
-        auto transIndex = (index / innerSize / src.shape[dim]) * innerSize + index % innerSize;
-        if (!tInitialized[transIndex] ||
-            tSrc[physicalIndex(index, src.offset, src.shape, src.strides)] > tmaxTemp[transIndex])
+        // Walk the source by its physical stride and mark the winner in logical order.
+        const size_t first = (group / innerSize) * axisSize * innerSize + group % innerSize;
+        const size_t base = physicalIndex(first, src.offset, src.shape, src.strides);
+        size_t winner = first;
+        T max = tSrc[base];
+        for (size_t i = 1; i < axisSize; ++i)
         {
-            tInitialized[transIndex] = true;
-            tmaxTemp[transIndex] = tSrc[physicalIndex(index, src.offset, src.shape, src.strides)];
-            tDstTemp[transIndex] = index;
+            const T value = tSrc[base + i * src.strides[dim]];
+            if (value > max)
+            {
+                max = value;
+                winner = first + i * innerSize;
+            }
         }
+        tDst[physicalIndex(winner, dst)] = 1;
     }
-
-    for (size_t i = 0; i < maxElementCount; ++i)
-    {
-        tDst[tDstTemp[i]] = 1;
-    }
-
-    delete[] tmaxTemp;
-    delete[] tInitialized;
-    delete[] tDstTemp;
 }
 
 static void executeAxisArgmaxMask(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim)
@@ -1050,6 +1033,21 @@ void DeviceRef::argmaxMask(const DeviceTensorParams& a, const DeviceTensorParams
     {
         if (result.dtype != DataType::kInt32)
             throw std::invalid_argument("Argmax mask requires Int32 output.");
+
+        // A broadcast's element count can wrap to zero without an empty dimension.
+        if (a.size == 0 && std::find(a.shape.begin(), a.shape.end(), 0) != a.shape.end())
+            return;
+
+        size_t count = 1;
+        for (auto extent : a.shape)
+        {
+            if (extent != 0 && count > SIZE_MAX / sizeof(int32_t) / extent)
+                throw std::overflow_error("Argmax mask exceeds addressable storage.");
+            count *= extent;
+        }
+        if (count != a.size || count != result.size)
+            throw std::invalid_argument("Argmax mask size does not match the input shape.");
+
         const int32_t zero = 0;
         fill(&zero, DataType::kInt32, result);
         executeAxisArgmaxMask(a, result, axes[0]);

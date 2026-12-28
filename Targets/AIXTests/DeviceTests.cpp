@@ -6501,6 +6501,19 @@ TEST_CASE("DeviceRef native reduction layout and logical argmax coordinates")
         .data = &sentinel, .dtype = DataType::kInt32, .shape = {2, 0}, .size = 0, .strides = {0, 1}};
     device.argmaxMask(empty, mask, axis);
     CHECK(sentinel == 99);
+    CHECK_THROWS_AS(device.argmaxMask(src.deviceParams(), indices.deviceParams(), axis), std::invalid_argument);
+
+    // These broadcasts use one stored value, but their logical counts wrap to zero and four.
+    for (size_t rows : {SIZE_MAX / 4 + 1, SIZE_MAX / 4 + 2})
+    {
+        const auto oversized = TensorValue(1.f, {1}, &device).broadcastTo({rows, 4});
+        CHECK_THROWS_AS(oversized.argmaxIndices(0), std::overflow_error);
+    }
+
+    const auto cube = TensorValue({1.f, 4.f, 3.f, 4.f, 5.f, 2.f, 7.f, 3.f}, {2, 2, 2}, &device);
+    auto winners = TensorValue(99, {2, 2, 2}, &device, DataType::kInt32).transpose(0, 1);
+    device.argmaxMask(cube.deviceParams(), winners.deviceParams(), axis);
+    CheckVectorApproxValues(winners, TensorValue({0, 1, 1, 0, 0, 0, 1, 1}, {2, 2, 2}, &device, DataType::kInt32));
 
     auto broadcast = TensorValue({1.0f, 8.0f, 3.0f}, {3, 1}, &device).broadcastTo({3, 2});
     device.argmax(broadcast.deviceParams(), indices.deviceParams(), axis);
@@ -6548,6 +6561,9 @@ TEST_CASE("DeviceRef native reduction global axis and noaxis special value seeds
             device.argmax(src.deviceParams(), index.deviceParams(), global ? std::span<const size_t>{} : axis);
             CHECK(index.data<int32_t>()[0] == 0);
         }
+        const auto mask = src.argmaxIndices(0);
+        CHECK(mask.data<int32_t>()[0] == 1);
+        CHECK(mask.data<int32_t>()[1] == 0);
         {
             auto copied = TensorValue(99.0f, src.shape(), &device);
             device.contiguous(src.deviceParams(), copied.deviceParams());
