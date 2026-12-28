@@ -330,6 +330,9 @@ static void argmaxIndicesGeneric(const DeviceTensorParams& a, const DeviceTensor
 template <typename T, typename T2>
 static void argmaxIndicesToGeneric(const DeviceTensorParams& src, const DeviceTensorParams& dst, size_t dim)
 {
+    if (src.size == 0)
+        return;
+
     auto tSrc = static_cast<const T*>(src.data);
     auto tDst = static_cast<T2*>(dst.data);
     auto dstShape = dst.shape;

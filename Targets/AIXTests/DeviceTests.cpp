@@ -6495,6 +6495,13 @@ TEST_CASE("DeviceRef native reduction layout and logical argmax coordinates")
     device.argmax(src.deviceParams(), global.deviceParams());
     CHECK(global.data<int32_t>()[0] == 2);
 
+    int32_t sentinel = 99;
+    const DeviceTensorParams empty{.shape = {2, 0}, .size = 0, .strides = {0, 1}};
+    const DeviceTensorParams mask{
+        .data = &sentinel, .dtype = DataType::kInt32, .shape = {2, 0}, .size = 0, .strides = {0, 1}};
+    device.argmaxMask(empty, mask, axis);
+    CHECK(sentinel == 99);
+
     auto broadcast = TensorValue({1.0f, 8.0f, 3.0f}, {3, 1}, &device).broadcastTo({3, 2});
     device.argmax(broadcast.deviceParams(), indices.deviceParams(), axis);
     for (size_t i = 0; i < 3; ++i)
