@@ -3205,7 +3205,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{1,2} p{0,1}")
     {
-        auto t = t12;
+        const auto& t = t12;
         auto result = t.permute({0, 1});
         CHECK(result.shape() == Shape{1, 2});
         CheckVectorApproxValues(result, t);
@@ -3213,7 +3213,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{1,2} p{-2,-1}")
     {
-        auto t = t12;
+        const auto& t = t12;
         auto result = t.permute({-2, -1});
         CHECK(result.shape() == Shape{1, 2});
         CheckVectorApproxValues(result, t);
@@ -3221,7 +3221,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{1,2} p{-1,-2}")
     {
-        auto t = t12;
+        const auto& t = t12;
         auto result = t.permute({-1, -2});
         CHECK(result.shape() == Shape{2, 1});
         CheckVectorApproxValues(result, t);
@@ -3253,7 +3253,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2} p{0,1}")
     {
-        auto t = t32;
+        const auto& t = t32;
         auto result = t.permute({0, 1});
         CHECK(result.shape() == Shape{3, 2});
         CheckVectorApproxValues(result, tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, {3, 2}));
@@ -3261,7 +3261,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2} p{1,0}")
     {
-        auto t = t32;
+        const auto& t = t32;
         auto result = t.permute({1, 0});
         CHECK(result.shape() == Shape{2, 3});
         CheckVectorApproxValues(result, tensor({1.0, 3.0, 5.0, 2.0, 4.0, 6.0}, {2, 3}));
@@ -3269,7 +3269,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2} p{-2,-1}")
     {
-        auto t = t32;
+        const auto& t = t32;
         auto result = t.permute({-2, -1});
         CHECK(result.shape() == Shape{3, 2});
         CheckVectorApproxValues(result, tensor({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, {3, 2}));
@@ -3277,7 +3277,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2} p{-1,-2}")
     {
-        auto t = t32;
+        const auto& t = t32;
         auto result = t.permute({-1, -2});
         CHECK(result.shape() == Shape{2, 3});
         CheckVectorApproxValues(result, tensor({1.0, 3.0, 5.0, 2.0, 4.0, 6.0}, {2, 3}));
@@ -3285,7 +3285,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{0,1,2}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({0, 1, 2});
         CHECK(result.shape() == Shape{3, 2, 4});
         CheckVectorApproxValues(result, t324);
@@ -3293,7 +3293,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{0,2,1}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({0, 2, 1});
         CHECK(result.shape() == Shape{3, 4, 2});
         CheckVectorApproxValues(result, tensor({1.0,  5.0,  2.0,  6.0,  3.0,  7.0,  4.0,  8.0,  9.0,  13.0, 10.0, 14.0,
@@ -3303,7 +3303,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{1,0,2}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({1, 0, 2});
         CHECK(result.shape() == Shape{2, 3, 4});
         CheckVectorApproxValues(result, tensor({1.0, 2.0, 3.0, 4.0, 9.0,  10.0, 11.0, 12.0, 17.0, 18.0, 19.0, 20.0,
@@ -3313,7 +3313,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{1,2,0}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({1, 2, 0});
         CHECK(result.shape() == Shape{2, 4, 3});
         CheckVectorApproxValues(result, tensor({1.0, 9.0,  17.0, 2.0, 10.0, 18.0, 3.0, 11.0, 19.0, 4.0, 12.0, 20.0,
@@ -3323,7 +3323,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{2,0,1}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({2, 0, 1});
         CHECK(result.shape() == Shape{4, 3, 2});
         CheckVectorApproxValues(result, tensor({1.0, 5.0, 9.0,  13.0, 17.0, 21.0, 2.0, 6.0, 10.0, 14.0, 18.0, 22.0,
@@ -3333,7 +3333,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{2,1,0}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({2, 1, 0});
         CHECK(result.shape() == Shape{4, 2, 3});
         CheckVectorApproxValues(result, tensor({1.0, 9.0,  17.0, 5.0, 13.0, 21.0, 2.0, 10.0, 18.0, 6.0, 14.0, 22.0,
@@ -3343,7 +3343,7 @@ TEST_CASE("Tensor - permute()")
 
     SUBCASE("s{3,2,4} p{-1,-2,-3}")
     {
-        auto t = t324;
+        const auto& t = t324;
         auto result = t.permute({-1, -2, -3});
         CHECK(result.shape() == Shape{4, 2, 3});
         CheckVectorApproxValues(result, tensor({1.0, 9.0,  17.0, 5.0, 13.0, 21.0, 2.0, 10.0, 18.0, 6.0, 14.0, 22.0,

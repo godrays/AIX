@@ -3075,7 +3075,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{1,2} p{0,1}")
     {
-        auto a = t12;
+        const auto& a = t12;
         auto t = a.permute({0, 1});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{1, 2});
@@ -3084,7 +3084,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{1,2} p{-2,-1}")
     {
-        auto a = t12;
+        const auto& a = t12;
         auto t = a.permute({-2, -1});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{1, 2});
@@ -3093,7 +3093,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{1,2} p{-1,-2}")
     {
-        auto a = t12;
+        const auto& a = t12;
         auto t = a.permute({-1, -2});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{2, 1});
@@ -3132,7 +3132,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2} p{0,1}")
     {
-        auto a = t32;
+        const auto& a = t32;
         auto t = a.permute({0, 1});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{3, 2});
@@ -3141,7 +3141,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2} p{1,0}")
     {
-        auto a = t32;
+        const auto& a = t32;
         auto t = a.permute({1, 0});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{2, 3});
@@ -3150,7 +3150,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2} p{-2,-1}")
     {
-        auto a = t32;
+        const auto& a = t32;
         auto t = a.permute({-2, -1});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{3, 2});
@@ -3159,7 +3159,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2} p{-1,-2}")
     {
-        auto a = t32;
+        const auto& a = t32;
         auto t = a.permute({-1, -2});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{2, 3});
@@ -3168,7 +3168,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{0,1,2}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({0, 1, 2});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{3, 2, 4});
@@ -3180,7 +3180,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{0,2,1}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({0, 2, 1});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{3, 4, 2});
@@ -3192,7 +3192,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{1,0,2}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({1, 0, 2});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{2, 3, 4});
@@ -3204,7 +3204,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{1,2,0}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({1, 2, 0});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{2, 4, 3});
@@ -3216,7 +3216,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{2,0,1}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({2, 0, 1});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{4, 3, 2});
@@ -3228,7 +3228,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{2,1,0}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({2, 1, 0});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{4, 2, 3});
@@ -3240,7 +3240,7 @@ TEST_CASE("Auto Grad - permute()")
 
     SUBCASE("s{3,2,4} p{-1,-2,-3}")
     {
-        auto a = t324;
+        const auto& a = t324;
         auto t = a.permute({-1, -2, -3});
         t.backward(onesLike(t));
         CHECK(t.shape() == Shape{4, 2, 3});
