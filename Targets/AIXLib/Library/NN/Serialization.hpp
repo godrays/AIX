@@ -15,11 +15,25 @@
 // System includes
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
 namespace aix::nn
 {
+
+namespace detail
+{
+
+inline std::streamsize parameterBytes(uint64_t count, DataType dtype)
+{
+    const auto elementSize = Device::dataTypeSize(dtype);
+    if (count > std::numeric_limits<std::streamsize>::max() / elementSize)
+        throw std::overflow_error("Parameter byte count exceeds the stream size limit.");
+    return static_cast<std::streamsize>(count * elementSize);
+}
+
+} // namespace detail
 
 inline void save(const nn::Module& module, const std::string& filename)
 {
@@ -35,8 +49,7 @@ inline void save(const nn::Module& module, const std::string& filename)
         const auto& value = param.value();
         uint64_t size = value.size();
         ofs.write(reinterpret_cast<const char*>(&size), sizeof(size)); // Save parameter size
-        size_t paramDTypeSize = Device::dataTypeSize(param.dataType());
-        ofs.write(reinterpret_cast<const char*>(value.data()), size * paramDTypeSize); // Save parameter data
+        ofs.write(reinterpret_cast<const char*>(value.data()), detail::parameterBytes(size, param.dataType()));
     }
 
     ofs.close();
@@ -59,8 +72,7 @@ inline void load(nn::Module& module, const std::string& filename)
         {
             throw std::runtime_error("Invalid parameter size found when loading the model.");
         }
-        size_t paramDTypeSize = Device::dataTypeSize(param.dataType());
-        ifs.read(reinterpret_cast<char*>(param.value().data()), size * paramDTypeSize); // Read the parameter data
+        ifs.read(reinterpret_cast<char*>(param.value().data()), detail::parameterBytes(size, param.dataType()));
     }
 
     ifs.close();

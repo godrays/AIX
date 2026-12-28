@@ -283,7 +283,7 @@ void saveBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& conf
 
 void compareBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& configs)
 {
-    size_t maxNameLength = longestBenchmarkLength(configs);
+    const auto maxNameLength = static_cast<int>(longestBenchmarkLength(configs));
     constexpr int timeWidth = 14;
     constexpr int changeWidth = 14;
 

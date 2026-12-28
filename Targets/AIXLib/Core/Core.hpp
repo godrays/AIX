@@ -25,6 +25,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <numbers>
@@ -743,7 +744,7 @@ public:
 
         // Calculate new strides for broadcasting.
         std::vector<size_t> newStrides(newShape.size(), 0);
-        for (int i = m_shape.size() - 1, j = newShape.size() - 1; j >= 0; --i, --j)
+        for (auto i = std::ssize(m_shape) - 1, j = std::ssize(newShape) - 1; j >= 0; --i, --j)
         {
             if (i < 0)
             {
@@ -1827,7 +1828,7 @@ private:
     {
         Stride strides(shape.size());
         size_t stride = 1;
-        for (int64_t i = strides.size() - 1; i >= 0; --i)
+        for (auto i = std::ssize(strides) - 1; i >= 0; --i)
         {
             strides[i] = stride;
             stride *= shape[i];
@@ -1867,7 +1868,7 @@ private:
         return {lhs.shape(), lhs.device(), promotedDType};
     }
 
-    static bool checkMinMaxValueOverflow(float minValue, float maxValue, const aix::TensorValue& tensor)
+    static bool checkMinMaxValueOverflow(size_t minValue, size_t maxValue, const aix::TensorValue& tensor)
     {
         assert(tensor.dataType() == aix::DataType::kInt32); // Currently supports only int32 data type.
         assert(tensor.shape().size() <= 1);                 // Index tensors are scalars or vectors.
@@ -1877,9 +1878,7 @@ private:
         {
             // Check logical elements, including offset and zero-stride broadcast views.
             const auto value = tensor.data<int32_t>()[tensor.storageOffset() + i * stride];
-            if (value < minValue)
-                return false;
-            if (value > maxValue)
+            if (std::cmp_less(value, minValue) || std::cmp_greater(value, maxValue))
                 return false;
         }
         return true;

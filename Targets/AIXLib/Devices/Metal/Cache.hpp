@@ -97,7 +97,7 @@ public:
     void reduceSize(size_t bytesToFree)
     {
         std::lock_guard<std::mutex> lock(m_syncObj);
-        if (bytesToFree < static_cast<size_t>(m_cacheSize * 0.9f))
+        if (bytesToFree < static_cast<size_t>(static_cast<float>(m_cacheSize) * 0.9f))
         {
             size_t totalBytesFreed = 0;
             while (m_bhTail && (totalBytesFreed < bytesToFree))

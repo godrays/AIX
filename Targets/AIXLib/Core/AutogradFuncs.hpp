@@ -179,7 +179,7 @@ inline TensorList broadcast(const GradInputs& g)
     for (size_t i = 0; i < d.shape().size(); ++i)
     {
         if (i < leading || inputShape[i - leading] != d.shape()[i])
-            axes.push_back(i);
+            axes.push_back(static_cast<ssize_t>(i));
     }
     return {d.sum(axes, true).reshape(inputShape)};
 }
@@ -211,7 +211,7 @@ inline TensorList permute(const GradInputs& g, const SIndex& dims)
     SIndex inverse(dims.size());
     for (size_t i = 0; i < dims.size(); ++i)
     {
-        inverse[dims[i]] = i;
+        inverse[dims[i]] = static_cast<ssize_t>(i);
     }
     return {g.gradOutputs[0].permute(inverse)};
 }

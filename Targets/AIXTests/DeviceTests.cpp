@@ -1196,7 +1196,7 @@ bool testIndexSelect(Device* testDevice)
 
         auto shape = createRandomShape(1, 6);
         const auto dim = randomInt(0, std::ssize(shape) - 1);
-        auto shapeDimSize = shape[dim];
+        const auto shapeDimSize = static_cast<float>(shape[dim]);
         const auto indicesCount = randomInt(1, 10);
         auto indices = (((1.0 + aix::randn({static_cast<size_t>(indicesCount)})) * shapeDimSize / 2.0)
                             .to(aix::DataType::kInt32));
@@ -1236,7 +1236,7 @@ bool testIndexAdd(Device* testDevice)
 
         auto shape = createRandomShape(1, 6);
         const auto dim = randomInt(0, std::ssize(shape) - 1);
-        auto shapeDimSize = shape[dim];
+        const auto shapeDimSize = static_cast<float>(shape[dim]);
         const auto indicesCount = randomInt(1, 10);
         auto indices = (((1.0 + aix::randn({static_cast<size_t>(indicesCount)})) * shapeDimSize / 2.0)
                             .to(aix::DataType::kInt32));
@@ -1402,8 +1402,9 @@ static double matmulFloat32ErrorBound(size_t count, double sumAbs)
     // gamma_K * sum(abs(a_k * b_k)) bounds full-precision Float32 dot products,
     // including separately rounded products/additions or fused multiply-adds.
     // Products of Float32 inputs are exact in FP64; account for reference summation too.
-    const double nu32 = count * (std::numeric_limits<float>::epsilon() / 2.0);
-    const double nu64 = count * (std::numeric_limits<double>::epsilon() / 2.0);
+    const auto k = static_cast<double>(count);
+    const double nu32 = k * (std::numeric_limits<float>::epsilon() / 2.0);
+    const double nu64 = k * (std::numeric_limits<double>::epsilon() / 2.0);
     const double gamma32 = nu32 / (1.0 - nu32);
     const double gamma64 = nu64 / (1.0 - nu64);
     return (gamma32 + gamma64) * sumAbs / (1.0 - gamma64);
@@ -1941,7 +1942,7 @@ void testReduceTo(Device* testDevice, uint32_t seed)
                 dim = 1;
         }
         // Removing leading axes also produces a valid reduction, never a skipped trial.
-        const size_t leading = generator() % shape.size();
+        const auto leading = static_cast<Shape::difference_type>(generator() % shape.size());
         shape.erase(shape.begin(), shape.begin() + leading);
 
         const size_t size = std::accumulate(newShape.begin(), newShape.end(), size_t{1}, std::multiplies<>());
@@ -2093,7 +2094,7 @@ TEST_CASE("DeviceMetal single-row matmul preserves short reduction accuracy")
             std::vector<float> b(k * n);
             for (size_t i = 0; i < k; ++i)
             {
-                std::fill_n(b.begin() + i * n, n, column[i % column.size()]);
+                std::fill_n(b.data() + i * n, n, column[i % column.size()]);
             }
             TensorValue refA(input.data(), input.size(), DataType::kFloat32, {1, k}, &refDevice);
             TensorValue refB(b.data(), b.size(), DataType::kFloat32, {k, n}, &refDevice);
@@ -2197,7 +2198,7 @@ TEST_CASE("DeviceMetal single-row matmul projection and attention dispatch bound
             // Offset unit-stride vectors exercise the fast paths; stepped vectors
             // and doubly strided matrices must remain on the general M1 kernel.
             const bool transposed = layout == 1;
-            const size_t step = layout == 2 ? 2 : 1;
+            const ssize_t step = layout == 2 ? 2 : 1;
             const size_t rows = transposed ? n : k;
             const size_t columns = (transposed ? k : (layout == 3 ? 2 * n : n)) + 3;
             CAPTURE(k);
@@ -2289,7 +2290,7 @@ TEST_CASE("DeviceMetal queued matmul dependencies survive batch boundaries and t
         if (i % 17 == 0)
         {
             saved.push_back(value.matmul(weights));
-            expected.push_back(1.0f + (i + 1) * 0.25f);
+            expected.push_back(1.0f + static_cast<float>(i + 1) * 0.25f);
         }
     }
     device->synchronize();
@@ -2913,7 +2914,7 @@ TEST_CASE("Device - triangular operations preserve all dtypes, special values an
                     CHECK(out.device() == d);
                     CHECK(out.storage() != base.storage());
                     d->synchronize();
-                    for (size_t i = 0; i < out.size(); ++i)
+                    for (ssize_t i = 0; i < std::ssize(out); ++i)
                     {
                         const ssize_t column = i % 3, row = i / 3 % 2;
                         const bool keep = upper ? column - row >= k : column - row <= k;
@@ -5986,7 +5987,7 @@ TEST_CASE("DeviceMetal native reduction partial tails honor source offsets and s
     if (!device)
         return;
     constexpr size_t count = 2051;
-    for (size_t step : {size_t{1}, size_t{2}})
+    for (ssize_t step : {1, 2})
     {
         CAPTURE(step);
         std::vector<int32_t> values(count * step + 2, 99);

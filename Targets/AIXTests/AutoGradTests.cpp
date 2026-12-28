@@ -3521,7 +3521,7 @@ TEST_CASE("Auto Grad - custom operation composes, retains and accumulates nonuni
     CHECK_THROWS_AS(z.backward(), std::invalid_argument);
     CHECK_THROWS_AS(z.backward(ones({1, 3})), std::invalid_argument);
     refZ.backward(seed);
-    for (int pass = 1; pass <= 2; ++pass)
+    for (float pass : {1.f, 2.f})
     {
         z.backward(seed);
         CheckVectorApproxValues(y.grad(), refY.grad() * pass);

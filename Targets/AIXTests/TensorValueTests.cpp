@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <sstream>
 
@@ -749,7 +750,7 @@ TEST_CASE("TensorValue - multi-axis sum empty inputs")
                         }
                         if (!keepDim)
                         {
-                            for (size_t i = expectedShape.size(); i-- > 0;)
+                            for (auto i = std::ssize(expectedShape); i-- > 0;)
                             {
                                 if (std::find(normalized.begin(), normalized.end(), i) != normalized.end())
                                     expectedShape.erase(expectedShape.begin() + i);
@@ -1350,25 +1351,22 @@ TEST_CASE("TensorValue - empty Ref reduction integration returns initialized res
                 CHECK_THROWS_AS(input.max(), std::invalid_argument);
                 CHECK_THROWS_AS(input.argmax(), std::invalid_argument);
 
-                for (size_t axis = 0; axis < input.shape().size(); ++axis)
+                const auto rank = std::ssize(input.shape());
+                for (ssize_t axis = 0; axis < rank; ++axis)
                 {
                     CAPTURE(axis);
                     auto resultShape = input.shape();
                     resultShape[axis] = 1;
-                    CHECK_THROWS_AS(input.argmax(static_cast<ssize_t>(axis)), std::invalid_argument);
+                    CHECK_THROWS_AS(input.argmax(axis), std::invalid_argument);
                     for (bool keepDim : {false, true})
                     {
                         if (input.shape()[axis] == 0)
                         {
-                            CHECK_THROWS_AS(input.max(static_cast<ssize_t>(axis), keepDim), std::invalid_argument);
-                            CHECK_THROWS_AS(input.max(static_cast<ssize_t>(axis) -
-                                                          static_cast<ssize_t>(input.shape().size()),
-                                                      keepDim),
-                                            std::invalid_argument);
+                            CHECK_THROWS_AS(input.max(axis, keepDim), std::invalid_argument);
+                            CHECK_THROWS_AS(input.max(axis - rank, keepDim), std::invalid_argument);
                             continue;
                         }
-                        auto max = input.max(static_cast<ssize_t>(axis) - static_cast<ssize_t>(input.shape().size()),
-                                             keepDim);
+                        auto max = input.max(axis - rank, keepDim);
                         auto expectedShape = resultShape;
                         if (!keepDim)
                             expectedShape.erase(expectedShape.begin() + axis);
@@ -1410,13 +1408,13 @@ TEST_CASE("TensorValue - Metal empty reduction integration stays safe")
         for (const auto& shape : {Shape{0}, Shape{2, 0}, Shape{0, 3}, Shape{2, 0, 3}, Shape{0, 0}})
         {
             auto base = TensorValue(shape, device.get(), dtype);
-            auto input = shape.size() == 1 ? base.contiguous() : base.transpose(0, shape.size() - 1);
+            auto input = shape.size() == 1 ? base.contiguous() : base.transpose(0, std::ssize(shape) - 1);
             auto sum = input.sum().to(DataType::kFloat32);
             CHECK_THROWS_AS(input.max(), std::invalid_argument);
             CHECK_THROWS_AS(input.argmax(), std::invalid_argument);
             device->synchronize();
             CHECK(sum.item<float>() == 0);
-            for (size_t axis = 0; axis < shape.size(); ++axis)
+            for (ssize_t axis = 0; axis < std::ssize(shape); ++axis)
             {
                 CHECK_THROWS_AS(input.argmax(axis), std::invalid_argument);
                 if (input.shape()[axis] == 0)

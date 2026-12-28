@@ -15,6 +15,7 @@
 // System includes
 #include <concepts>
 #include <functional>
+#include <iterator>
 #include <sstream>
 
 using namespace aix;
@@ -762,7 +763,7 @@ TEST_CASE("Tensor - max rejects only zero-length reduced axes")
         {
             auto input = Tensor(shape, {.m_device = device.get()});
             CHECK_THROWS_AS(input.max(), std::invalid_argument);
-            for (size_t axis = 0; axis < shape.size(); ++axis)
+            for (ssize_t axis = 0; axis < std::ssize(shape); ++axis)
             {
                 for (bool keepDim : {false, true})
                 {

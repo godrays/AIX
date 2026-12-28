@@ -21,6 +21,7 @@
 // System includes
 #include <algorithm>
 #include <functional>
+#include <span>
 #include <utility>
 
 namespace aix::metal
@@ -1303,7 +1304,7 @@ void DeviceMetal::sliceSet(const DeviceTensorParams& src, const DeviceTensorPara
     // describe one contiguous interval. The packed copy must have no tail.
     if (step == 1 && src.isContiguous && dst.isContiguous && src.dtype == dst.dtype &&
         src.size % TOTAL_COMPONENT_COUNT == 0 &&
-        std::all_of(dst.shape.begin(), dst.shape.begin() + dim, [](size_t n) { return n == 1; }))
+        std::ranges::all_of(std::span(dst.shape).first(dim), [](size_t n) { return n == 1; }))
     {
         const auto dstOffset = dst.offset + start * dst.strides[dim];
         if (src.offset % TOTAL_COMPONENT_COUNT == 0 && dstOffset % TOTAL_COMPONENT_COUNT == 0)
