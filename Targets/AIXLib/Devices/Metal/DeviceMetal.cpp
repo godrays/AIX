@@ -2042,7 +2042,10 @@ void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
                 bindElementwiseLayout(*m_compEncoder, p, count + i);
             }
             if (op.type == aix::fuse::OpType::Compare)
-                m_compEncoder->setBytes(&op.comparison, sizeof(op.comparison), 2 * count);
+            {
+                const auto comparison = static_cast<uint32_t>(op.comparison);
+                m_compEncoder->setBytes(&comparison, sizeof(comparison), 2 * count);
+            }
             else if (op.type == aix::fuse::OpType::Iota)
                 m_compEncoder->setBytes(&op.start, sizeof(op.start), 2 * count);
             const auto w = std::min(op.output.size, pso->maxTotalThreadsPerThreadgroup());

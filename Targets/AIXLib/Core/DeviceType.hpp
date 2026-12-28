@@ -9,10 +9,15 @@
 
 #pragma once
 
+// Project includes
+// External includes
+// System includes
+#include <cstdint>
+
 namespace aix
 {
 
-enum class DeviceType
+enum class DeviceType : std::uint8_t
 {
     kRef,
     kGPU_METAL,

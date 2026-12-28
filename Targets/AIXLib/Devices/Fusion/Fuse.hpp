@@ -30,7 +30,7 @@
 namespace aix::fuse
 {
 
-enum class OpType
+enum class OpType : std::uint8_t
 {
     Add,
     Sub,

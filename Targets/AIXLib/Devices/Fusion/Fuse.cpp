@@ -224,7 +224,7 @@ struct PlannedSubgraph
     std::vector<size_t> deferredFillIndices;
 };
 
-enum class ScalarKind
+enum class ScalarKind : std::uint8_t
 {
     kFloat,
     kSigned,

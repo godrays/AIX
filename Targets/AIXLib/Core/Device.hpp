@@ -26,17 +26,17 @@ typedef SSIZE_T ssize_t;
 namespace aix
 {
 
-enum class DataType : size_t;
+enum class DataType : std::uint8_t;
 struct DeviceTensorParams;
 
-enum class ReduceOp
+enum class ReduceOp : std::uint8_t
 {
     kSum,
     kMax
 };
 
 // Values are also passed to the Metal comparison kernel.
-enum class CompareOp : uint32_t
+enum class CompareOp : std::uint8_t
 {
     kEqual,
     kNotEqual,

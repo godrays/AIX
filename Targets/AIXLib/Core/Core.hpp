@@ -49,7 +49,7 @@ namespace aix
 {
 
 // clang-format off
-enum class DataType : size_t
+enum class DataType : std::uint8_t
 {
     kFloat64  = 0,
     kFloat32  = 1,
