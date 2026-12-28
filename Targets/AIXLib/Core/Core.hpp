@@ -323,19 +323,19 @@ public:
         }
     }
 
-    inline Device* device()
+    Device* device()
     {
         return m_device;
     }
-    inline void* data()
+    void* data()
     {
         return m_data;
     }
-    inline const void* data() const
+    const void* data() const
     {
         return m_data;
     }
-    inline size_t size() const
+    size_t size() const
     {
         return m_size;
     }
@@ -574,11 +574,11 @@ public:
     }
 
     // Get storage of the tensor.
-    inline const std::shared_ptr<TensorStorage>& storage() const
+    const std::shared_ptr<TensorStorage>& storage() const
     {
         return m_storage;
     };
-    inline size_t storageOffset() const
+    size_t storageOffset() const
     {
         return m_offset;
     };
@@ -635,11 +635,11 @@ public:
         return {materialized.data(),    materialized.size(), materialized.dataType(), materialized.shape(), device,
                 materialized.dataType()};
     }
-    inline TensorValue to(std::unique_ptr<Device>& device) const
+    TensorValue to(std::unique_ptr<Device>& device) const
     {
         return to(device.get());
     }
-    inline TensorValue to(std::shared_ptr<Device>& device) const
+    TensorValue to(std::shared_ptr<Device>& device) const
     {
         return to(device.get());
     }
@@ -1618,7 +1618,7 @@ public:
     inline friend std::ostream& operator<<(std::ostream& os, const TensorValue& tensor);
 
 private:
-    template <typename T> inline TensorValue arithmeticOpFunc(const T& func, const TensorValue& other) const
+    template <typename T> TensorValue arithmeticOpFunc(const T& func, const TensorValue& other) const
     {
         if (shape() != other.shape() || dataType() != other.dataType())
         {
@@ -1633,7 +1633,7 @@ private:
         return result;
     }
 
-    template <typename T> inline TensorValue& arithmeticInPlaceOpFunc(const T& func, const TensorValue& other)
+    template <typename T> TensorValue& arithmeticInPlaceOpFunc(const T& func, const TensorValue& other)
     {
         if (shape() != other.shape() && !checkBroadcastTo(other.shape(), shape()))
         {
@@ -1654,7 +1654,7 @@ private:
         return *this;
     }
 
-    template <typename T> inline TensorValue tensorMathFunc(const T& func) const
+    template <typename T> TensorValue tensorMathFunc(const T& func) const
     {
         auto promotedDType = promoteDataTypeToFloat(m_dType);
         if (dataType() != promotedDType)
@@ -2139,27 +2139,27 @@ inline TensorNode& canonicalProducer(TensorNode& node)
 
 struct TensorOptions
 {
-    inline TensorOptions requireGrad(bool state)
+    TensorOptions requireGrad(bool state)
     {
         m_requireGrad = state;
         return *this;
     }
-    inline TensorOptions dtype(DataType dataType)
+    TensorOptions dtype(DataType dataType)
     {
         m_dtype = dataType;
         return *this;
     }
-    inline TensorOptions device(Device* device)
+    TensorOptions device(Device* device)
     {
         m_device = device;
         return *this;
     }
-    inline TensorOptions device(std::unique_ptr<aix::Device>& device)
+    TensorOptions device(std::unique_ptr<aix::Device>& device)
     {
         m_device = device.get();
         return *this;
     }
-    inline TensorOptions device(std::shared_ptr<aix::Device>& device)
+    TensorOptions device(std::shared_ptr<aix::Device>& device)
     {
         m_device = device.get();
         return *this;
@@ -2232,71 +2232,71 @@ public:
     void backward(const Tensor& grad);
 
     // Getters and setters for the tensor's value.
-    inline bool isDefined() const
+    bool isDefined() const
     {
         return m_data && m_data->m_value.storage();
     }
-    inline const TensorValue& value() const
+    const TensorValue& value() const
     {
         return m_data->m_value;
     }
-    inline TensorValue& value()
+    TensorValue& value()
     {
         return m_data->m_value;
     }
-    inline const Shape& shape() const
+    const Shape& shape() const
     {
         return m_data->m_value.shape();
     }
-    inline DataType dataType() const
+    DataType dataType() const
     {
         return m_data->m_value.dataType();
     }
 
     // Gradient-related methods.
-    inline const TensorValue& grad() const
+    const TensorValue& grad() const
     {
         validateRetainGradientState();
         return m_data->grad();
     }
 
-    inline TensorValue& grad()
+    TensorValue& grad()
     {
         validateRetainGradientState();
         return m_data->grad();
     }
 
-    inline void zeroGrad()
+    void zeroGrad()
     {
         if (m_data->grad().size() != 0)
             m_data->grad().fill(0);
     }
-    inline bool isRequireGrad() const
+    bool isRequireGrad() const
     {
         return m_data->m_requireGrad;
     }
-    inline void retainGrad() const
+    void retainGrad() const
     {
         m_data->m_retainGrad = true;
         if (m_data->grad().size() != 0)
             m_data->grad().fill(0);
     }
-    inline const Tensor& requireGrad(bool state) const
+    const Tensor& requireGrad(bool state) const
     {
         m_data->m_requireGrad = state;
         return *this;
     }
 
-    inline Device* device() const
+    Device* device() const
     {
         return m_data->device();
     }
 
-    inline void name(const std::string& name) const
+    void name(const std::string& name) const
     {
         m_data->m_name = name;
     }
-    inline const std::string& name() const
+    const std::string& name() const
     {
         return m_data->m_name;
     }
@@ -2321,15 +2321,15 @@ public:
     }
 
     // Set operation device for the tensor.
-    inline Tensor to(std::unique_ptr<Device>& device) const
+    Tensor to(std::unique_ptr<Device>& device) const
     {
         return to(*device);
     }
-    inline Tensor to(std::shared_ptr<Device>& device) const
+    Tensor to(std::shared_ptr<Device>& device) const
     {
         return to(*device);
     }
-    inline Tensor to(Device* device) const
+    Tensor to(Device* device) const
     {
         return to(*device);
     }
@@ -2937,12 +2937,12 @@ protected:
         return makeResultImpl(std::move(value), anyInputRequiresGrad, anyInputIsNonLeaf);
     }
 
-    inline Shape broadcastShape(const Shape& otherShape) const
+    Shape broadcastShape(const Shape& otherShape) const
     {
         return shape() == otherShape ? shape() : TensorValue::broadcastShapes(shape(), otherShape);
     }
 
-    inline void validateRetainGradientState() const
+    void validateRetainGradientState() const
     {
         if ((!m_data->m_isLeaf && !m_data->m_retainGrad) || (m_data->m_isLeaf && !m_data->needsGradient()))
         {
@@ -2952,7 +2952,7 @@ protected:
         }
     }
 
-    inline void validateImplicitBackwardSeed() const
+    void validateImplicitBackwardSeed() const
     {
         if (value().size() != 1)
         {
@@ -2961,7 +2961,7 @@ protected:
         }
     }
 
-    inline void validateBackwardHistory() const
+    void validateBackwardHistory() const
     {
         if (detail::canonicalProducer(*m_data).m_gradOp == detail::GradOp::kSuppressed)
         {
@@ -2969,7 +2969,7 @@ protected:
         }
     }
 
-    inline void validateExplicitBackwardSeed(const Tensor& grad) const
+    void validateExplicitBackwardSeed(const Tensor& grad) const
     {
         if (!grad.m_data)
         {

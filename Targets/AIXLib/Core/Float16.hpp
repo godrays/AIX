@@ -31,19 +31,19 @@ public:
     float16_t() = default;
 
     // Constructor to convert a value to float16.
-    inline float16_t(float value)
+    float16_t(float value)
     {
         m_data = f32Tof16(value);
     }
 
     // Convert the value to float32.
-    inline float toFloat32() const
+    float toFloat32() const
     {
         return f16Tof32(m_data);
     }
 
     // Get the raw 16-bit data.
-    inline const uint16_t& raw() const
+    const uint16_t& raw() const
     {
         return m_data;
     }

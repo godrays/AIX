@@ -185,7 +185,7 @@ protected:
         return (size + alignment - 1) & ~(alignment - 1); // Padding for alignment.
     }
 
-    inline bool isDeviceBuffer(const void* bufPtr)
+    bool isDeviceBuffer(const void* bufPtr)
     {
         return m_allocMap.find(bufPtr) != m_allocMap.end();
     }

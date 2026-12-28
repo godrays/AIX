@@ -52,7 +52,7 @@ public:
         }
     }
 
-    inline void setDataType(DataType dtype)
+    void setDataType(DataType dtype)
     {
         if (dtype != DataType::kFloat64 && dtype != DataType::kFloat32 && dtype != DataType::kFloat16 &&
             dtype != DataType::kBFloat16)
