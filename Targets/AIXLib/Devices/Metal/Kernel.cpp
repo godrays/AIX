@@ -77,7 +77,7 @@ MTL::ComputePipelineState* DeviceMetal::customPipeline(const Kernel& kernel)
     }
 
     NS::Error* error = nullptr;
-    auto failure = [&]()
+    auto failure = [&]
     {
         return std::runtime_error("Metal kernel '" + entryPoint +
                                   "': " + (error ? error->localizedDescription()->utf8String() : "compilation failed"));

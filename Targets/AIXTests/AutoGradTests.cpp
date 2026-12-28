@@ -3952,7 +3952,7 @@ TEST_CASE("Auto Grad - NoGradGuard - thread isolation")
     std::promise<bool> threadBObservation;
     std::future<bool> threadBObservationResult = threadBObservation.get_future();
 
-    std::thread threadA([&]()
+    std::thread threadA([&]
     {
         aix::NoGradGuard guard;
         threadAObservation.set_value(aix::isGradEnabled());
@@ -3960,7 +3960,7 @@ TEST_CASE("Auto Grad - NoGradGuard - thread isolation")
         allowThreadAExitSignal.wait();
     });
 
-    std::thread threadB([&]()
+    std::thread threadB([&]
     {
         threadAEnteredGuardSignal.wait();
         threadBObservation.set_value(aix::isGradEnabled());

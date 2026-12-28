@@ -517,7 +517,7 @@ bool testSqrt(Device* testDevice, size_t n)
 
         aix::DeviceRef refDevice; // Reference device.
 
-        auto array1 = [&]()
+        auto array1 = [&]
         {
             if (isIntegralDataType(dtype))
             {
@@ -1279,7 +1279,7 @@ bool testPow(Device* testDevice, size_t n)
 
         aix::DeviceRef refDevice; // Reference device.
 
-        auto array1 = [&]()
+        auto array1 = [&]
         {
             if (isIntegralDataType(dtype))
             {
@@ -1288,7 +1288,7 @@ bool testPow(Device* testDevice, size_t n)
             }
             return (2 + 1 * aix::randn({1, n})).to(dtype).value();
         }();
-        auto exp = [&]()
+        auto exp = [&]
         {
             if (isIntegralDataType(dtype))
             {
@@ -2147,7 +2147,7 @@ TEST_CASE("DeviceMetal single-row matmul float32 layout and reduction boundaries
                 TensorValue input(a.data(), a.size(), DataType::kFloat32, {1, a.size()}, target);
                 TensorValue weights(b.data(), b.size(), DataType::kFloat32, {rows, columns}, target);
                 auto inputView = layout < 2 ? input.slice(1, 0, k) : input.slice(1, 1, 2 * k + 1, 2);
-                auto weightView = [&]()
+                auto weightView = [&]
                 {
                     if (layout == 1)
                         return weights.transpose(0, 1);
@@ -3161,7 +3161,7 @@ TEST_CASE("DeviceMetal small buffers reuse allocator-sized cache entries after c
         if (!device)
             return;
         void* retired = nullptr;
-        auto result = [&]()
+        auto result = [&]
         {
             TensorValue input(4.0f, {size}, device.get());
             retired = input.data();

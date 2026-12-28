@@ -662,7 +662,7 @@ void DeviceMetal::executeGlobalArgmax(const DeviceTensorParams& a, const DeviceT
     MTL::Buffer* bufAlternateValues = nullptr;
     MTL::Buffer* bufAlternateIndices = nullptr;
 
-    auto encodeArgmaxInit = [&]()
+    auto encodeArgmaxInit = [&]
     {
         size_t useLayout = (a.isContiguous && a.offset == 0) ? 0 : 1;
         m_compEncoder->setComputePipelineState(argmaxInitPSO);

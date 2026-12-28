@@ -2054,7 +2054,7 @@ TEST_CASE("TensorValue - index validation accepts logical views")
         CAPTURE(layout);
         IndexValidationDevice device;
         auto values = TensorValue({10.0f, 20.0f, 30.0f}, {3}, &device);
-        auto indices = [&]()
+        auto indices = [&]
         {
             if (layout == 0) // Strided vector.
                 return TensorValue({1, 9, 0, 7}, {4}, &device, DataType::kInt32).slice(0, 0, 4, 2);
@@ -2090,7 +2090,7 @@ TEST_CASE("TensorValue - Metal index validation accepts offset views")
     {
         CAPTURE(step);
         auto values = TensorValue({10.0f, 20.0f, 30.0f}, {3}, device.get());
-        auto indices = [&]()
+        auto indices = [&]
         {
             if (step == 1)
                 return TensorValue({9, 1, 0}, {3}, device.get(), DataType::kInt32).slice(0, 1, 3);
@@ -2135,7 +2135,7 @@ TEST_CASE("TensorValue - contiguous normalizes views across devices")
             for (size_t layout = 0; layout < std::size(cases); ++layout)
             {
                 CAPTURE(layout);
-                auto view = [&]()
+                auto view = [&]
                 {
                     if (layout == 0)
                         return base.reshape({3, 4});
