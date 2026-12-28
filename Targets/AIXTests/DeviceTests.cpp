@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <locale>
 #include <random>
@@ -159,6 +160,16 @@ bool verifyResults(const aix::TensorValue& tv1, const aix::TensorValue& tv2, flo
     }
 
     return true;
+}
+
+static ssize_t randomInt(ssize_t min, ssize_t max)
+{
+    return std::uniform_int_distribution<ssize_t>{min, max}(randGen);
+}
+
+static bool randomBool()
+{
+    return std::bernoulli_distribution{}(randGen);
 }
 
 aix::Shape createRandomShape(ssize_t min, ssize_t max)
@@ -813,8 +824,8 @@ bool testArgmaxWithDim(Device* testDevice)
             continue;
 
         auto shape = createRandomShape(1, 6); // max element size 6^6 = 46,656
-        ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
-        bool keepdim = static_cast<bool>(std::rand() % 2);
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
+        const bool keepdim = randomBool();
 
         auto array = (1 + aix::randn(shape)).to(dtype);
         auto refResult = array.argmax(dim, keepdim).value();
@@ -847,7 +858,7 @@ bool testArgmaxIndicesWithDim(Device* testDevice)
             continue;
 
         auto shape = createRandomShape(1, 6); // max element size 6^6 = 46,656
-        ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
 
         auto array = (1 + aix::randn(shape)).to(dtype);
         auto refResult = array.value().argmaxIndices(dim);
@@ -978,8 +989,8 @@ bool testMaxWithDim(Device* testDevice)
         aix::DeviceRef refDevice; // Reference device.
 
         auto shape = createRandomShape(1, 6); // max element size 6^6 = 46,656
-        ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
-        bool keepdim = static_cast<bool>(std::rand() % 2);
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
+        const bool keepdim = randomBool();
 
         auto array = (1 + aix::randn(shape)).to(dtype);
         auto refResult = array.max(dim, keepdim).value();
@@ -1015,10 +1026,11 @@ bool testSlice(Device* testDevice)
 
         // TODO: Create a better test config.
         auto shape = createRandomShape(2, 6);
-        ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
-        ssize_t start = std::rand() % static_cast<ssize_t>(shape.size() - 1);
-        ssize_t end = start + (std::rand() % static_cast<ssize_t>(shape.size() - start));
-        ssize_t step = 1 + (std::rand() % static_cast<ssize_t>(shape.size()));
+        const auto rank = std::ssize(shape);
+        const auto dim = randomInt(0, rank - 1);
+        const auto start = randomInt(0, rank - 2);
+        const auto end = randomInt(start, rank - 1);
+        const auto step = randomInt(1, rank);
 
         try
         {
@@ -1061,10 +1073,11 @@ bool testSliceSet(Device* testDevice)
 
         // TODO: Create a better test config.
         auto shape = createRandomShape(2, 6);
-        ssize_t dim = std::rand() % static_cast<ssize_t>(shape.size());
-        ssize_t start = std::rand() % static_cast<ssize_t>(shape.size() - 1);
-        ssize_t end = start + (std::rand() % static_cast<ssize_t>(shape.size() - start));
-        ssize_t step = 1 + (std::rand() % static_cast<ssize_t>(shape.size()));
+        const auto rank = std::ssize(shape);
+        const auto dim = randomInt(0, rank - 1);
+        const auto start = randomInt(0, rank - 2);
+        const auto end = randomInt(start, rank - 1);
+        const auto step = randomInt(1, rank);
 
         Shape newShape = shape;
         newShape[dim] = (end - start + step - 1) / step; // This computes the size along the slicing dimension.
@@ -1110,7 +1123,8 @@ bool testTril(Device* testDevice)
         aix::DeviceRef refDevice; // Reference device.
 
         auto shape = createRandomShape(2, 6);
-        ssize_t diagonal = (std::rand() % static_cast<ssize_t>(shape.size() * 2)) - static_cast<ssize_t>(shape.size());
+        const auto rank = std::ssize(shape);
+        const auto diagonal = randomInt(-rank, rank - 1);
 
         auto array = (1 + aix::randn(shape)).to(dtype);
         auto refResult = aix::tril(array.value(), diagonal);
@@ -1145,7 +1159,8 @@ bool testTriu(Device* testDevice)
         aix::DeviceRef refDevice; // Reference device.
 
         auto shape = createRandomShape(2, 6);
-        ssize_t diagonal = (std::rand() % static_cast<ssize_t>(shape.size() * 2)) - static_cast<ssize_t>(shape.size());
+        const auto rank = std::ssize(shape);
+        const auto diagonal = randomInt(-rank, rank - 1);
 
         auto array = (1 + aix::randn(shape)).to(dtype);
         auto refResult = aix::triu(array.value(), diagonal);
@@ -1180,9 +1195,9 @@ bool testIndexSelect(Device* testDevice)
         aix::DeviceRef refDevice; // Reference device.
 
         auto shape = createRandomShape(1, 6);
-        auto dim = std::rand() % static_cast<ssize_t>(shape.size());
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
         auto shapeDimSize = shape[dim];
-        auto indicesCount = 1 + std::rand() % 10;
+        const auto indicesCount = randomInt(1, 10);
         auto indices = (((1.0 + aix::randn({static_cast<size_t>(indicesCount)})) * shapeDimSize / 2.0)
                             .to(aix::DataType::kInt32));
 
@@ -1220,9 +1235,9 @@ bool testIndexAdd(Device* testDevice)
         aix::DeviceRef refDevice; // Reference device.
 
         auto shape = createRandomShape(1, 6);
-        auto dim = std::rand() % static_cast<ssize_t>(shape.size());
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
         auto shapeDimSize = shape[dim];
-        auto indicesCount = 1 + std::rand() % 10;
+        const auto indicesCount = randomInt(1, 10);
         auto indices = (((1.0 + aix::randn({static_cast<size_t>(indicesCount)})) * shapeDimSize / 2.0)
                             .to(aix::DataType::kInt32));
         auto newShape = shape;
@@ -5390,8 +5405,7 @@ TEST_CASE("DeviceRef Tests - MatMul")
 
         for (size_t m = 0; m < 100; ++m)
         {
-            CHECK(testMatMul(&*device, 32 * (1 + std::rand() % 5), 32 * (1 + std::rand() % 5),
-                             32 * (1 + std::rand() % 5)));
+            CHECK(testMatMul(&*device, 32 * randomInt(1, 5), 32 * randomInt(1, 5), 32 * randomInt(1, 5)));
         }
 
         CHECK(testMatMul(&*device, 257, 129, 513));
