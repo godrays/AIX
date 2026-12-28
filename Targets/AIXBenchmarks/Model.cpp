@@ -61,19 +61,12 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::nn::Sequential m_model;
     aix::optim::Adam m_optimizer;
     aix::nn::MSELoss m_lossFunc;
     aix::Tensor m_inputs;
     aix::Tensor m_targets;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkModelXORF321K = BenchmarkModelXOR<aix::DataType::kFloat32, 1000>;

@@ -230,9 +230,6 @@ AIXBenchmarkResult runBenchmark(std::function<std::unique_ptr<BenchmarkBase>()>&
             sumDuration += duration;
         }
 
-        // CleanUp
-        benchmark->cleanUp();
-
         if (i < configs.warmupCount)
             continue; // Skip timing for warm-up.
 
@@ -388,13 +385,11 @@ int main(int argc, const char* argv[])
             deviceType = aix::DeviceType::kGPU_METAL;
 
         // Check if this device is available in this platform.
-        auto device = aix::createDevice(deviceType);
-        if (!device)
+        if (!aix::createDevice(deviceType))
         {
             std::cerr << "Device is not supported in this platform" << std::endl;
             return -1;
         }
-        device.release();
 
         auto samplingCount = args["--sc"] ? args["--sc"].asLong() : 1;
         if (samplingCount < 1)

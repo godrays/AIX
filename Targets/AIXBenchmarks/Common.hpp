@@ -13,6 +13,7 @@
 #include <AIX/AIX.hpp>
 // External includes
 // System includes
+#include <memory>
 #include <string>
 #include <unordered_set>
 #include <functional>
@@ -40,7 +41,6 @@ public:
     virtual ~BenchmarkBase() = default;
     virtual void setup(const AIXBenchmarkConfigs& configs) = 0;
     virtual void run(const AIXBenchmarkConfigs& configs) = 0;
-    virtual void cleanUp() = 0;
     std::string name()
     {
         return m_name;
@@ -49,6 +49,10 @@ public:
     {
         m_name = name;
     }
+
+protected:
+    // Derived benchmark members must release their tensor storage before the device is destroyed.
+    std::unique_ptr<aix::Device> m_device;
 
 private:
     std::string m_name;

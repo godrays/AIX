@@ -35,15 +35,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t1, m_t2, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceAddF3210M = BenchmarkDeviceAdd<aix::DataType::kFloat32, 10000000>;
@@ -73,15 +66,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t1, m_t2, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceSubF3210M = BenchmarkDeviceSub<aix::DataType::kFloat32, 10000000>;
@@ -111,15 +97,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t1, m_t2, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceMulF3210M = BenchmarkDeviceMul<aix::DataType::kFloat32, 10000000>;
@@ -149,15 +128,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t1, m_t2, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceDivF3210M = BenchmarkDeviceDiv<aix::DataType::kFloat32, 10000000>;
@@ -186,15 +158,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceUnaryF3210M = BenchmarkDeviceUnary<aix::DataType::kFloat32, 10000000>;
@@ -224,15 +189,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceFillF32F3210M = BenchmarkDeviceFill<aix::DataType::kFloat32, aix::DataType::kFloat32, 10000000>;
@@ -265,16 +223,9 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
     aix::DeviceTensorParams m_output;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceSumF3210M = BenchmarkDeviceSum<aix::DataType::kFloat32, 10000000>;
@@ -307,16 +258,9 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
     aix::DeviceTensorParams m_output;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceMaxF3210M = BenchmarkDeviceMax<aix::DataType::kFloat32, 10000000>;
@@ -345,15 +289,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceSqrtF3210M = BenchmarkDeviceSqrt<aix::DataType::kFloat32, 10000000>;
@@ -382,15 +319,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceSinF3210M = BenchmarkDeviceSin<aix::DataType::kFloat32, 10000000>;
@@ -419,15 +349,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceCosF3210M = BenchmarkDeviceCos<aix::DataType::kFloat32, 10000000>;
@@ -456,15 +379,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceTanhF3210M = BenchmarkDeviceTanh<aix::DataType::kFloat32, 10000000>;
@@ -493,15 +409,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceLogF3210M = BenchmarkDeviceLog<aix::DataType::kFloat32, 10000000>;
@@ -530,15 +439,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceExpF3210M = BenchmarkDeviceExp<aix::DataType::kFloat32, 10000000>;
@@ -568,15 +470,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_exp, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDevicePowF3210M = BenchmarkDevicePow<aix::DataType::kFloat32, 10000000>;
@@ -606,15 +501,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t1, m_t2, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceMatMulF3210 = BenchmarkDeviceMatMul<aix::DataType::kFloat32, 10>;
@@ -679,15 +567,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t, m_result;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceTransposeF325K = BenchmarkDeviceTranspose<aix::DataType::kFloat32, 5000>;
@@ -756,15 +637,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_src, m_dst;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkDeviceCopyF32F3210M = BenchmarkDeviceCopy<aix::DataType::kFloat32, aix::DataType::kFloat32, 10000000>;

@@ -36,15 +36,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_t1, m_t2, m_t3, m_t4;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 // --------------------------------------------------------------------------------
@@ -78,16 +71,9 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_a1, m_a2, m_a3, m_a4;
     aix::Tensor m_b1, m_b2, m_b3, m_b4;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 // --------------------------------------------------------------------------------
@@ -121,15 +107,8 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     aix::Tensor m_transposed, m_sliced, m_broadcasted, m_divisor;
-    std::unique_ptr<aix::Device> m_device;
 };
 
 // --------------------------------------------------------------------------------
@@ -187,12 +166,6 @@ public:
         m_device->synchronize();
     }
 
-    void cleanUp() final
-    {
-        m_device.release();
-        m_device = nullptr;
-    }
-
 private:
     std::vector<aix::Tensor> m_params;
     std::vector<aix::Tensor> m_grads;
@@ -203,7 +176,6 @@ private:
     float m_lr{};
     float m_epsilon{};
     size_t m_timestep{};
-    std::unique_ptr<aix::Device> m_device;
 };
 
 using BenchmarkTensorFuseChainContigF3210M = BenchmarkTensorFuseChainContig<aix::DataType::kFloat32, 10000000>;
