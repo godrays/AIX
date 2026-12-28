@@ -2273,7 +2273,7 @@ TEST_CASE("DeviceMetal queued matmul dependencies survive batch boundaries and t
     if (!device)
         return;
 
-    std::vector<float> identity(64 * 64, 0.0f);
+    std::vector<float> identity(size_t{64} * 64, 0.0f);
     for (size_t i = 0; i < 64; ++i)
     {
         identity[i * 64 + i] = 1.0f;
@@ -2461,7 +2461,7 @@ TEST_CASE("DeviceMetal concurrent encoder tracks RAW WAR WAW and distinct overla
     auto a = NS::TransferPtr(heap->newBuffer(16384, MTL::ResourceStorageModeShared, 0));
     auto alias = NS::TransferPtr(heap->newBuffer(16384, MTL::ResourceStorageModeShared, 0));
     auto disjoint = NS::TransferPtr(heap->newBuffer(16384, MTL::ResourceStorageModeShared, 16384));
-    auto saved = NS::TransferPtr(device->newBuffer(3 * 16384, MTL::ResourceStorageModeShared));
+    auto saved = NS::TransferPtr(device->newBuffer(size_t{3} * 16384, MTL::ResourceStorageModeShared));
     auto privateBuffer = NS::TransferPtr(device->newBuffer(16384, MTL::ResourceStorageModePrivate));
     REQUIRE(a);
     REQUIRE(alias);
@@ -2560,7 +2560,7 @@ TEST_CASE("DeviceMetal concurrent fused views reductions copies and pending dest
         {
             storage = storage + increment;
         }
-        std::array<float, 64 * 64> identity{};
+        std::array<float, size_t{64} * 64> identity{};
         for (size_t i = 0; i < 64; ++i)
             identity[i * 64 + i] = 1.0f;
         TensorValue weights(identity.data(), identity.size(), DataType::kFloat32, {64, 64}, device.get());
@@ -5893,7 +5893,7 @@ TEST_CASE("DeviceMetal native reduction global stages use separate input and out
 
     // More than 1024 squared elements forces a multi-threadgroup intermediate sum/max stage.
     // Debug builds reject overlapping stage bindings even when GPU scheduling hides corruption.
-    std::vector<int32_t> values(2 * 1024 * 1024, 0);
+    std::vector<int32_t> values(size_t{2} * 1024 * 1024, 0);
     values[1] = 7;
     auto src = TensorValue(values.data(), values.size(), DataType::kInt32, {values.size()}, device.get(),
                            DataType::kInt32);
@@ -5959,7 +5959,7 @@ TEST_CASE("DeviceMetal native reduction global stages include partial threadgrou
     {
         const auto dtype = static_cast<DataType>(dtypeIndex);
         // The largest input also produces a partial intermediate stage at a 1024-thread dispatch width.
-        for (size_t count : {size_t{1025}, size_t{1031}, size_t{2049}, size_t{2051}, size_t{1024 * 1025}})
+        for (size_t count : {size_t{1025}, size_t{1031}, size_t{2049}, size_t{2051}, size_t{1024} * 1025})
         {
             CAPTURE(dtypeIndex);
             CAPTURE(count);
@@ -7575,7 +7575,7 @@ TEST_CASE("DeviceRef Tests - long command batch queue")
         if (!device)
             continue; // Skip if the device is not available.
 
-        ssize_t size = 1024 * 1024;
+        const auto size = ssize_t{1024} * 1024;
         std::vector<float> data(size, 1);
         auto x = aix::tensor(data, {.m_dtype = aix::DataType::kFloat32, .m_device = device.get()}).reshape({1, size});
         auto y = aix::tensor(data, {.m_dtype = aix::DataType::kFloat32, .m_device = device.get()}).reshape({1, size});

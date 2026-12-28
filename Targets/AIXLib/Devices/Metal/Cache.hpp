@@ -204,8 +204,8 @@ class MetalAllocator
 public:
     // Constructor.
     explicit MetalAllocator(MTL::Device* device, size_t alignSize = 256,
-                            size_t smallHeapSize = 2 * 1024 * 1024,  // 2mb
-                            size_t largeHeapSize = 20 * 1024 * 1024) // 20mb
+                            size_t smallHeapSize = 2UL * 1024 * 1024,  // 2mb
+                            size_t largeHeapSize = 20UL * 1024 * 1024) // 20mb
         : m_device{device}, m_alignSize{alignSize}, m_smallHeapSize{smallHeapSize}, m_largeHeapSize{largeHeapSize}
     {
     }
@@ -328,8 +328,8 @@ private:
 
     MTL::Device* m_device{nullptr};
     size_t m_alignSize{256};
-    size_t m_smallHeapSize{2 * 1024 * 1024};  //  2mb
-    size_t m_largeHeapSize{20 * 1024 * 1024}; // 20mb
+    size_t m_smallHeapSize{2UL * 1024 * 1024};  //  2mb
+    size_t m_largeHeapSize{20UL * 1024 * 1024}; // 20mb
     std::set<MTL::Heap*> m_smallPool;
     std::set<MTL::Heap*> m_largePool;
     std::mutex m_syncObj;

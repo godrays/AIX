@@ -52,7 +52,7 @@ namespace aix::metal
 #define MAX_CMD_BATCH_SIZE 4096
 #define DISPATCH_BATCH_COMMIT_THRESHOLD 200
 #define ALLOCATION_BYTE_ALIGNMENT_SIZE 32 // Should be power of two and min 32 bytes.
-#define VECTOR_TYPE_COMPONENT_COUNT 4     // i.e. float4 has 4 components.
+#define VECTOR_TYPE_COMPONENT_COUNT 4UL   // i.e. float4 has 4 components.
 #define BATCH_PROCESS_SIZE_PER_THREAD 1   // i.e. each GPU thread will access/process 16 of float4 per dispatch.
 #define TOTAL_COMPONENT_COUNT (BATCH_PROCESS_SIZE_PER_THREAD * VECTOR_TYPE_COMPONENT_COUNT)
 

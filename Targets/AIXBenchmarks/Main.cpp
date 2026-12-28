@@ -294,7 +294,7 @@ void compareBenchmarks(const std::string& filename, const AIXBenchmarkConfigs& c
     std::cout << std::left << std::setw(maxNameLength) << "Name" << std::right << std::setw(timeWidth) << "Base (ms)"
               << std::right << std::setw(timeWidth) << "New (ms)" << std::right << std::setw(changeWidth)
               << "Change (%)" << std::endl
-              << std::string(maxNameLength + 2 * timeWidth + changeWidth, '-') << std::endl;
+              << std::string(maxNameLength + size_t{2} * timeWidth + changeWidth, '-') << std::endl;
 
     for (auto& benchmarkCreateFunc : registeredBenchmarksList)
     {

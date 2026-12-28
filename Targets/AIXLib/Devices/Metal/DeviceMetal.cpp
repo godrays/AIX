@@ -2033,8 +2033,8 @@ void DeviceMetal::emitSingle(const aix::fuse::OpRecord& op)
             else if (op.type == aix::fuse::OpType::Iota)
                 pso = m_compFuncPSOIota;
             m_compEncoder->setComputePipelineState(pso);
-            const auto count = static_cast<uint32_t>(op.inputCount + 1);
-            for (uint32_t i = 0; i < count; ++i)
+            const auto count = op.inputCount + 1;
+            for (size_t i = 0; i < count; ++i)
             {
                 const auto& p = i < op.inputCount ? inputs[i] : op.output;
                 m_compEncoder->setBuffer(m_allocMap.at(p.data), 0, i);
