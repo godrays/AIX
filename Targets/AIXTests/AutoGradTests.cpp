@@ -4568,7 +4568,7 @@ TEST_CASE("Autograd functional - nested defaults, guards and exception restorati
         CHECK(calls == 0);
         CHECK_THROWS_WITH_AS(grad([](const Tensor&) { return Tensor{}; })(x),
                              doctest::Contains("output slot 0 is undefined"), std::invalid_argument);
-        CHECK_THROWS_WITH_AS(grad([integer](const Tensor&) { return integer; })(x),
+        CHECK_THROWS_WITH_AS(grad([&integer](const Tensor&) -> const Tensor& { return integer; })(x),
                              doctest::Contains("output slot 0 must have a floating data type"), std::invalid_argument);
         CHECK_THROWS_WITH_AS(grad([](const Tensor& t) { return t.broadcastTo({2}); })(x),
                              doctest::Contains("scalar or one-element"), std::invalid_argument);
