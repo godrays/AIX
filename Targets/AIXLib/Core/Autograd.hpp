@@ -31,7 +31,7 @@ namespace aix
 
 struct GradOptions
 {
-    std::optional<bool> m_createGraph{};
+    std::optional<bool> m_createGraph;
 };
 
 inline GradOptions createGraph(bool state)

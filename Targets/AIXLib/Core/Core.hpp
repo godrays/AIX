@@ -249,9 +249,9 @@ struct DeviceTensorParams
     DataType dtype{aix::DataType::kFloat32};
     bool isContiguous{true};
     size_t offset{0};       // Start offset of data on storage.
-    Shape shape{};          // The shape of the tensor.
+    Shape shape;            // The shape of the tensor.
     size_t size{0};         // Number of elements in DataType.
-    Stride strides{};       // The strides for indexing the tensor.
+    Stride strides;         // The strides for indexing the tensor.
     size_t storageBytes{0}; // Logical allocation size before device padding, or zero if unknown.
 };
 
@@ -2110,7 +2110,7 @@ public:
     TensorValue m_savedValue; // Non-differentiable indices or where condition.
     std::optional<ssize_t> m_start;
     std::optional<ssize_t> m_end;
-    detail::CustomBackward m_customBackward{};
+    detail::CustomBackward m_customBackward;
     detail::MultiOutput* m_multiOutput{nullptr};
 
 private:

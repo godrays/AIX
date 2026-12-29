@@ -354,7 +354,7 @@ private:
         bool useOuterContiguous{false};
         size_t reduceExtent{1};
         size_t outerExtent{1};
-        std::vector<size_t> plan{};
+        std::vector<size_t> plan;
     };
 
     ReductionRoute buildReductionRoute(const DeviceTensorParams& src, const DeviceTensorParams& dst,
