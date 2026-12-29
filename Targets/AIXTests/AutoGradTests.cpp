@@ -3735,16 +3735,14 @@ TEST_CASE("Auto Grad - NoGradGuard - state restoration")
     {
         CHECK(aix::isGradEnabled() == true);
 
-        try
+        const auto throwWithGuard = []
         {
             aix::NoGradGuard guard;
             CHECK(aix::isGradEnabled() == false);
             throw std::runtime_error("test exception");
-        }
-        catch (const std::runtime_error&)
-        {
-        }
+        };
 
+        CHECK_THROWS_AS(throwWithGuard(), std::runtime_error);
         CHECK(aix::isGradEnabled() == true);
     }
 }

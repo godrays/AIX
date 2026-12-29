@@ -1022,36 +1022,28 @@ bool testSlice(Device* testDevice)
 
         aix::DeviceRef refDevice; // Reference device.
 
-        // TODO: Create a better test config.
         auto shape = createRandomShape(2, 6);
-        const auto rank = std::ssize(shape);
-        const auto dim = randomInt(0, rank - 1);
-        const auto start = randomInt(0, rank - 2);
-        const auto end = randomInt(start, rank - 1);
-        const auto step = randomInt(1, rank);
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
+        const auto dimSize = static_cast<ssize_t>(shape[dim]);
+        const auto start = randomInt(0, dimSize - 1);
+        const auto end = randomInt(start + 1, dimSize);
+        const auto step = randomInt(1, dimSize);
 
-        try
+        auto array = (1 + aix::randn(shape)).to(dtype);
+        auto refResult = array.slice(dim, start, end, step).value();
+        auto deviceResult = array.to(*testDevice).slice(dim, start, end, step).value();
+        testDevice->synchronize();
+
+        // Compare results with the true/reference results.
+        if (!verifyResults(refResult, deviceResult))
         {
-            auto array = (1 + aix::randn(shape)).to(dtype);
-            auto refResult = array.slice(dim, start, end, step).value();
-            auto deviceResult = array.to(*testDevice).slice(dim, start, end, step).value();
-            testDevice->synchronize();
-
-            // Compare results with the true/reference results.
-            if (!verifyResults(refResult, deviceResult))
-            {
 #ifdef DEBUG_LOG
-                std::cout << "----------------------" << std::endl;
-                std::cout << "Array" << std::endl << array.value() << std::endl;
-                std::cout << "Expected Result" << std::endl << refResult << std::endl;
-                std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
+            std::cout << "----------------------" << std::endl;
+            std::cout << "Array" << std::endl << array.value() << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
 #endif
-                return false;
-            }
-        }
-        catch (...)
-        {
-            // Just skip the test if the test config wss not setup proper.
+            return false;
         }
     }
 
@@ -1069,40 +1061,32 @@ bool testSliceSet(Device* testDevice)
 
         aix::DeviceRef refDevice; // Reference device.
 
-        // TODO: Create a better test config.
         auto shape = createRandomShape(2, 6);
-        const auto rank = std::ssize(shape);
-        const auto dim = randomInt(0, rank - 1);
-        const auto start = randomInt(0, rank - 2);
-        const auto end = randomInt(start, rank - 1);
-        const auto step = randomInt(1, rank);
+        const auto dim = randomInt(0, std::ssize(shape) - 1);
+        const auto dimSize = static_cast<ssize_t>(shape[dim]);
+        const auto start = randomInt(0, dimSize - 1);
+        const auto end = randomInt(start + 1, dimSize);
+        const auto step = randomInt(1, dimSize);
 
         Shape newShape = shape;
         newShape[dim] = (end - start + step - 1) / step; // This computes the size along the slicing dimension.
 
-        try
-        {
-            auto array = (1 + aix::randn(shape)).to(dtype);
-            auto tensor = (1 + aix::randn(newShape)).to(dtype);
-            auto refResult = array.value().sliceSet(tensor.value(), dim, start, end, step);
-            auto deviceResult = array.to(*testDevice).value().sliceSet(tensor.value(), dim, start, end, step);
-            testDevice->synchronize();
+        auto array = (1 + aix::randn(shape)).to(dtype);
+        auto tensor = (1 + aix::randn(newShape)).to(dtype);
+        auto refResult = array.value().sliceSet(tensor.value(), dim, start, end, step);
+        auto deviceResult = array.to(*testDevice).value().sliceSet(tensor.value(), dim, start, end, step);
+        testDevice->synchronize();
 
-            // Compare results with the true/reference results.
-            if (!verifyResults(refResult, deviceResult))
-            {
-#ifdef DEBUG_LOG
-                std::cout << "----------------------" << std::endl;
-                std::cout << "Array" << std::endl << array.value() << std::endl;
-                std::cout << "Expected Result" << std::endl << refResult << std::endl;
-                std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
-#endif
-                return false;
-            }
-        }
-        catch (...)
+        // Compare results with the true/reference results.
+        if (!verifyResults(refResult, deviceResult))
         {
-            // Just skip the test if the test config wss not setup proper.
+#ifdef DEBUG_LOG
+            std::cout << "----------------------" << std::endl;
+            std::cout << "Array" << std::endl << array.value() << std::endl;
+            std::cout << "Expected Result" << std::endl << refResult << std::endl;
+            std::cout << "DeviceRef Result" << std::endl << deviceResult << std::endl;
+#endif
+            return false;
         }
     }
 
