@@ -5617,6 +5617,7 @@ TEST_CASE("Device reduction API rejects unsupported operations modes and dtypes 
                 CHECK(output.data<float>()[i] == 99);
         };
 
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Verify unknown operations are rejected.
         rejected(src, dst, static_cast<ReduceOp>(99));
         const size_t multiple[] = {0, 1};
         auto allDst = dst;
