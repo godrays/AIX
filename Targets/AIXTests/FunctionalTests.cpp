@@ -375,14 +375,14 @@ TEST_CASE("Model - Save/Load Test")
         {
             std::ifstream ifs(testModelFile, std::ios::binary);
             REQUIRE(ifs.is_open());
+            const auto elementSize = static_cast<std::streamoff>(Device::dataTypeSize(dtype));
             for (const auto& [paramName, param] : model1.parameters())
             {
                 uint64_t size = 0;
                 ifs.read(reinterpret_cast<char*>(&size), sizeof(size));
                 REQUIRE(ifs.good());
                 CHECK(size == param.value().size());
-                ifs.seekg(static_cast<std::streamoff>(param.value().size() * Device::dataTypeSize(dtype)),
-                          std::ios::cur);
+                ifs.seekg(static_cast<std::streamoff>(param.value().size()) * elementSize, std::ios::cur);
                 REQUIRE(ifs.good());
             }
             CHECK(ifs.peek() == std::char_traits<char>::eof());
