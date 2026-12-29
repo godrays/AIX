@@ -296,9 +296,13 @@ inline void validateIota(size_t size, int64_t start)
 } // namespace detail
 
 // TODO: Global parameters needs to move to a global context.
-static DeviceRef defaultDevice;
-static std::random_device randomDevice;
-static std::mt19937 randGen(randomDevice());
+inline DeviceRef defaultDevice;
+
+static std::mt19937& randGen()
+{
+    static std::mt19937 generator{std::random_device{}()};
+    return generator;
+}
 
 class TensorStorage
 {
@@ -3438,13 +3442,14 @@ inline Tensor var(const Tensor& A, ssize_t dim, bool unbiased = true, bool keepd
 
 static Tensor randn(const Shape& shape, const TensorOptions& opt = {})
 {
+    auto& generator = randGen();
     std::uniform_real_distribution<float> distr(-1, 1);
 
     size_t totalSize = std::accumulate(shape.begin(), shape.end(), static_cast<size_t>(1), std::multiplies<>());
     std::vector<float> rndData(totalSize);
 
     // Fill rndData with random numbers
-    std::generate(rndData.begin(), rndData.end(), [&distr]() -> float { return distr(randGen); });
+    std::generate(rndData.begin(), rndData.end(), [&distr, &generator] { return distr(generator); });
 
     return Tensor{rndData.data(), rndData.size(), getDataType<float>(), shape, opt};
 }
@@ -3540,9 +3545,9 @@ std::ostream& operator<<(std::ostream& os, const Tensor& tensor)
     return os;
 }
 
-inline void manualSeed(size_t seed)
+static void manualSeed(size_t seed)
 {
-    randGen.seed(seed);
+    randGen().seed(seed);
 }
 
 } // namespace aix

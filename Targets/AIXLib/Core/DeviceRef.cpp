@@ -644,7 +644,7 @@ size_t Device::dataTypeSize(DataType dtype)
     return dTypeSizeTable[static_cast<size_t>(dtype)];
 }
 
-DeviceRef::DeviceRef([[maybe_unused]] size_t deviceIndex) {}
+DeviceRef::DeviceRef([[maybe_unused]] size_t deviceIndex) noexcept {}
 
 DeviceType DeviceRef::type() const
 {

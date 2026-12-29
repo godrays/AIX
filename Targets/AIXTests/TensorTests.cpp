@@ -71,6 +71,18 @@ TEST_CASE("Tensor - name")
     CHECK(tensor.name() == "tensor");
 }
 
+TEST_CASE("Tensor - manualSeed restarts the randn sequence")
+{
+    manualSeed(42);
+    const auto first = randn({}).value().item<float>();
+    const auto second = randn({}).value().item<float>();
+    CHECK(first != second);
+
+    manualSeed(42);
+    CHECK(randn({}).value().item<float>() == first);
+    CHECK(randn({}).value().item<float>() == second);
+}
+
 TEST_CASE("Tensor - ones")
 {
     SUBCASE("without requiring gradient")

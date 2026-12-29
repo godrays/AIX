@@ -20,7 +20,7 @@ namespace aix
 class DeviceRef : public Device
 {
 public:
-    explicit DeviceRef(size_t deviceIndex = 0);
+    explicit DeviceRef(size_t deviceIndex = 0) noexcept;
     ~DeviceRef() override = default;
 
     DeviceType type() const override;

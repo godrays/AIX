@@ -37,13 +37,11 @@ using namespace aix;
 #define EPSILON_MATMUL_F32_METAL 2e-4
 //#define DEBUG_LOG
 
-std::uniform_real_distribution<float> distr(-1, 1);
+constexpr auto testSizes = std::to_array<size_t>({1,   2,   3,   4,   5,   6,   7,    8,    9,    10,   11,   12,  13,
+                                                  14,  15,  16,  17,  31,  32,  33,   63,   64,   65,   127,  128, 129,
+                                                  255, 256, 257, 511, 512, 513, 1023, 1024, 1025, 2047, 2048, 2049});
 
-std::vector<size_t> testSizes = {1,   2,   3,   4,   5,   6,   7,    8,    9,    10,   11,   12,  13,
-                                 14,  15,  16,  17,  31,  32,  33,   63,   64,   65,   127,  128, 129,
-                                 255, 256, 257, 511, 512, 513, 1023, 1024, 1025, 2047, 2048, 2049};
-
-std::vector<DeviceType> testDeviceTypes = {aix::DeviceType::kGPU_METAL};
+constexpr std::array testDeviceTypes{aix::DeviceType::kGPU_METAL};
 
 bool isIntegralDataType(aix::DataType dtype)
 {
@@ -164,12 +162,12 @@ bool verifyResults(const aix::TensorValue& tv1, const aix::TensorValue& tv2, flo
 
 static ssize_t randomInt(ssize_t min, ssize_t max)
 {
-    return std::uniform_int_distribution<ssize_t>{min, max}(randGen);
+    return std::uniform_int_distribution<ssize_t>{min, max}(randGen());
 }
 
 static bool randomBool()
 {
-    return std::bernoulli_distribution{}(randGen);
+    return std::bernoulli_distribution{}(randGen());
 }
 
 aix::Shape createRandomShape(ssize_t min, ssize_t max)
@@ -177,10 +175,10 @@ aix::Shape createRandomShape(ssize_t min, ssize_t max)
     std::uniform_int_distribution<size_t> distr_int(min, max);
 
     Shape shape;
-    auto n = distr_int(randGen);
+    auto n = distr_int(randGen());
     for (size_t i = 0; i < n; i++)
     {
-        shape.emplace_back(distr_int(randGen));
+        shape.emplace_back(distr_int(randGen()));
     }
 
     return shape;
@@ -1607,8 +1605,8 @@ bool testTranspose(Device* testDevice)
         auto tensor = aix::randn(createRandomShape(1, maxDim)).to(dtype).value();
 
         std::uniform_int_distribution<size_t> distr_int(0, 1000);
-        size_t dim0 = distr_int(randGen) % tensor.shape().size();
-        size_t dim1 = distr_int(randGen) % tensor.shape().size();
+        size_t dim0 = distr_int(randGen()) % tensor.shape().size();
+        size_t dim1 = distr_int(randGen()) % tensor.shape().size();
 
         Shape newShape = tensor.shape();
         std::swap(newShape[dim0], newShape[dim1]);
@@ -1655,8 +1653,8 @@ bool testPermute(Device* testDevice)
         for (size_t j = 0; j < dims.size(); ++j)
         {
             std::uniform_int_distribution<size_t> distr_int(0, 1000);
-            size_t dim0 = distr_int(randGen) % tensor.shape().size();
-            size_t dim1 = distr_int(randGen) % tensor.shape().size();
+            size_t dim0 = distr_int(randGen()) % tensor.shape().size();
+            size_t dim1 = distr_int(randGen()) % tensor.shape().size();
             std::swap(dims[dim0], dims[dim1]);
         }
 
@@ -1730,6 +1728,7 @@ bool testCopy(Device* testDevice, size_t n)
 
 bool testFill(Device* testDevice, size_t n)
 {
+    std::uniform_real_distribution<float> distr(-1, 1);
     unsigned char unifiedScalarValue[sizeof(double)];
 
     for (size_t i = 0; i < aix::DataTypeCount; ++i)
@@ -1746,7 +1745,7 @@ bool testFill(Device* testDevice, size_t n)
 
             // Convert the scalar value to unifiedScalarValue. We need a float data without a fraction to eliminate
             // F16 and BF16 conversion issues.
-            auto scalar = static_cast<float>(static_cast<int>(5 + 5 * distr(randGen)));
+            auto scalar = static_cast<float>(static_cast<int>(5 + 5 * distr(randGen())));
             memset(unifiedScalarValue, 0, sizeof(unifiedScalarValue));
             switch (scalarDType)
             {
@@ -6993,7 +6992,7 @@ TEST_CASE("Device Float64 shape reductions and argmax use Ref fallback")
 TEST_CASE("Device reduceTo exact sums across backends")
 {
     aix::DeviceRef refDevice;
-    auto deviceTypes = testDeviceTypes;
+    std::vector deviceTypes(testDeviceTypes.begin(), testDeviceTypes.end());
     deviceTypes.insert(deviceTypes.begin(), DeviceType::kRef);
     const std::array<float, 6> values = {1, 2, 3, 4, 5, 6};
     // Include the initial destination value of one in each independently known sum.
