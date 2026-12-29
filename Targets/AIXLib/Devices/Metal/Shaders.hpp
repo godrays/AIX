@@ -13,7 +13,7 @@ namespace aix::metal::shaders
 {
 
 // Requires Metal Language Version 2_2 and higher.
-const char* aixDeviceMetalShaders = R"(
+inline constexpr auto aixDeviceMetalShaders = R"(
 
 #include <metal_atomic>
 #include <metal_stdlib>
