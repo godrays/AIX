@@ -20,6 +20,8 @@
 #include <Metal/Metal.hpp>
 // System includes
 #include <algorithm>
+#include <cstdio>
+#include <exception>
 #include <functional>
 #include <span>
 #include <utility>
@@ -206,16 +208,33 @@ DeviceMetal::DeviceMetal(size_t deviceIndex)
 // Destructor
 DeviceMetal::~DeviceMetal()
 {
-    // Flush lazy work and finish every submitted batch before releasing kernels or buffers.
-    DeviceMetal::synchronize();
+    try
+    {
+        m_fuseEngine->flush();
+        commit();
+    }
+    catch (const std::exception& e)
+    {
+        // Use std::fprintf: if std::cout or std::cerr threw here, the process would terminate before cleanup.
+        std::fprintf(stderr, "DeviceMetal: failed to flush work during shutdown: %s\n", e.what());
+    }
+    catch (...)
+    {
+        // Use std::fputs: if std::cout or std::cerr threw here, the process would terminate before cleanup.
+        std::fputs("DeviceMetal: failed to flush work during shutdown.\n", stderr);
+    }
+
+    // Even if the final flush failed, earlier submissions still use the device and its buffers.
+    if (m_committedCmdBuffer)
+        m_committedCmdBuffer->waitUntilCompleted();
+    m_compEncoder->cancelEncoding();
+    for (const auto& [buffer, pointer] : m_tempBuffers)
+        buffer->release();
 
     m_fuseEngine.reset();
     m_kernelGen.reset();
 
     m_bufferCache->clear();
-
-    // Note: No need to release MTL Buffer objects in m_allocMap.
-    m_compEncoder->endEncoding();
 
     for (const auto& [key, pipeline] : m_customPipelines)
     {
@@ -1449,11 +1468,7 @@ void DeviceMetal::commit()
     if (m_currentBatchSize == 0)
         return;
 
-    // All batches use one queue. Chain their compute passes while preserving
-    // visibility of writes to the allocator's untracked heap buffers.
-    m_compEncoder->updateFence(m_fence);
-    m_compEncoder->endEncoding();
-
+    // Copying the retired buffers can throw. Keep the encoder open until the handler is installed.
     m_cmdBuffer->addCompletedHandler([&, tempBuffers = m_tempBuffers](MTL::CommandBuffer* commandBuffer)
     {
         CheckCommandBufferStatus(commandBuffer);
@@ -1464,7 +1479,13 @@ void DeviceMetal::commit()
             m_bufferCache->recycle(buf);
         }
     });
+
+    // All batches use one queue. Chain their compute passes while preserving
+    // visibility of writes to the allocator's untracked heap buffers.
+    m_compEncoder->updateFence(m_fence);
+    m_compEncoder->endEncoding();
     m_cmdBuffer->commit(); // Execute the command
+    m_committedCmdBuffer = m_cmdBuffer;
 
     // No need to track the allocations anymore for the buffer used in the last commit.
     for (const auto& [buf, bufPtr] : m_tempBuffers)
@@ -1474,16 +1495,8 @@ void DeviceMetal::commit()
         m_allocMap.erase(bufPtr);
     }
 
-    // Reduce the size of the MTL buffer cache if the cache size is bigger than the max allowed working set size.
-    if (m_bufferCache->size() > m_maxWorkingSetSize)
-    {
-        m_bufferCache->reduceSize(m_bufferCache->size() - m_maxWorkingSetSize);
-    }
-
     m_tempBuffers.clear();
-    m_tempBuffers.reserve(MAX_CMD_BATCH_SIZE);
 
-    m_committedCmdBuffer = m_cmdBuffer;
     // Create a new command buffer for the next batch.
     m_cmdBuffer = m_cmdQueue->commandBufferWithUnretainedReferences();
     m_compEncoder->reset(m_cmdBuffer->computeCommandEncoder(MTL::DispatchTypeConcurrent));
@@ -1494,6 +1507,15 @@ void DeviceMetal::commit()
     m_currentBatchSize = 0;
     m_submitThreshold = std::min<size_t>(DISPATCH_BATCH_COMMIT_THRESHOLD, m_submitThreshold * 2);
     m_currentWorkingSetSize = 0;
+
+    // Finish tracking the submission before allocating for the next batch.
+    m_tempBuffers.reserve(MAX_CMD_BATCH_SIZE);
+
+    // Reduce the size of the MTL buffer cache if the cache size is bigger than the max allowed working set size.
+    if (m_bufferCache->size() > m_maxWorkingSetSize)
+    {
+        m_bufferCache->reduceSize(m_bufferCache->size() - m_maxWorkingSetSize);
+    }
 }
 
 void DeviceMetal::synchronize()

@@ -25,6 +25,11 @@ namespace aix::nn
 class Module
 {
 public:
+    Module() = default;
+    Module(const Module&) = default;
+    Module& operator=(const Module&) = default;
+    Module(Module&&) noexcept = default;
+    Module& operator=(Module&&) noexcept = default;
     virtual ~Module() = default;
 
     virtual Tensor forward(Tensor x) const = 0;

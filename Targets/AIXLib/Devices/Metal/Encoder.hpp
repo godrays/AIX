@@ -197,6 +197,12 @@ public:
         flush();
         m_encoder->endEncoding();
     }
+    void cancelEncoding()
+    {
+        // An abandoned command buffer must never bind unretained resources.
+        m_nodeCount = 0;
+        m_encoder->endEncoding();
+    }
 
 private:
     struct BufferAccess

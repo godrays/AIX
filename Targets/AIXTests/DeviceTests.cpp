@@ -3296,6 +3296,31 @@ TEST_CASE("DeviceMetal fusion recovers from a partial flush without repeating an
     CHECK(value.item<float>() == 5.f);
 }
 
+TEST_CASE("DeviceMetal destruction waits for submitted work when the final flush fails")
+{
+    struct TestDevice : metal::DeviceMetal
+    {
+        using DeviceMetal::commit;
+        using DeviceMetal::m_committedCmdBuffer;
+    };
+
+    NS::SharedPtr<MTL::CommandBuffer> submitted;
+    {
+        TestDevice device;
+        TensorValue value(1.f, {16, 16}, &device);
+        const auto product = value.matmul(value);
+        device.commit();
+        submitted = NS::RetainPtr(device.m_committedCmdBuffer);
+        REQUIRE(submitted);
+
+        // The second negation fails after the first has been recorded for the next batch.
+        TensorValue unsupported(Shape{}, &device, DataType::kFloat64);
+        const auto pending = -product;
+        const auto rejected = -unsupported;
+    }
+    CHECK(submitted->status() == MTL::CommandBufferStatusCompleted);
+}
+
 namespace
 {
 

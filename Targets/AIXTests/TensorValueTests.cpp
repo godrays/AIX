@@ -19,6 +19,7 @@
 #include <iterator>
 #include <limits>
 #include <sstream>
+#include <utility>
 
 using namespace aix;
 
@@ -1892,6 +1893,25 @@ TEST_CASE("TensorValue - offset view reads match contiguous copies")
         CheckVectorApproxValues(expected, TensorValue({2.0f, 3.0f}, {2}, &testDevice));
         CheckVectorApproxValues(view.sqrt(), expected);
     }
+}
+
+TEST_CASE("TensorValue - moves transfer view storage and layout without copying")
+{
+    const TensorValue base(1.f, {2, 3}, &testDevice);
+    auto view = base.slice(1, 1, 3);
+    const auto* shape = view.shape().data();
+    const auto* strides = view.strides().data();
+
+    TensorValue moved(std::move(view));
+    TensorValue result;
+    result = std::move(moved);
+
+    CHECK(result.storage() == base.storage());
+    CHECK(result.storage().use_count() == 2);
+    CHECK(result.shape().data() == shape);
+    CHECK(result.strides().data() == strides);
+    CHECK(result.storageOffset() == 1);
+    CHECK_FALSE(result.isContiguous());
 }
 
 TEST_CASE("TensorValue - copy assignment replaces offset view storage")

@@ -11,6 +11,7 @@
 #include <AIX/AIX.hpp>
 // External includes
 // System includes
+#include <exception>
 #include <iostream>
 
 // clang-format off
@@ -48,71 +49,79 @@ private:
 
 int main()
 {
-    constexpr int kNumSamples  = 4;
-    constexpr int kNumInputs   = 2;
-    constexpr int kNumTargets  = 1;
-    constexpr int kNumEpochs   = 1000;
-    constexpr int kLogInterval = 100;
-    constexpr float kLearningRate  = 0.02f;
-    constexpr float kLossThreshold = 1e-5f;
-
-    // Example inputs and targets for demonstration purposes.
-    auto inputs  = aix::tensor({0.0, 0.0,
-                                0.0, 1.0,
-                                1.0, 0.0,
-                                1.0, 1.0}, {kNumSamples, kNumInputs});
-
-    auto targets = aix::tensor({0.0,
-                                1.0,
-                                1.0,
-                                0.0}, {kNumSamples, kNumTargets});
-
-    // Create a model with a single hidden layer.
-    NeuralNet model(kNumInputs, kNumTargets);
-
-    // Define a loss function and an optimizer.
-    aix::optim::Adam optimizer(model.parameters(), kLearningRate);
-
-    auto lossFunc = aix::nn::MSELoss();
-    auto timeStart = std::chrono::steady_clock::now();
-
-    // Training loop.
-    size_t epoch;
-    for (epoch = 0; epoch < kNumEpochs; ++epoch)
+    try
     {
-        optimizer.zeroGrad();                               // Zero the gradients before backward pass.
+        constexpr int kNumSamples  = 4;
+        constexpr int kNumInputs   = 2;
+        constexpr int kNumTargets  = 1;
+        constexpr int kNumEpochs   = 1000;
+        constexpr int kLogInterval = 100;
+        constexpr float kLearningRate  = 0.02f;
+        constexpr float kLossThreshold = 1e-5f;
 
-        // Forward step.
-        auto predictions = model.forward(inputs);
-        auto loss = lossFunc(predictions, targets);         // Loss calculations are still part of computation graph.
+        // Example inputs and targets for demonstration purposes.
+        auto inputs  = aix::tensor({0.0, 0.0,
+                                    0.0, 1.0,
+                                    1.0, 0.0,
+                                    1.0, 1.0}, {kNumSamples, kNumInputs});
 
-        // Backward step.
-        loss.backward();                                    // Compute all gradients in the graph.
+        auto targets = aix::tensor({0.0,
+                                    1.0,
+                                    1.0,
+                                    0.0}, {kNumSamples, kNumTargets});
 
-        // Optimization step.
-        optimizer.step();                                   // Update neural net's learnable parameters.
+        // Create a model with a single hidden layer.
+        NeuralNet model(kNumInputs, kNumTargets);
 
-        // Log loss value.
-        if (epoch % kLogInterval == 0 || loss.value().item<float>() <= kLossThreshold)
-            std::cout << "Epoch: " << epoch << " Loss = " << loss.value().item<float>() << std::endl << std::flush;
+        // Define a loss function and an optimizer.
+        aix::optim::Adam optimizer(model.parameters(), kLearningRate);
 
-        // Stop training process when loss is lower than the threshold.
-        if (loss.value().item<float>() <= kLossThreshold)
-            break;
+        auto lossFunc = aix::nn::MSELoss();
+        auto timeStart = std::chrono::steady_clock::now();
+
+        // Training loop.
+        size_t epoch;
+        for (epoch = 0; epoch < kNumEpochs; ++epoch)
+        {
+            optimizer.zeroGrad();                               // Zero the gradients before backward pass.
+
+            // Forward step.
+            auto predictions = model.forward(inputs);
+            auto loss = lossFunc(predictions, targets);         // Loss calculations are still part of computation graph.
+
+            // Backward step.
+            loss.backward();                                    // Compute all gradients in the graph.
+
+            // Optimization step.
+            optimizer.step();                                   // Update neural net's learnable parameters.
+
+            // Log loss value.
+            if (epoch % kLogInterval == 0 || loss.value().item<float>() <= kLossThreshold)
+                std::cout << "Epoch: " << epoch << " Loss = " << loss.value().item<float>() << std::endl << std::flush;
+
+            // Stop training process when loss is lower than the threshold.
+            if (loss.value().item<float>() <= kLossThreshold)
+                break;
+        }
+        std::cout << std::endl;
+
+        auto timeEnd = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
+        std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration / double(epoch) << " ms\n";
+
+        // Final predictions after training the neural network model.
+        // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
+        aix::NoGradGuard guard;
+        auto finalPredictions = model.forward(inputs);
+
+        std::cout << "Final Predictions: " << std::endl;
+        std::cout << finalPredictions << std::endl;
     }
-    std::cout << std::endl;
-
-    auto timeEnd = std::chrono::steady_clock::now();
-    auto duration = std::chrono::duration<double, std::milli>(timeEnd - timeStart).count();
-    std::cout << "Training: " << duration << " ms - Avg Iteration: " << duration / double(epoch) << " ms\n";
-
-    // Final predictions after training the neural network model.
-    // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
-    aix::NoGradGuard guard;
-    auto finalPredictions = model.forward(inputs);
-
-    std::cout << "Final Predictions: " << std::endl;
-    std::cout << finalPredictions << std::endl;
+    catch (const std::exception& e)
+    {
+        std::cerr << "XORApp: " << e.what() << '\n';
+        return 1;
+    }
 
     return 0;
 }

@@ -13,6 +13,7 @@
 // External includes
 // System includes
 #include <cstddef>
+#include <exception>
 #include <iostream>
 #include <span>
 #include <vector>
@@ -64,63 +65,71 @@ public:
 
 int main()
 {
-    constexpr int kHiddenSize     = 8;
-    constexpr int kNumEpochs      = 400;
-    constexpr float kLearningRate = 0.03f;
-
-    auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
-    if (!device)
+    try
     {
-        std::cerr << "CustomOpApp requires a Metal device.\n";
-        return 1;
-    }
+        constexpr int kHiddenSize     = 8;
+        constexpr int kNumEpochs      = 400;
+        constexpr float kLearningRate = 0.03f;
 
-    std::cout << "Training XOR on Metal with a custom Square activation\n";
+        auto device = aix::createDevice(aix::DeviceType::kGPU_METAL);
+        if (!device)
+        {
+            std::cerr << "CustomOpApp requires a Metal device.\n";
+            return 1;
+        }
 
-    const auto inputs = aix::tensor({0.f, 0.f,
-                                     0.f, 1.f,
-                                     1.f, 0.f,
-                                     1.f, 1.f}, {4, 2}, aix::device(device));
+        std::cout << "Training XOR on Metal with a custom Square activation\n";
 
-    const auto targets = aix::tensor({0.f,
-                                      1.f,
-                                      1.f,
-                                      0.f}, {4, 1}, aix::device(device));
+        const auto inputs = aix::tensor({0.f, 0.f,
+                                         0.f, 1.f,
+                                         1.f, 0.f,
+                                         1.f, 1.f}, {4, 2}, aix::device(device));
 
-    // For binary inputs, XOR(a, b) = (a - b)². Let the network learn the weights.
-    aix::nn::Sequential model;
-    model.add(aix::nn::Linear(2, kHiddenSize));
-    model.add(Square());                        // Use the custom Square operation as the hidden layer's activation.
-    model.add(aix::nn::Linear(kHiddenSize, 1));
+        const auto targets = aix::tensor({0.f,
+                                          1.f,
+                                          1.f,
+                                          0.f}, {4, 1}, aix::device(device));
 
-    model.to(device);
+        // For binary inputs, XOR(a, b) = (a - b)². Let the network learn the weights.
+        aix::nn::Sequential model;
+        model.add(aix::nn::Linear(2, kHiddenSize));
+        model.add(Square());                        // Use the custom Square operation as the hidden layer's activation.
+        model.add(aix::nn::Linear(kHiddenSize, 1));
 
-    aix::nn::MSELoss lossFunc;
-    aix::optim::Adam optimizer(model.parameters(), kLearningRate);
+        model.to(device);
 
-    for (int epoch = 1; epoch <= kNumEpochs; ++epoch)
-    {
-        optimizer.zeroGrad();
-        const auto predictions = model.forward(inputs);
-        auto loss = lossFunc(predictions, targets);
-        loss.backward();
-        optimizer.step();
+        aix::nn::MSELoss lossFunc;
+        aix::optim::Adam optimizer(model.parameters(), kLearningRate);
 
+        for (int epoch = 1; epoch <= kNumEpochs; ++epoch)
+        {
+            optimizer.zeroGrad();
+            const auto predictions = model.forward(inputs);
+            auto loss = lossFunc(predictions, targets);
+            loss.backward();
+            optimizer.step();
+
+            device->synchronize();
+
+            if (epoch == 1 || epoch % 100 == 0 || epoch == kNumEpochs)
+            {
+                std::cout << "Epoch: " << epoch << "  Loss: " << loss.value().item<float>() << '\n';
+            }
+        }
+
+        // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
+        aix::NoGradGuard guard;
+        const auto finalPredictions = model.forward(inputs);
         device->synchronize();
 
-        if (epoch == 1 || epoch % 100 == 0 || epoch == kNumEpochs)
-        {
-            std::cout << "Epoch: " << epoch << "  Loss: " << loss.value().item<float>() << '\n';
-        }
+        std::cout << "Final Predictions: " << std::endl;
+        std::cout << finalPredictions << std::endl;
     }
-
-    // NoGradGuard avoids constructing an unnecessary autograd graph and demonstrates good inference practices.
-    aix::NoGradGuard guard;
-    const auto finalPredictions = model.forward(inputs);
-    device->synchronize();
-
-    std::cout << "Final Predictions: " << std::endl;
-    std::cout << finalPredictions << std::endl;
+    catch (const std::exception& e)
+    {
+        std::cerr << "CustomOpApp: " << e.what() << '\n';
+        return 1;
+    }
 
     return 0;
 }

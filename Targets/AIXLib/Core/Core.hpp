@@ -498,17 +498,7 @@ public:
     // Move constructor
     TensorValue(TensorValue&& other) noexcept
     {
-        m_dType = other.m_dType;
-        m_storage = other.m_storage;
-        m_size = other.m_size;
-        m_offset = other.m_offset;
-        m_shape = other.m_shape;
-        m_strides = other.m_strides;
-        m_isContiguous = other.m_isContiguous;
-        m_device = other.m_device;
-        other.m_size = 0;
-        other.m_offset = 0;
-        other.m_device = nullptr;
+        *this = std::move(other);
     }
 
     // Move assignment operator
@@ -517,11 +507,11 @@ public:
         if (this != &other)
         {
             m_dType = other.m_dType;
-            m_storage = other.m_storage;
+            m_storage = std::move(other.m_storage);
             m_size = other.m_size;
             m_offset = other.m_offset;
-            m_shape = other.m_shape;
-            m_strides = other.m_strides;
+            m_shape = std::move(other.m_shape);
+            m_strides = std::move(other.m_strides);
             m_isContiguous = other.m_isContiguous;
             m_device = other.m_device;
             other.m_size = 0;

@@ -39,7 +39,10 @@ public:
         }
     }
 
-    // Destructor
+    Optimizer(const Optimizer&) = default;
+    Optimizer& operator=(const Optimizer&) = default;
+    Optimizer(Optimizer&&) noexcept = default;
+    Optimizer& operator=(Optimizer&&) noexcept = default;
     virtual ~Optimizer() = default;
 
     virtual void step() = 0;
