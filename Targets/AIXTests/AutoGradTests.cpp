@@ -18,6 +18,7 @@
 #include <barrier>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <future>
 #include <initializer_list>
@@ -4512,7 +4513,7 @@ TEST_CASE("Autograd functional - nested defaults, guards and exception restorati
             CHECK_FALSE(isGradEnabled());
             return t * t;
         });
-        struct EvaluationError
+        struct EvaluationError : public std::exception
         {
         };
         const auto throwing = grad([](const Tensor&) -> Tensor
