@@ -3119,6 +3119,9 @@ inline const TensorValue& operandValue(const TensorValue& value)
     return value;
 }
 
+const TensorValue& operandValue(const Tensor&&) = delete;
+const TensorValue& operandValue(const TensorValue&&) = delete;
+
 template <typename L, typename R> auto compare(const L& lhs, const R& rhs, CompareOp op)
 {
     auto mask = [&]
