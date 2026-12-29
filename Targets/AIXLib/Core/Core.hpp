@@ -2016,7 +2016,6 @@ private:
         os << "} ]\n";
     }
 
-private:
     bool m_isContiguous{true};
     DataType m_dType{DataType::kFloat32};
     size_t m_size{0};   // Number of elements in DataType.
