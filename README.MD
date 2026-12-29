@@ -269,27 +269,27 @@ NOTE: Run the benchmark without any parameters to display all the command-line o
 
 # Project Build Instructions
 
-Follow the following steps to build the project and make it deployment ready.
+`build.py` requires CMake 3.24 or newer on `PATH`. When Ninja is on `PATH`, new builds default to `-DCMAKE_MAKE_PROGRAM=ninja -G Ninja`.
 
 Currently, it has been built on macOS Sonoma and Windows 10 with no issues.
 
 ---
 
-This step will build all binaries and deploy them into a specific folder, assuming you are in the project's root folder.
+From the project's root folder, build all binaries without installing them:
 
 ```bash
-$ python build.py build release build-rel product-rel
+$ python build.py build release build-rel
 ```
 
-After the successful build, all target binaries will be deployed into the product-rel folder.
+Add `--install=product-rel` to install the binaries, library and headers in `product-rel` after a successful build.
 
-You may need to build the project with a specific compiler and make program options.
+To use a different compiler or build tool, pass CMake options. Use a separate build directory when changing generators.
 
 ```bash
-$ python build.py build release build-rel product-rel -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_MAKE_PROGRAM=ninja -G Ninja
+$ python build.py build release build-rel --install=product-rel -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_MAKE_PROGRAM=ninja -G Ninja
 ```
 
-Note: Run the build.py file without parameters to see all options.
+Note: Run `python build.py` to list commands or `python build.py build --help` to see build options.
 
 ### Build Options
 
