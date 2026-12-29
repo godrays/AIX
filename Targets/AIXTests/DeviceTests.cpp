@@ -2577,7 +2577,10 @@ TEST_CASE("DeviceMetal concurrent slice ranges preserve disjoint and overlapping
         {
             float expected = -1.0f;
             if (i >= 8 && i < 72)
-                expected = static_cast<float>((i - 8) / 16 + 1);
+            {
+                const size_t head = (i - 8) / 16;
+                expected = static_cast<float>(head + 1);
+            }
             if (i >= 20 && i < 36)
                 expected = 9.0f;
             CHECK(storage.data<float>()[i] == expected);
