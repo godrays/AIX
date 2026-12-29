@@ -2979,13 +2979,10 @@ protected:
 
     Shape shapeWithInferredDimToShape(const std::initializer_list<ssize_t>& newShape) const
     {
-        Shape currShape = shape();
         Shape resultShape(newShape.size());
         ssize_t inferredDimIndex = -1;
         size_t inferredDimCount = 0;
-        size_t invalidDimCount = 0;
-        ssize_t inferredDimSize = std::accumulate(currShape.begin(), currShape.end(), static_cast<ssize_t>(1),
-                                                  std::multiplies<>());
+        size_t inferredDimSize = value().size();
 
         ssize_t i = 0;
         for (const auto dim : newShape)
@@ -2995,19 +2992,16 @@ protected:
                 ++inferredDimCount;
                 inferredDimIndex = i;
             }
+            else if (dim > 0)
+            {
+                resultShape[i] = static_cast<size_t>(dim);
+                inferredDimSize /= resultShape[i];
+            }
             else
             {
-                inferredDimSize /= dim;
-                resultShape[i] = dim;
+                throw std::invalid_argument("Shape contains invalid dimension.");
             }
-            if (dim == 0 || dim < -1)
-                ++invalidDimCount;
             ++i;
-        }
-
-        if (invalidDimCount > 0)
-        {
-            throw std::invalid_argument("Shape contains invalid dimension.");
         }
 
         if (inferredDimCount > 1)

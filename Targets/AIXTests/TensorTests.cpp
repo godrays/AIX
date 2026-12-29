@@ -1223,6 +1223,7 @@ TEST_CASE("Tensor - Reshape with an inferred dimension")
     SUBCASE("Invalid use cases")
     {
         DOCTEST_CHECK_THROWS_AS(ts.reshape({-2}), std::invalid_argument);
+        DOCTEST_CHECK_THROWS_AS(t33.reshape({0, -1}), std::invalid_argument);
         DOCTEST_CHECK_THROWS_AS(t33.reshape({-1, -1}), std::invalid_argument);
         DOCTEST_CHECK_THROWS_AS(t33.reshape({-2, 9}), std::invalid_argument);
     }
