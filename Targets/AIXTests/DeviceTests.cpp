@@ -1737,7 +1737,7 @@ bool testFill(Device* testDevice, size_t n)
                     *reinterpret_cast<double*>(unifiedScalarValue) = static_cast<double>(scalar);
                     break;
                 case DataType::kFloat32:
-                    *reinterpret_cast<float*>(unifiedScalarValue) = static_cast<float>(scalar);
+                    *reinterpret_cast<float*>(unifiedScalarValue) = scalar;
                     break;
                 case DataType::kFloat16:
                     *reinterpret_cast<float16_t*>(unifiedScalarValue) = static_cast<float16_t>(scalar);
