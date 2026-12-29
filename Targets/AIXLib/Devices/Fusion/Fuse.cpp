@@ -303,7 +303,7 @@ DecodedScalar decodeScalar(const std::vector<uint8_t>& scalarData, aix::DataType
         {
             int8_t value = 0;
             std::memcpy(&value, scalarData.data(), std::min(sizeof(int8_t), scalarData.size()));
-            decoded.signedValue = value;
+            decoded.signedValue = int64_t{value};
             decoded.kind = ScalarKind::kSigned;
             break;
         }

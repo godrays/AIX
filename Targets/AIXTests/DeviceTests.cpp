@@ -3466,6 +3466,7 @@ TEST_CASE("DeviceMetal fusion converts scalar fills like standalone fills")
     };
     check(300, int8_t{44});
     check(-1, uint8_t{255});
+    check(int8_t{-128}, int64_t{-128});
     check(uint8_t{255}, int8_t{-1});
     check(300.f, int8_t{127});
 }
