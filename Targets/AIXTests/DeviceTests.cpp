@@ -5846,7 +5846,7 @@ TEST_CASE("DeviceMetal native reduction global noaxis singleton and layout route
         auto base = TensorValue({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f}, {3, 4},
                                 device.get(), dtype);
         const size_t axis[] = {1};
-        for (auto src : {base.slice(0, 1, 3), base.slice(0, 1, 3).slice(1, 0, 4, 2), base.transpose(0, 1)})
+        for (const auto& src : {base.slice(0, 1, 3), base.slice(0, 1, 3).slice(1, 0, 4, 2), base.transpose(0, 1)})
         {
             Shape output = src.shape();
             output[1] = 1;
@@ -6536,7 +6536,7 @@ TEST_CASE("DeviceRef native reduction layout and logical argmax coordinates")
 
     auto base = TensorValue({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f}, {3, 4},
                             &device);
-    for (auto view : {base.slice(0, 1, 3), base.slice(0, 1, 3).slice(1, 0, 4, 2)})
+    for (const auto& view : {base.slice(0, 1, 3), base.slice(0, 1, 3).slice(1, 0, 4, 2)})
     {
         auto dst = TensorValue(99.0f, {2, 1}, &device);
         device.reduce(view.deviceParams(), dst.deviceParams(), ReduceOp::kSum, axis);
