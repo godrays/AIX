@@ -5601,7 +5601,7 @@ TEST_CASE("Device reduction API rejects unsupported operations modes and dtypes 
         dst.shape = {1, 3};
         dst.size = 3;
         const size_t axis[] = {0};
-        auto rejected = [&](DeviceTensorParams source, DeviceTensorParams destination, ReduceOp op)
+        auto rejected = [&](const DeviceTensorParams& source, const DeviceTensorParams& destination, ReduceOp op)
         {
             CHECK_THROWS_AS(device->reduce(source, destination, op, axis), std::invalid_argument);
             for (size_t i = 0; i < output.size(); ++i)

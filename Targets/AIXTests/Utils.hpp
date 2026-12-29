@@ -14,6 +14,7 @@
 // External includes
 #include <doctest/doctest.h>
 // System includes
+#include <utility>
 
 inline void reduceAll(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst,
                       aix::ReduceOp op)
@@ -63,7 +64,7 @@ inline void reduceAxes(aix::Device& device, const aix::DeviceTensorParams& src, 
 inline void reduceAxis(aix::Device& device, const aix::DeviceTensorParams& src, aix::DeviceTensorParams dst,
                        size_t axis, aix::ReduceOp op)
 {
-    reduceAxes(device, src, dst, {axis}, op, false);
+    reduceAxes(device, src, std::move(dst), {axis}, op, false);
 }
 
 inline auto Approx(auto value, double epsilon = 1e-4)
