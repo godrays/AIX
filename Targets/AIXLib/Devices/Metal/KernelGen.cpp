@@ -296,7 +296,7 @@ std::string aixDeviceMetalKernelGen::computeSignature(const aix::fuse::FusedSubg
     for (size_t i = 0; i < subgraph.ops.size(); ++i)
     {
         if (i > 0)
-            sig += "_";
+            sig += '_';
         sig += opTypeName(subgraph.ops[i].type);
     }
     sig += "_" + dtypeSuffix(subgraph.ops.back().dtype);
