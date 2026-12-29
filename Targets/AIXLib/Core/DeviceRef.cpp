@@ -463,11 +463,7 @@ static void reductionGeneric(const DeviceTensorParams& src, const DeviceTensorPa
         auto sourceIndex = [&](size_t index) { return physicalIndex(index, base, reductionShape, src.strides); };
         size_t first = 0;
         T seed = 0;
-        if constexpr (IsArgmax)
-        {
-            seed = tSrc[sourceIndex(first++)];
-        }
-        else if (accumulate)
+        if (!IsArgmax && accumulate)
         {
             seed = tDst[output];
         }

@@ -6654,9 +6654,7 @@ TEST_CASE("Device reduction max special values agree across backends and routes"
                             float combined = expected;
                             if (std::isnan(seed) || std::isnan(expected))
                                 combined = nan;
-                            else if (seed == infinity || (seed == 0 && expected < 0))
-                                combined = seed;
-                            else if (seed == 0 && expected == 0 && !std::signbit(seed))
+                            else if (seed > expected || (seed == 0 && expected == 0 && !std::signbit(seed)))
                                 combined = seed;
                             check(dst, combined);
                         }

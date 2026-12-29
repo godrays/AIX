@@ -742,21 +742,13 @@ public:
             throw std::invalid_argument("Target TensorValue shape is not broadcastable.");
         }
 
-        // Calculate new strides for broadcasting.
+        // Broadcast dimensions keep their zero stride.
         std::vector<size_t> newStrides(newShape.size(), 0);
-        for (auto i = std::ssize(m_shape) - 1, j = std::ssize(newShape) - 1; j >= 0; --i, --j)
+        for (auto i = std::ssize(m_shape) - 1, j = std::ssize(newShape) - 1; i >= 0; --i, --j)
         {
-            if (i < 0)
-            {
-                newStrides[j] = 0; // Broadcast dimension.
-            }
-            else if (m_shape[i] == newShape[j])
+            if (m_shape[i] == newShape[j])
             {
                 newStrides[j] = m_strides[i];
-            }
-            else
-            {
-                newStrides[j] = 0; // Broadcast dimension.
             }
         }
 

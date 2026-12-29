@@ -341,9 +341,8 @@ static bool validBindings(const fuse::FusedSubgraphDescriptor& subgraph)
                     size > subgraph.scalarData.size() - input.scalarOffset)
                     return false;
             }
-            else if (input.index >= buffers + regCount)
-                return false;
-            else if (input.dtype != (input.index < buffers ? subgraph.inputBuffers[input.index].dtype
+            else if (input.index >= buffers + regCount ||
+                     input.dtype != (input.index < buffers ? subgraph.inputBuffers[input.index].dtype
                                                            : subgraph.ops[input.index - buffers].dtype))
                 return false;
         }
